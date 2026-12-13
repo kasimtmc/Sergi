@@ -10,7 +10,6 @@ use crate::platform::{self, bridge};
 use crate::settings::{self, LockWith};
 use kompoz::prelude::*;
 use sha2::{Digest, Sha256};
-use std::hash::{BuildHasher, Hasher};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -164,9 +163,10 @@ fn hash(salt: &str, pin: &str) -> String {
     h.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn new_salt() -> String {
-    // (std's hashers are seeded by the system's random numbers; a salt only has to differ)
-    (0..2).map(|_| format!("{:016x}", std::collections::hash_map::RandomState::new().build_hasher().finish())).collect()
+/// 16 bytes from the system's random numbers, as hex; none if they can't be had.
+fn new_salt() -> Option<String> {
+    let bytes: [u8; 16] = gallery_vault::random().ok()?;
+    Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// How long to wait after `wrong` wrong tries in a row: nothing for the first ones, then 30 s, doubling up to an hour.
@@ -188,7 +188,7 @@ pub fn forget_pin() {
 }
 
 fn set_pin_in(file: &Path, pin: &str) -> bool {
-    let salt = new_salt();
+    let Some(salt) = new_salt() else { return false };
     valid(pin) && Kept { hash: hash(&salt, pin), salt, wrong: 0, until: 0 }.write(file)
 }
 
@@ -243,6 +243,13 @@ mod tests {
         let d = std::env::temp_dir().join(format!("gallery-lock-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d.join("lock.txt")
+    }
+
+    #[test]
+    fn a_salt_is_sixteen_random_bytes() {
+        let (a, b) = (new_salt().unwrap(), new_salt().unwrap());
+        assert!(a.len() == 32 && a.bytes().all(|c| c.is_ascii_hexdigit()), "{a}");
+        assert_ne!(a, b);
     }
 
     #[test]

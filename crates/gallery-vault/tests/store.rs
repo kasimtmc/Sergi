@@ -104,3 +104,48 @@ fn the_code_opens_the_key_however_it_is_typed() {
     assert_eq!(open_with_code(&sealed, "short"), None);
     assert_eq!(open_with_code(b"", &code), None);
 }
+
+/// Opened and read whole; Err anywhere along the way is what a broken file must give (never a panic, never data).
+fn read_whole(s: &Store, file: &std::path::Path) -> std::io::Result<Vec<u8>> {
+    let r = s.open(file)?;
+    r.thumb()?;
+    r.hash()?;
+    let mut out = Vec::new();
+    r.copy_to(&mut out)?;
+    Ok(out)
+}
+
+#[test]
+fn no_broken_file_opens() {
+    let d = dir("broken");
+    let s = Store::new(&d, [7; 32]);
+    let data = content(70_000);
+    let e = s.add("meta", b"thumb", &mut data.as_slice()).unwrap();
+    let raw = std::fs::read(&e.file).unwrap();
+    assert_eq!(read_whole(&s, &e.file).unwrap(), data);
+    let probe = d.join("probe.bin");
+    // empty, and cut short at many lengths
+    for len in (0..raw.len()).step_by(97).chain([0, 1, 7, 8, 31, 32, 33, raw.len() - 1]) {
+        std::fs::write(&probe, &raw[..len]).unwrap();
+        assert!(read_whole(&s, &probe).is_err(), "cut at {len}");
+    }
+    // one bit changed at every place of the start (the prefix, head and thumbnail) and here and there after
+    for at in (0..200).chain((200..raw.len()).step_by(1009)) {
+        let mut b = raw.clone();
+        b[at] ^= 0x10;
+        std::fs::write(&probe, &b).unwrap();
+        assert!(read_whole(&s, &probe).is_err(), "changed at {at}");
+    }
+    // lengths in the prefix far too long
+    for at in [24, 28] {
+        let mut b = raw.clone();
+        b[at..at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        std::fs::write(&probe, &b).unwrap();
+        assert!(read_whole(&s, &probe).is_err(), "length at {at}");
+    }
+    // something else entirely
+    std::fs::write(&probe, b"PLYGVLT1 but nothing after").unwrap();
+    assert!(read_whole(&s, &probe).is_err());
+    let _ = std::fs::remove_file(&probe);
+    assert_eq!(s.list().0.len(), 1);
+}
