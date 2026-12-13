@@ -71,8 +71,7 @@ apps will use them.
 
 `app/src/platform/mod.rs` is the trait the app sees: the library, permission, thumbnails, the cache and data folders,
 delete/trash/favourite, save a copy, overwrite, share, AirLink. `android.rs` implements it with JNI calls into
-`GalleryBridge.kt`; `desktop.rs` scans `~/Pictures` (or `$GALLERY_DIR`) so the app runs on the desktop for
-development.
+`GalleryBridge.kt`; `desktop.rs` is Linux's (see [Linux](#linux)).
 
 - MediaStore rows cross JNI as UTF-8 text, one item per line, tab-separated in `MediaItem`'s field order
   (`gallery_index::media_from_rows` skips bad lines). It's simple and fast enough for 20 000 rows.
@@ -380,6 +379,39 @@ that doesn't is emoji. A sticker, our shapes and a cut-out get a white die-cut e
 photo (the picture's silhouette laid round on three rings; a shape's path stroked), switched off in its panel. A
 sticker put on a photo is copied out of its pack, so removing a pack leaves edits as they are.
 
+## Linux
+
+The desktop version is Linux only, a whole gallery rather than a viewer. Its library is what I keep myself, since
+there is no MediaStore to ask.
+
+- **Folders.** `~/Pictures` and `~/Videos` by default; Settings → Library adds and removes others. `$GALLERY_DIR`
+  makes one folder the whole library, for development.
+- **Index.** `gallery_index::scan` walks the folders and keeps the last walk in `cache/library.tsv`; a file whose
+  size and modified time didn't change is reused as it was, so only new or changed files have their headers read
+  (`gallery_index::probe`: the type by extension, the taken time and size from EXIF and the header, no pixels). A
+  folder that isn't there, such as a disk not plugged in, keeps its items marked offline, so favourites and hidden
+  albums still know them when it comes back.
+- **Thumbnails** are decoded here, turned by their EXIF and written as JPEG; videos still go through mpv.
+- **Favourites** are kept by path in `favorites.txt` in Sergi's data folder.
+- **Trash.** Sergi has its own, 30 days like Android's (`gallery_index::trash`): a file is moved within its own disk
+  into `files/`, with a note of where it was and when in `info/`. Restoring puts it back, or into `Pictures/Sergi`
+  if its folder is gone. Settings → Library chooses a trash on each internal disk or a single one on Sergi's disk.
+  Files on USB disks aren't trashed; Sergi asks and deletes them for good.
+- **Confirmation.** Where Android's system asks before deleting for good or writing over an original, Sergi asks
+  itself (`platform::ask`, `ui::confirm`), and the answer comes back through the same request codes, so the screens
+  don't know which platform asked.
+- **Folders on disk.** Data in `~/.local/share/sergi` (models in `models/`), cache in `~/.cache/sergi`, following
+  `$XDG_DATA_HOME` and `$XDG_CACHE_HOME`.
+
+**Waiting on KompozR**
+- Watching folders, so a new file shows up without a restart.
+- The user's folders from XDG (`~/Pictures` in another language).
+- Which disks are internal and which are on USB. Until then any file on a disk other than Sergi's asks to be deleted
+  for good, so the per-disk trash is only used on Sergi's own disk.
+- The system keyring (Secret Service), for hidden albums' key.
+- mpv drawn inside the window, for the video player on Linux.
+- deb, rpm and AUR packages; AppImage comes first.
+
 ## Progress
 
 **Done**
@@ -400,8 +432,11 @@ sticker put on a photo is copied out of its pack, so removing a pack leaves edit
 - KompozR's transformer, to replace Media3 Transformer and to do the video editor's next stages: text, aspect ratio
   and crop, several clips and music. I'm not writing those on Media3 only to rewrite them later.
 
+- Linux, part 1: the library from the chosen folders, its index, thumbnails, favourites, Sergi's own trash and
+  confirmations, and their settings.
+
 **Next**
-- The desktop version: Linux, then Windows. The desktop development build already shows a folder; it needs its own
-  index and thumbnails, and the player's desktop engine.
+- Linux, part 2: a wide window with a sidebar, mouse and keyboard. Part 3: video, hidden albums' keyring and the
+  packages, as KompozR's pieces come in.
 - Later: people albums, text recognition, duplicate cleanup, sky replacement, portrait blur, a locked album, and heavy
   AI work sent to the user's own computer.
