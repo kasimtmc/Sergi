@@ -176,6 +176,7 @@
     <string name="choose_device">Send to which device?</string>
     <string name="device_offline">not connected</string>
     <string name="sending">Sending with AirLink: %1$s (%2$d/%3$d)</string>
+    <string name="send_awaiting">Waiting for the other device to accept: %1$s</string>
     <string name="sent">Sent with AirLink</string>
     <string name="send_failed">Couldn't send: %1$s</string>
     <string name="cancel">Cancel</string>

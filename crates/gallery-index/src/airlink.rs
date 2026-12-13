@@ -122,9 +122,14 @@ pub struct Transfer {
 }
 
 impl Transfer {
-    /// 0..=1, or `None` while the size isn't known.
+    /// 0..=1, or `None` while the size isn't known or nothing moves yet (waiting for the other device).
     pub fn fraction(&self) -> Option<f32> {
-        (self.bytes_total > 0).then(|| (self.bytes_done as f64 / self.bytes_total as f64).clamp(0.0, 1.0) as f32)
+        (self.bytes_total > 0 && !self.awaits_approval()).then(|| (self.bytes_done as f64 / self.bytes_total as f64).clamp(0.0, 1.0) as f32)
+    }
+
+    /// Queued: the other device hasn't accepted yet (a phone that doesn't trust this one asks its user first).
+    pub fn awaits_approval(&self) -> bool {
+        self.state == TransferState::Queued
     }
 
     pub fn is_finished(&self) -> bool {

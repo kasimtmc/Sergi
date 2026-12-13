@@ -1,4 +1,5 @@
-//! A send through AirLink while it runs (contract §3a): the file, how many, a progress bar; then "sent" or why it
+//! A send through AirLink while it runs (contract §3a): the file, how many, a progress bar (waiting for the other
+//! device to accept first, if it asks); then "sent" or why it
 //! failed, for a few seconds.
 
 use crate::Res;
@@ -32,6 +33,9 @@ pub fn TransferBar(transfer: Transfer, on_hide: std::rc::Rc<dyn Fn()>) {
                                     Res::string::send_failed(),
                                     &[&transfer.error.clone().unwrap_or_default()],
                                 ),
+                                _ if transfer.awaits_approval() => {
+                                    string_resource_formatted(Res::string::send_awaiting(), &[&transfer.name])
+                                }
                                 _ => {
                                     let (n, total) = ((transfer.files_done + 1).min(transfer.files_total) as i32, transfer.files_total as i32);
                                     string_resource_formatted(Res::string::sending(), &[&transfer.name, &n, &total])

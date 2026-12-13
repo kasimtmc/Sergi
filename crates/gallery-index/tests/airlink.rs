@@ -116,3 +116,13 @@ fn a_paired_phone_can_be_sent_to() {
     assert!(!s.devices[1].is_phone());
     assert_eq!(send_target(&s), SendTarget::Direct("ph".into()));
 }
+
+#[test]
+fn a_queued_send_waits_for_the_other_device() {
+    let q = parse_transfer("t1\ta\t0\t2\t0\t2000\tqueued\t").unwrap();
+    assert!(q.awaits_approval());
+    assert_eq!(q.fraction(), None);
+    let r = parse_transfer("t1\ta\t0\t2\t500\t2000\trunning\t").unwrap();
+    assert!(!r.awaits_approval());
+    assert_eq!(r.fraction(), Some(0.25));
+}
