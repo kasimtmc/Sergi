@@ -402,6 +402,17 @@ there is no MediaStore to ask.
   don't know which platform asked.
 - **Folders on disk.** Data in `~/.local/share/sergi` (models in `models/`), cache in `~/.cache/sergi`, following
   `$XDG_DATA_HOME` and `$XDG_CACHE_HOME`.
+- **A wide window.** From 600 dp wide the home screen gets a rail on the left instead of the bottom pill, and the grid
+  takes as many 180 dp columns as fit (2 to 12); Ctrl + wheel changes them by hand, until Settings' columns change. A
+  narrower window is the phone's layout. The choices with no UI in them are in `gallery_index::wide`.
+- **Mouse.** Ctrl-click adds or removes a photo, Shift-click selects the run from the last one; a drag from empty space
+  draws a selection box (Ctrl keeps what was selected). Right-click opens a menu: open, edit, favourite, move to trash,
+  copy path.
+- **Keyboard.** The arrows, Home, End, Page Up and Page Down move a ring through the grid (Shift selects along),
+  Enter or Space opens, Delete trashes, Ctrl+A selects all, Esc clears the selection or goes back. In the viewer left
+  and right turn the page, + and − zoom, Ctrl+0 shows the whole picture, Space plays a video, the wheel zooms about the
+  pointer.
+- **The editor** on a wide window puts its tools in a column on the right of the picture.
 
 **Waiting on KompozR**
 - Watching folders, so a new file shows up without a restart.
@@ -411,6 +422,8 @@ there is no MediaStore to ask.
 - The system keyring (Secret Service), for hidden albums' key.
 - mpv drawn inside the window, for the video player on Linux.
 - deb, rpm and AUR packages; AppImage comes first.
+- Full screen for the viewer (content can't reach its window's state yet).
+- "Show in folder" in the grid's menu, through the file manager.
 
 ## Progress
 
