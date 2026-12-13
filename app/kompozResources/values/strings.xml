@@ -529,6 +529,8 @@
     <string name="grid_unfavorite">Remove from favourites</string>
     <string name="grid_trash">Move to trash</string>
     <string name="grid_copy_path">Copy path</string>
+    <string name="viewer_previous">Previous</string>
+    <string name="viewer_next">Next</string>
     <string name="hidden_settings">Hidden album settings</string>
     <string name="tab_all">All</string>
     <string name="tab_moving">Animated pictures</string>

@@ -528,6 +528,8 @@
     <string name="grid_unfavorite">Favorilerden çıkar</string>
     <string name="grid_trash">Çöp kutusuna taşı</string>
     <string name="grid_copy_path">Yolu kopyala</string>
+    <string name="viewer_previous">Önceki</string>
+    <string name="viewer_next">Sonraki</string>
     <string name="hidden_settings">Gizli albüm ayarları</string>
     <string name="tab_all">Hepsi</string>
     <string name="tab_moving">Hareketli resimler</string>

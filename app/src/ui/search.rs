@@ -139,7 +139,7 @@ pub fn SearchScreen(library: Library, columns: MutableState<u32>, on_open: OnOpe
                         let at = order.iter().position(|&i| i == x).unwrap_or(0);
                         on_open(order.clone(), at)
                     });
-                    MediaGrid(items.clone(), entries.clone(), columns.clone(), selection.clone(), open);
+                    MediaGrid(items.clone(), entries.clone(), columns.clone(), selection.clone(), open, take_focus = false);
                 },
             );
         },

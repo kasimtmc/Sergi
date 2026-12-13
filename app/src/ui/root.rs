@@ -292,16 +292,62 @@ pub fn Root() {
     }
 }
 
-/// A screen over the others: it fills the window and takes every touch (nothing under it scrolls or opens).
+/// A screen over the others: it fills the window and takes every touch (nothing under it scrolls or opens), and on a
+/// desktop the keys (they would reach what is under it).
 #[kompozable]
 fn Over(content: Rc<dyn Fn()>) {
+    let layer = remember_layer();
+    let focus = remember(FocusRequester::new);
+    let f = focus.clone();
+    LaunchedEffect((), async move {
+        if !cfg!(target_os = "android") {
+            f.request_focus();
+        }
+    });
     Box(
         modifier = Modifier
             .fill_max_size()
             .background(Color::Black)
-            .pointer_input((), |s: kompoz::ui::input::PointerInputScope| async move { s.detect_tap_gestures().await }),
-        content = move || content(),
+            .pointer_input((), |s: kompoz::ui::input::PointerInputScope| async move { s.detect_tap_gestures().await })
+            .focus_requester(&focus)
+            .focusable(),
+        content = move || {
+            let content = content.clone();
+            KompozitionLocalProvider(&[LocalLayer.provides(layer)], move || content());
+        },
     );
+}
+
+/// The screen a grid is on: 0 for the home screens, else the screen over them it is in.
+#[allow(non_upper_case_globals)]
+pub static LocalLayer: KompozitionLocal<u64> = KompozitionLocal::new(|| 0);
+
+fn layers() -> &'static MutableState<Vec<u64>> {
+    static LAYERS: std::sync::OnceLock<MutableState<Vec<u64>>> = std::sync::OnceLock::new();
+    LAYERS.get_or_init(|| mutable_state_of(Vec::new()))
+}
+
+/// A screen over the others, for as long as it is shown: the last one shown is on top, the one the keys are for.
+#[kompozable]
+pub fn remember_layer() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let id = remember(|| NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    DisposableEffect(id, move || {
+        let mut all = layers().peek();
+        all.push(id);
+        layers().set(all);
+        on_dispose(move || {
+            let mut all = layers().peek();
+            all.retain(|l| *l != id);
+            layers().set(all);
+        })
+    });
+    id
+}
+
+/// Whether nothing is shown over this screen.
+pub fn on_top(layer: u64) -> bool {
+    layers().get().last().copied().unwrap_or(0) == layer
 }
 
 #[kompozable]

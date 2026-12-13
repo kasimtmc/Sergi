@@ -207,24 +207,33 @@ pub fn Viewer(
             }
         });
     }
-    // a desktop's keys and wheel: left and right the next one, + and − zoom (Ctrl+0 back to the whole), the wheel
-    // zooms about the pointer, Space plays a video (Ctrl or Alt with the wheel, and Ctrl with + and −, are the
-    // zoomable's own)
-    let zoom_slot: Rc<std::cell::RefCell<Option<ZoomableState>>> = remember(|| Rc::new(std::cell::RefCell::new(None)));
+    // a desktop's keys and wheel: left and right the next one (zoomed in: they pan, up and down too), + and − zoom
+    // (with Ctrl or not; Ctrl+0 back to the whole), the wheel zooms about the pointer, Space plays a video (Ctrl or
+    // Alt with the wheel are the zoomable's own)
+    // (the zoom of the photo on screen, with its page: a video's page has none)
+    let zoom_slot: Rc<std::cell::RefCell<Option<(i32, ZoomableState)>>> = remember(|| Rc::new(std::cell::RefCell::new(None)));
+    let zoom_now = {
+        let (slot, pager) = (zoom_slot.clone(), pager.clone());
+        move || slot.borrow().as_ref().filter(|(p, _)| *p == pager.current_page()).map(|(_, z)| z.clone())
+    };
     let focus_requester = remember(FocusRequester::new);
     let fr = focus_requester.clone();
-    LaunchedEffect((), async move {
-        fr.request_focus();
+    // (the keys are the viewer's while nothing is over it; again when the editor or the player closes)
+    let top = crate::ui::root::on_top(crate::ui::root::remember_layer());
+    LaunchedEffect(top, async move {
+        if top {
+            fr.request_focus();
+        }
     });
     let keys = {
-        let (pager, slot, scope, current, on_play, zoomed, count) =
-            (pager.clone(), zoom_slot.clone(), key_scope.clone(), current.clone(), on_play.clone(), zoomed.clone(), shown.get().len() as i32);
+        let (pager, zoom_now, scope, current, on_play, zoomed, count) =
+            (pager.clone(), zoom_now.clone(), key_scope.clone(), current.clone(), on_play.clone(), zoomed.clone(), shown.get().len() as i32);
         move |e: &KeyEvent| -> bool {
             if e.r#type != KeyEventType::KeyDown {
                 return false;
             }
             let zoom = |factor: Option<f32>| {
-                let Some(z) = slot.borrow().clone() else { return };
+                let Some(z) = zoom_now() else { return };
                 scope.launch(async move {
                     match factor {
                         Some(f) => z.zoom_by(f).await,
@@ -241,11 +250,24 @@ pub fn Viewer(
                     }
                     true
                 }
-                Key::Equals | Key::Plus | Key::NumPadAdd if !e.is_ctrl_pressed() => {
+                Key::DirectionLeft | Key::DirectionRight | Key::DirectionUp | Key::DirectionDown => {
+                    // (zoomed in: the picture moves the other way, showing what is that way)
+                    const STEP: f32 = 100.0;
+                    let by = match e.key {
+                        Key::DirectionLeft => Offset::new(STEP, 0.0),
+                        Key::DirectionRight => Offset::new(-STEP, 0.0),
+                        Key::DirectionUp => Offset::new(0.0, STEP),
+                        _ => Offset::new(0.0, -STEP),
+                    };
+                    let Some(z) = zoom_now().filter(|_| zoomed.get()) else { return false };
+                    scope.launch(async move { z.pan_by(by).await });
+                    true
+                }
+                Key::Equals | Key::Plus | Key::NumPadAdd => {
                     zoom(Some(1.5));
                     true
                 }
-                Key::Minus | Key::NumPadSubtract if !e.is_ctrl_pressed() => {
+                Key::Minus | Key::NumPadSubtract => {
                     zoom(Some(1.0 / 1.5));
                     true
                 }
@@ -265,7 +287,7 @@ pub fn Viewer(
         }
     };
     let wheel = {
-        let (slot, scope) = (zoom_slot.clone(), key_scope.clone());
+        let (zoom_now, scope) = (zoom_now.clone(), key_scope.clone());
         move |_: &kompoz::ui::input::AwaitPointerEventScope, e: &kompoz::ui::input::PointerEvent| {
             let m = e.keyboard_modifiers;
             if m.is_ctrl_pressed() || m.is_alt_pressed() {
@@ -273,12 +295,12 @@ pub fn Viewer(
             }
             let Some(c) = e.changes.first() else { return };
             let dy: f32 = e.changes.iter().map(|c| c.scroll_delta.y).sum();
-            let Some(z) = slot.borrow().clone() else { return };
+            let Some(z) = zoom_now() else { return };
             if dy == 0.0 {
                 return;
             }
             let at = c.position;
-            scope.launch(async move { z.zoom_by(if dy < 0.0 { 1.25 } else { 0.8 }, centroid = at).await });
+            scope.launch(async move { z.zoom_by(wheel_zoom(dy), centroid = at).await });
             for c in &e.changes {
                 c.consume();
             }
@@ -364,7 +386,7 @@ pub fn Viewer(
                         let (slot, current) = (zoom_slot.clone(), p == current_page);
                         Rc::new(move |z: ZoomableState| {
                             if current {
-                                *slot.borrow_mut() = Some(z);
+                                *slot.borrow_mut() = Some((p, z));
                             }
                         })
                     };
@@ -390,6 +412,37 @@ pub fn Viewer(
             if bars.get() && !pulled && !on_way {
                 let (close, current) = (request_close.clone(), current.clone());
                 TopBar(current, close);
+            }
+            // a wide window's mouse: the previous and next one on the picture's sides, with the bars
+            if bars.get() && !pulled && !on_way && !cfg!(target_os = "android") && gallery_index::wide::is_wide(crate::ui::rail::window_width_dp()) {
+                let (page, count) = (pager.current_page(), shown.get().len() as i32);
+                for next in [false, true] {
+                    let to = if next { page + 1 } else { page - 1 };
+                    if !(0..count).contains(&to) {
+                        continue;
+                    }
+                    let p = pager.clone();
+                    key(&next, || {
+                        let p = p.clone();
+                        Box(
+                            modifier = Modifier.align(if next { Alignment::CenterEnd } else { Alignment::CenterStart }).padding(12.dp()),
+                            content = move || {
+                                let p = p.clone();
+                                IconButton(
+                                    on_click = move || p.request_scroll_to_page(to),
+                                    content = move || {
+                                        let (icon, label) = if next {
+                                            (Icons::AutoMirrored::Filled::KeyboardArrowRight(), Res::string::viewer_next())
+                                        } else {
+                                            (Icons::AutoMirrored::Filled::KeyboardArrowLeft(), Res::string::viewer_previous())
+                                        };
+                                        VectorIcon(icon, Some(string_resource(label)), tint = Color::White);
+                                    },
+                                );
+                            },
+                        );
+                    });
+                }
             }
             if bars.get()
                 && !pulled
@@ -685,4 +738,22 @@ fn VideoLabels(format: gallery_index::video_format::VideoFormat) {
             );
         },
     );
+}
+
+/// The zoom for a wheel's turn: a notch (1) a quarter in or out, a touchpad's small steps their share of it.
+fn wheel_zoom(dy: f32) -> f32 {
+    1.25f32.powf(-dy)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_notch_zooms_by_a_quarter_a_touchpad_by_its_share() {
+        assert!((wheel_zoom(-1.0) - 1.25).abs() < 1e-4);
+        assert!((wheel_zoom(1.0) - 0.8).abs() < 1e-4);
+        let small = wheel_zoom(-0.1);
+        assert!(small > 1.0 && small < 1.03);
+    }
 }

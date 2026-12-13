@@ -49,6 +49,8 @@ pub fn MediaGrid(
     #[default(None)] header: Option<Rc<dyn Fn()>>,
     // room left under the last row (for what floats over the grid's bottom)
     #[default(0.dp())] bottom: Dp,
+    // whether a wide window's keys come here when it is shown (not under a search field)
+    #[default(true)] take_focus: bool,
 ) {
     let grid = remember_lazy_grid_state();
     // While a drag selects, the grid doesn't scroll (its scroll would take the drag).
@@ -60,6 +62,8 @@ pub fn MediaGrid(
     let before = header.is_some() as i32;
     // A mouse drag from empty space: the box drawn (its corners in the grid's px) and what was selected before it.
     let boxed = remember(|| mutable_state_of(None::<(Offset, Offset)>));
+    // where a mouse was pressed on empty space: a box once it moves a few pixels (a click there is a click)
+    let pressed = remember(|| mutable_state_of(None::<Offset>));
     let box_before = remember(|| mutable_state_of(Selection::default()));
     let grid_width = remember(|| mutable_state_of(0.0f32));
     let window = LocalWindowInfo.current();
@@ -67,8 +71,15 @@ pub fn MediaGrid(
     let focus = remember(|| mutable_state_of(None::<usize>));
     let focus_requester = remember(FocusRequester::new);
     let fr = focus_requester.clone();
-    LaunchedEffect((), async move {
-        fr.request_focus();
+    // (when it is what is on screen: not under the viewer or another screen; again when they close)
+    let shown = take_focus
+        && gallery_index::wide::is_wide(crate::ui::rail::window_width_dp())
+        && crate::ui::root::on_top(crate::ui::root::LocalLayer.current())
+        && crate::ui::flight::away().is_none();
+    LaunchedEffect(shown, async move {
+        if shown {
+            fr.request_focus();
+        }
     });
     let clipboard = LocalClipboardManager.current();
     // Felt as it selects: a press at its start, a tick for each change after it.
@@ -229,11 +240,12 @@ pub fn MediaGrid(
                     focused.is_some()
                 }
                 Key::Delete => {
-                    let gone: Vec<MediaItem> = chosen().into_iter().filter(|i| !i.trashed).collect();
-                    if gone.is_empty() {
-                        return false;
+                    let gone = chosen();
+                    match delete_key_for(&gone) {
+                        Some(DeleteKey::Trash) => crate::platform::bridge().trash(&gone, true),
+                        Some(DeleteKey::Forever) => crate::platform::bridge().delete_forever(&gone),
+                        None => return false,
                     }
-                    crate::platform::bridge().trash(&gone, true);
                     let s = selection.clone();
                     crate::platform::after_confirmation(move |ok| if ok { s.set(Selection::default()) });
                     true
@@ -259,23 +271,31 @@ pub fn MediaGrid(
     // A mouse's press on empty space starts a box (a finger's drag scrolls, as it did); read before the grid's scroll
     // would take the drag.
     let box_press = {
-        let (grid, entries, items, selection, boxed, box_before) =
-            (grid.clone(), entries.clone(), items.clone(), selection.clone(), boxed.clone(), box_before.clone());
+        let (grid, entries, items, selection, pressed, box_before, fr) =
+            (grid.clone(), entries.clone(), items.clone(), selection.clone(), pressed.clone(), box_before.clone(), focus_requester.clone());
         move |_: &AwaitPointerEventScope, e: &PointerEvent| {
             let Some(c) = e.changes.first() else { return };
-            if c.r#type != PointerType::Mouse || !e.buttons.is_primary_pressed() || item_at(&grid, &entries, &items, before, c.position).is_some() {
+            if c.r#type != PointerType::Mouse {
+                return;
+            }
+            // (a mouse in the grid: the keys come here, after the search field or another screen had them)
+            fr.request_focus();
+            if !e.buttons.is_primary_pressed() || item_at(&grid, &entries, &items, before, c.position).is_some() {
                 return;
             }
             box_before.set(if e.keyboard_modifiers.is_ctrl_pressed() { selection.get() } else { Selection::default() });
-            boxed.set(Some((c.position, c.position)));
+            pressed.set(Some(c.position));
         }
     };
     let box_move = {
-        let (grid, entries, items, selection, boxed, box_before, grid_width) =
-            (grid.clone(), entries.clone(), items.clone(), selection.clone(), boxed.clone(), box_before.clone(), grid_width.clone());
+        let (grid, entries, items, selection, boxed, box_before, grid_width, pressed) =
+            (grid.clone(), entries.clone(), items.clone(), selection.clone(), boxed.clone(), box_before.clone(), grid_width.clone(), pressed.clone());
         move |_: &AwaitPointerEventScope, e: &PointerEvent| {
-            let (Some((start, _)), Some(c)) = (boxed.get(), e.changes.first()) else { return };
+            let (Some(start), Some(c)) = (pressed.get(), e.changes.first()) else { return };
             let end = c.position;
+            if boxed.get().is_none() && !box_live(start, end) {
+                return;
+            }
             boxed.set(Some((start, end)));
             c.consume();
             let w = grid_width.get();
@@ -295,8 +315,11 @@ pub fn MediaGrid(
         }
     };
     let box_release = {
-        let boxed = boxed.clone();
+        let (boxed, pressed) = (boxed.clone(), pressed.clone());
         move |_: &AwaitPointerEventScope, e: &PointerEvent| {
+            if pressed.get().is_some() {
+                pressed.set(None);
+            }
             if boxed.get().is_some() {
                 boxed.set(None);
                 for c in &e.changes {
@@ -570,6 +593,18 @@ fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, focused
 }
 
 /// A cell's right-click menu: the selection's actions (the cell alone if it isn't in it).
+struct MenuLabels {
+    open: String,
+    edit: String,
+    favorite: String,
+    unfavorite: String,
+    trash: String,
+    restore: String,
+    delete_forever: String,
+    take_out: String,
+    copy_path: String,
+}
+
 fn cell_menu(
     items: Arc<[MediaItem]>,
     x: usize,
@@ -579,12 +614,17 @@ fn cell_menu(
 ) -> Rc<dyn Fn() -> Vec<ContextMenuItem>> {
     use crate::Res;
     use crate::platform::bridge;
-    let open_label = string_resource(Res::string::grid_open());
-    let edit_label = string_resource(Res::string::edit());
-    let fav_label = string_resource(Res::string::favorite());
-    let unfav_label = string_resource(Res::string::grid_unfavorite());
-    let trash_label = string_resource(Res::string::grid_trash());
-    let copy_label = string_resource(Res::string::grid_copy_path());
+    let labels = Rc::new(MenuLabels {
+        open: string_resource(Res::string::grid_open()),
+        edit: string_resource(Res::string::edit()),
+        favorite: string_resource(Res::string::favorite()),
+        unfavorite: string_resource(Res::string::grid_unfavorite()),
+        trash: string_resource(Res::string::grid_trash()),
+        restore: string_resource(Res::string::restore()),
+        delete_forever: string_resource(Res::string::delete_forever()),
+        take_out: string_resource(Res::string::safe_take_out()),
+        copy_path: string_resource(Res::string::grid_copy_path()),
+    });
     Rc::new(move || {
         let item = items[x].clone();
         let mut sel = selection.get();
@@ -594,37 +634,61 @@ fn cell_menu(
             selection.set(sel.clone());
         }
         let chosen: Vec<MediaItem> = items.iter().filter(|i| sel.contains(i.id)).cloned().collect();
-        let all_favorite = chosen.iter().all(|i| i.favorite);
-        let mut menu = Vec::new();
-        let (open, sel_open) = (on_open.clone(), selection.clone());
-        menu.push(ContextMenuItem::new(open_label.clone(), move || {
-            sel_open.set(Selection::default());
-            open(x)
-        }));
-        if item.kind == MediaKind::Image && !item.trashed {
-            let (it, sel_edit) = (item.clone(), selection.clone());
-            menu.push(ContextMenuItem::new(edit_label.clone(), move || {
-                sel_edit.set(Selection::default());
-                crate::ui::root::edit(it.clone())
-            }));
-        }
-        let (fav, sel_fav) = (chosen.clone(), selection.clone());
-        menu.push(ContextMenuItem::new(if all_favorite { unfav_label.clone() } else { fav_label.clone() }, move || {
-            bridge().set_favorite(&fav, !all_favorite);
-            let s = sel_fav.clone();
-            crate::platform::after_confirmation(move |ok| if ok { s.set(Selection::default()) });
-        }));
-        if !item.trashed {
-            let (gone, sel_trash) = (chosen.clone(), selection.clone());
-            menu.push(ContextMenuItem::new(trash_label.clone(), move || {
-                bridge().trash(&gone, true);
-                let s = sel_trash.clone();
+        // (the selection over once it is done)
+        let done = {
+            let s = selection.clone();
+            move || {
+                let s = s.clone();
                 crate::platform::after_confirmation(move |ok| if ok { s.set(Selection::default()) });
-            }));
-        }
-        let (paths, clip) = (chosen.iter().map(|i| i.path.clone()).collect::<Vec<_>>().join("\n"), clipboard.clone());
-        menu.push(ContextMenuItem::new(copy_label.clone(), move || clip.set_text(AnnotatedString::from(paths.clone()))));
-        menu
+            }
+        };
+        menu_for(&item, &chosen)
+            .into_iter()
+            .map(|m| {
+                let (chosen, selection, done) = (chosen.clone(), selection.clone(), done.clone());
+                match m {
+                    Menu::Open => {
+                        let open = on_open.clone();
+                        ContextMenuItem::new(labels.open.clone(), move || {
+                            selection.set(Selection::default());
+                            open(x)
+                        })
+                    }
+                    Menu::Edit => {
+                        let it = item.clone();
+                        ContextMenuItem::new(labels.edit.clone(), move || {
+                            selection.set(Selection::default());
+                            crate::ui::root::edit(it.clone())
+                        })
+                    }
+                    Menu::Favorite(on) => ContextMenuItem::new(if on { labels.favorite.clone() } else { labels.unfavorite.clone() }, move || {
+                        bridge().set_favorite(&chosen, on);
+                        done()
+                    }),
+                    Menu::Trash => ContextMenuItem::new(labels.trash.clone(), move || {
+                        bridge().trash(&chosen, true);
+                        done()
+                    }),
+                    Menu::Restore => ContextMenuItem::new(labels.restore.clone(), move || {
+                        bridge().trash(&chosen, false);
+                        done()
+                    }),
+                    Menu::DeleteForever => ContextMenuItem::new(labels.delete_forever.clone(), move || {
+                        bridge().delete_forever(&chosen);
+                        done()
+                    }),
+                    Menu::TakeOut => ContextMenuItem::new(labels.take_out.clone(), move || {
+                        if crate::safe::take_out(&chosen) {
+                            selection.set(Selection::default());
+                        }
+                    }),
+                    Menu::CopyPath => {
+                        let (paths, clip) = (chosen.iter().map(|i| i.path.clone()).collect::<Vec<_>>().join("\n"), clipboard.clone());
+                        ContextMenuItem::new(labels.copy_path.clone(), move || clip.set_text(AnnotatedString::from(paths.clone())))
+                    }
+                }
+            })
+            .collect()
     })
 }
 
@@ -658,14 +722,135 @@ fn cell_at_point(state: &LazyGridState, at: Offset, columns: u32, before: i32, w
             let (top, bottom) = (i.offset().y as f32, (i.offset().y + i.size().height) as f32);
             if at.y < top { (top - at.y) as i64 } else if at.y > bottom { (at.y - bottom) as i64 } else { 0 }
         })
-        .map(|i| i.row() - before)?;
+        .map(|i| grid_row(i.row(), before))?;
     let col = ((at.x / (width / columns.max(1) as f32)).floor().max(0.0) as usize).min(columns as usize - 1);
-    usize::try_from(row).ok().map(|r| (r, col))
+    Some((row, col))
+}
+
+/// The grid's own row of a laid-out line: the title above the first day (when there is one) counts as the first.
+fn grid_row(row: i32, before: i32) -> usize {
+    (row - before).max(0) as usize
+}
+
+/// Whether a mouse pressed on empty space has moved far enough to draw a box.
+fn box_live(start: Offset, now: Offset) -> bool {
+    const SLOP: f32 = 4.0;
+    (now - start).get_distance() > SLOP
+}
+
+/// What the right-click menu offers for these (`item` the one under the mouse): what the selection bar offers for
+/// the same items, hidden ones only taken out, trashed ones only restored or deleted for good.
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub(crate) enum Menu {
+    Open,
+    Edit,
+    /// favourite (true) or not
+    Favorite(bool),
+    Trash,
+    Restore,
+    DeleteForever,
+    TakeOut,
+    CopyPath,
+}
+
+pub(crate) fn menu_for(item: &MediaItem, chosen: &[MediaItem]) -> Vec<Menu> {
+    if chosen.iter().any(crate::safe::is_sealed) {
+        return vec![Menu::Open, Menu::TakeOut];
+    }
+    if item.trashed {
+        return vec![Menu::Open, Menu::Restore, Menu::DeleteForever, Menu::CopyPath];
+    }
+    let mut menu = vec![Menu::Open];
+    if item.kind == MediaKind::Image {
+        menu.push(Menu::Edit);
+    }
+    menu.push(Menu::Favorite(!chosen.iter().all(|i| i.favorite)));
+    menu.push(Menu::Trash);
+    menu.push(Menu::CopyPath);
+    menu
+}
+
+/// What the Delete key does to these: none for hidden ones (their bar asks first) or a mix in and out of the trash.
+#[derive(Debug, PartialEq)]
+pub(crate) enum DeleteKey {
+    Trash,
+    Forever,
+}
+
+pub(crate) fn delete_key_for(chosen: &[MediaItem]) -> Option<DeleteKey> {
+    if chosen.is_empty() || chosen.iter().any(crate::safe::is_sealed) {
+        None
+    } else if chosen.iter().all(|i| i.trashed) {
+        Some(DeleteKey::Forever)
+    } else if chosen.iter().all(|i| !i.trashed) {
+        Some(DeleteKey::Trash)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn photo(id: i64, path: &str, trashed: bool) -> MediaItem {
+        MediaItem {
+            id,
+            path: path.into(),
+            mime: "image/jpeg".into(),
+            kind: MediaKind::Image,
+            taken_ms: 0,
+            modified_ms: 0,
+            width: 1,
+            height: 1,
+            size: 1,
+            duration_ms: 0,
+            bucket_id: 0,
+            bucket_name: String::new(),
+            favorite: false,
+            trashed,
+            expires_ms: 0,
+            offline: false,
+        }
+    }
+
+    #[test]
+    fn hidden_items_are_taken_out_never_trashed() {
+        let one = photo(1, "vault:abc", false);
+        assert_eq!(menu_for(&one, &[one.clone()]), vec![Menu::Open, Menu::TakeOut]);
+        assert_eq!(delete_key_for(&[one.clone()]), None);
+        // (a selection with a hidden one in it: the key does nothing)
+        assert_eq!(delete_key_for(&[one, photo(2, "/p/a.jpg", false)]), None);
+    }
+
+    #[test]
+    fn trashed_items_are_restored_or_deleted_for_good() {
+        let one = photo(1, "/p/a.jpg", true);
+        assert_eq!(menu_for(&one, &[one.clone()]), vec![Menu::Open, Menu::Restore, Menu::DeleteForever, Menu::CopyPath]);
+        assert_eq!(delete_key_for(&[one]), Some(DeleteKey::Forever));
+    }
+
+    #[test]
+    fn library_items_get_the_whole_menu() {
+        let one = photo(1, "/p/a.jpg", false);
+        assert_eq!(menu_for(&one, &[one.clone()]), vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::Trash, Menu::CopyPath]);
+        assert_eq!(delete_key_for(&[one]), Some(DeleteKey::Trash));
+        assert_eq!(delete_key_for(&[]), None);
+    }
+
+    #[test]
+    fn a_box_starts_past_a_few_pixels() {
+        let o = Offset::new(10.0, 10.0);
+        assert!(!box_live(o, Offset::new(12.0, 11.0)));
+        assert!(box_live(o, Offset::new(10.0, 20.0)));
+    }
+
+    #[test]
+    fn the_title_counts_as_the_first_row() {
+        assert_eq!(grid_row(0, 1), 0);
+        assert_eq!(grid_row(3, 1), 2);
+        assert_eq!(grid_row(2, 0), 2);
+    }
 
     #[test]
     fn plain_click_opens_unless_selecting() {
