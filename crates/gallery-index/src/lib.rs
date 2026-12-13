@@ -15,6 +15,7 @@ pub mod motion;
 pub mod places;
 pub mod probe;
 pub mod scan;
+pub mod trash;
 
 pub use grid::*;
 pub use group::*;
