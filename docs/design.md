@@ -38,8 +38,8 @@ computer: fling a photo to the computer, send a selection, open what arrives.
   through KompozR: the screens, the editor's off-screen drawing, text, JPEG encoding. When KompozR lacks something, I
   add it to KompozR rather than pull in another library (no tiny-skia, ab_glyph or the like for things KompozR can
   do). Kotlin is kept to Android-only glue (`GalleryBridge.kt`). I avoid Google and AndroidX libraries; Media3
-  Transformer in the video editor is a stopgap until KompozR's transformer, and the player waits for KompozR's own
-  Android engine rather than move to ExoPlayer.
+  Transformer in the video editor is a stopgap until KompozR's transformer, and the player runs on KompozR's own
+  Android engine, not ExoPlayer.
 - **Android 11+ (minSdk 30), targetSdk 36, arm64-v8a only.** API 30 is the first with the trash and the system's
   delete and write confirmations.
 - **GPL-3.0-or-later.** mpv and FFmpeg are built GPL, so every dependency must be GPLv3-compatible (KompozR is
@@ -453,6 +453,9 @@ there is no MediaStore to ask.
 - Settings: theme and system colours; columns and memories; hidden albums with a lock, their files encrypted if wanted; saving quality and what Save does; the
   player's engine, gestures and subtitles; the device AirLink sends to. The app's own slider, centred tool cards, the app icon
   ([design/icon.svg](design/icon.svg)).
+- Linux, parts 1–3: the library from the chosen folders, its index, thumbnails, favourites, Sergi's own trash and
+  confirmations; a wide window with a sidebar, mouse and keyboard; video on KompozR's engine, hidden albums with
+  Sergi's own PIN, and the AppImage. What's left of Linux waits on KompozR (the list under [Linux](#linux)).
 
 **Waiting on KompozR**
 - An authentication prompt and a secure window, to replace the two calls in `GalleryBridge.kt`.
@@ -460,13 +463,11 @@ there is no MediaStore to ask.
 - Video thumbnails and the editor's frames moving off mpv to KompozR's thumbnail loader.
 - KompozR's transformer, to replace Media3 Transformer and to do the video editor's next stages: text, aspect ratio
   and crop, several clips and music. I'm not writing those on Media3 only to rewrite them later.
-
-- Linux, part 1: the library from the chosen folders, its index, thumbnails, favourites, Sergi's own trash and
-  confirmations, and their settings.
+- Linux's remaining pieces, listed under [Linux](#linux), most of them in KompozR's stage 19.
 
 **Next**
-- Linux, part 2: a wide window with a sidebar, mouse and keyboard. Part 3: video, hidden albums' keyring and the
-  packages, as KompozR's pieces come in.
+- Maybe AirLink's local API (one JSON line per request, the same on Android, Linux and Windows): sending from Linux
+  too, and looking through another device's pictures.
 - Later: people albums, text recognition, duplicate cleanup, sky replacement, portrait blur, a locked album, and heavy
   AI work sent to the user's own computer.
 
