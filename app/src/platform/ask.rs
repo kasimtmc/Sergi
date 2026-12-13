@@ -49,10 +49,23 @@ pub fn answer(yes: bool) {
             request_result(REQUEST_DELETE, yes);
         }
         Confirm::Overwrite { item, temp } => {
-            let ok = yes && std::fs::copy(&temp, &item.path).is_ok();
+            let ok = yes && replace(&temp, std::path::Path::new(&item.path));
             request_result(REQUEST_OVERWRITE, ok);
         }
     }
+}
+
+/// `file` replaced by a copy of `temp`: written whole beside it first, then renamed over it, so a failed write
+/// leaves the original as it was.
+fn replace(temp: &std::path::Path, file: &std::path::Path) -> bool {
+    let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let beside = file.with_file_name(format!(".{name}.sergi-part"));
+    let done = std::fs::copy(temp, &beside).is_ok() && std::fs::rename(&beside, file).is_ok();
+    if !done {
+        let _ = std::fs::remove_file(&beside);
+        super::log(&format!("writing over {}: failed, the original kept", file.display()));
+    }
+    done
 }
 
 #[cfg(test)]
@@ -61,7 +74,8 @@ mod tests {
 
     #[test]
     fn answer_runs_the_action_once() {
-        let dir = std::env::temp_dir().join(format!("gallery-ask-{}", std::process::id()));
+        let (_lock, base) = super::super::test_env();
+        let dir = base.join("ask");
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("a.jpg");
         std::fs::write(&file, "a").unwrap();
@@ -74,5 +88,24 @@ mod tests {
         std::fs::write(&file, "b").unwrap();
         answer(true);
         assert!(file.exists());
+    }
+
+    #[test]
+    fn overwrite_puts_a_whole_new_file_in_place() {
+        use std::os::unix::fs::MetadataExt;
+        let (_lock, base) = super::super::test_env();
+        let dir = base.join("over");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (file, temp) = (dir.join("a.jpg"), dir.join("edit.tmp"));
+        std::fs::write(&file, "old").unwrap();
+        std::fs::write(&temp, "new").unwrap();
+        let before = std::fs::metadata(&file).unwrap().ino();
+        let item = gallery_index::probe::item_of(&file, &std::fs::metadata(&file).unwrap(), &dir).unwrap();
+        ask(Confirm::Overwrite { item, temp: temp.clone() });
+        answer(true);
+        // (renamed into place, never truncated first: a failed write leaves the original whole)
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        assert_ne!(std::fs::metadata(&file).unwrap().ino(), before);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
     }
 }

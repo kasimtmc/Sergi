@@ -94,3 +94,26 @@ fn rows_round_trip_offline() {
     let back = media_from_rows(&media_to_rows(&items));
     assert_eq!(back, items);
 }
+
+#[test]
+fn nested_roots_list_each_file_once() {
+    let base = temp_dir("nested");
+    put(&base.join("Pictures/a.jpg"), &jpeg());
+    put(&base.join("Pictures/Shots/b.jpg"), &jpeg());
+    let roots = [base.join("Pictures"), base.clone(), base.join("Pictures/Shots")];
+    let items = scan(&roots, &[]);
+    assert_eq!(items.len(), 2);
+}
+
+#[test]
+fn emptied_mount_point_keeps_its_items_offline() {
+    // (a disk in fstab, unmounted: its mount point stays, empty)
+    let base = temp_dir("mountpoint");
+    let disk = base.join("disk");
+    put(&disk.join("a.jpg"), &jpeg());
+    let kept = scan(std::slice::from_ref(&disk), &[]);
+    std::fs::remove_file(disk.join("a.jpg")).unwrap();
+    let again = scan(std::slice::from_ref(&disk), &kept);
+    assert_eq!(again.len(), 1);
+    assert!(again[0].offline);
+}

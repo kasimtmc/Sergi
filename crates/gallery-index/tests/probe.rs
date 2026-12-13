@@ -65,3 +65,9 @@ fn unknown_extension_is_skipped() {
     assert_eq!(kind_of(Path::new("/x/clip.MKV")).map(|k| k.1), Some(MediaKind::Video));
     assert_eq!(kind_of(Path::new("/x/p.heic")).map(|k| k.1), Some(MediaKind::Image));
 }
+
+#[test]
+fn ids_are_stable_across_builds() {
+    // (FNV-1a of the path's bytes, halved: kept ids must not change with the toolchain)
+    assert_eq!(gallery_index::probe::hash_of(Path::new("/a/b.jpg")), 4_289_978_161_204_586_944);
+}

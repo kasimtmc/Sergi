@@ -106,7 +106,8 @@ impl Bridge for Desktop {
         if to_trash {
             let mode = crate::settings::get().trash_mode;
             let mut ask = Vec::new();
-            for i in items {
+            // (an offline item's disk isn't there: nothing to move)
+            for i in items.iter().filter(|i| !i.offline) {
                 match trash::place_for(Path::new(&i.path), &home_bin, mode) {
                     Place::Into(dir) => {
                         if let Err(e) = trash::put(Path::new(&i.path), &dir, now_ms()) {
@@ -222,20 +223,12 @@ mod tests {
 
     #[test]
     fn trash_and_restore_through_the_bridge() {
-        let base = std::env::temp_dir().join(format!("gallery-bridge-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let (_lock, base) = super::super::test_env();
         let root = base.join("root");
-        std::fs::create_dir_all(&root).unwrap();
         let file = root.join("a.jpg");
         std::fs::write(&file, "a").unwrap();
-        // (SAFETY: the only test that sets these; read by this test's bridge calls only)
-        unsafe {
-            std::env::set_var("GALLERY_DIR", &root);
-            std::env::set_var("XDG_DATA_HOME", base.join("data"));
-            std::env::set_var("XDG_CACHE_HOME", base.join("cache"));
-        }
         let b = bridge();
-        let items = b.query_media(false);
+        let items: Vec<MediaItem> = b.query_media(false).into_iter().filter(|i| i.path.ends_with("a.jpg")).collect();
         assert_eq!(items.len(), 1);
         b.trash(&items, true);
         assert!(!file.exists());
@@ -243,9 +236,23 @@ mod tests {
         let trashed: Vec<MediaItem> = b.query_media(true).into_iter().filter(|i| i.trashed).collect();
         assert_eq!(trashed.len(), 1);
         assert!(trashed[0].path.starts_with(base.join("data/sergi/trash/files").to_str().unwrap()));
-        assert!(b.query_media(false).is_empty());
+        assert!(b.query_media(false).iter().all(|i| !i.path.ends_with("a.jpg")));
         b.trash(&trashed, false);
         assert!(file.exists());
         assert!(b.query_media(true).iter().all(|i| !i.trashed));
+        std::fs::remove_file(&file).unwrap();
+    }
+
+    #[test]
+    fn offline_items_are_not_trashed() {
+        let (_lock, base) = super::super::test_env();
+        let file = base.join("root/off.jpg");
+        std::fs::write(&file, "a").unwrap();
+        let mut item = gallery_index::probe::item_of(&file, &std::fs::metadata(&file).unwrap(), &base.join("root")).unwrap();
+        item.offline = true;
+        bridge().trash(&[item], true);
+        assert!(file.exists());
+        assert!(super::super::asked().is_none());
+        std::fs::remove_file(&file).unwrap();
     }
 }

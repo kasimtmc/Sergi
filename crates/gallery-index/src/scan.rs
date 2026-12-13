@@ -4,16 +4,23 @@
 
 use crate::MediaItem;
 use crate::probe::item_of;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 /// The items under `roots`: `kept` (the last scan's) reused where a file's path, size and modified time are the same.
+/// A root inside another is walked once, with it. A root that is gone, or empty where it had items (a disk in fstab
+/// not mounted leaves its mount point, empty), keeps those items offline.
 pub fn scan(roots: &[PathBuf], kept: &[MediaItem]) -> Vec<MediaItem> {
     let known: HashMap<&str, &MediaItem> = kept.iter().map(|i| (i.path.as_str(), i)).collect();
     let mut out = Vec::new();
+    let mut seen = HashSet::new();
     for root in roots {
-        if root.is_dir() {
+        if roots.iter().any(|other| other != root && root.starts_with(other)) || !seen.insert(root) {
+            continue;
+        }
+        let empty = std::fs::read_dir(root).map_or(true, |mut d| d.next().is_none());
+        if !empty {
             walk(root, &known, &mut out);
         } else {
             out.extend(kept.iter().filter(|i| Path::new(&i.path).starts_with(root)).map(|i| MediaItem { offline: true, ..i.clone() }));

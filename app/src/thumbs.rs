@@ -93,6 +93,10 @@ fn load(item: &MediaItem, size: u32) -> ThumbState {
     if c.is_failed(&key) {
         return ThumbState::Failed;
     }
+    // (its disk isn't there: no failure kept, it is made when the disk comes back)
+    if item.offline {
+        return ThumbState::Failed;
+    }
     let path = c.path_for(&key);
     // (a video the system can't read — AVI, WMV… — gets a frame from mpv)
     let make = || {
@@ -163,4 +167,24 @@ pub fn remember_thumbnail(item: MediaItem, size: u32) -> ThumbState {
         on_dispose(move || cancelled.store(true, Ordering::Relaxed))
     });
     state.get()
+}
+
+#[cfg(all(test, not(target_os = "android")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_item_failure_not_kept() {
+        let (_lock, base) = crate::platform::test_env();
+        let dir = base.join("gone-disk");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("p.jpg");
+        std::fs::write(&file, "x").unwrap();
+        let mut item = gallery_index::probe::item_of(&file, &std::fs::metadata(&file).unwrap(), &dir).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        item.offline = true;
+        item.modified_ms = 1_000; // (not just changed: a failure would be kept)
+        assert_eq!(load(&item, 256), ThumbState::Failed);
+        assert!(!cache().is_failed(&thumb_key(item.id, item.modified_ms, 256)));
+    }
 }

@@ -23,6 +23,30 @@ pub fn library_roots() -> Vec<PathBuf> {
     desktop::roots()
 }
 mod ask;
+
+/// Tests that touch the bridge or the open question: one at a time, the bridge's folders under a temp base (set once,
+/// before anything reads them). The base.
+#[cfg(all(test, not(target_os = "android")))]
+pub fn test_env() -> (std::sync::MutexGuard<'static, ()>, PathBuf) {
+    static LOCK: Mutex<()> = Mutex::new(());
+    static BASE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    let guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let base = BASE
+        .get_or_init(|| {
+            let base = std::env::temp_dir().join(format!("gallery-test-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&base);
+            std::fs::create_dir_all(base.join("root")).unwrap();
+            // (SAFETY: set once, under the lock, before any bridge call of these tests)
+            unsafe {
+                std::env::set_var("GALLERY_DIR", base.join("root"));
+                std::env::set_var("XDG_DATA_HOME", base.join("data"));
+                std::env::set_var("XDG_CACHE_HOME", base.join("cache"));
+            }
+            base
+        })
+        .clone();
+    (guard, base)
+}
 pub use ask::{Confirm, answer, ask, asked};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -104,7 +104,6 @@ fn MainPage(page: MutableState<Page>) {
         s.blur_recents,
         Rc::new(|v| settings::change(|s| s.blur_recents = v)),
     );
-    #[cfg(not(target_os = "android"))]
     LibraryRows();
     Heading(string_resource(Res::string::settings_features()));
     for (to, title, info) in [
@@ -396,3 +395,8 @@ fn LibraryRows() {
         Rc::new(|i| settings::change(|s| s.trash_mode = [TrashMode::PerDisk, TrashMode::OneOnHome][i])),
     );
 }
+
+/// (Android: the library is MediaStore's, nothing to choose)
+#[cfg(target_os = "android")]
+#[kompozable]
+fn LibraryRows() {}

@@ -3,16 +3,17 @@
 
 use crate::exif::read_exif;
 use crate::{MediaItem, MediaKind};
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
-/// A stable id for a path (or anything hashable), positive.
-pub fn hash_of<T: Hash>(t: T) -> i64 {
-    let mut h = DefaultHasher::new();
-    t.hash(&mut h);
-    (h.finish() >> 1) as i64
+/// A path's id, positive: FNV-1a of its bytes, the same in every build (ids are kept between runs).
+pub fn hash_of(path: &Path) -> i64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in path.as_os_str().as_bytes() {
+        h = (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3);
+    }
+    (h >> 1) as i64
 }
 
 /// The mime type and kind of a photo or video, by its name's extension; none for anything else.
