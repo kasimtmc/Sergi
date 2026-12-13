@@ -36,7 +36,7 @@ pub fn SelectionBar(
         && let Some(status) = airlink.clone()
     {
         let (p, d) = (picking.clone(), on_done.clone());
-        crate::ui::send::ComputerSheet(status, items.clone(), Rc::new(move || {
+        crate::ui::send::DeviceSheet(status, items.clone(), Rc::new(move || {
             p.set(false);
             d();
         }));
@@ -97,7 +97,7 @@ pub fn SelectionBar(
                         }
                         if crate::ui::send::can_send(&airlink) {
                             let (it, st, p) = (items.clone(), airlink.clone(), picking.clone());
-                            Action(Icons::AutoMirrored::Filled::Send(), string_resource(Res::string::send_to_computer()), Rc::new(move || {
+                            Action(Icons::AutoMirrored::Filled::Send(), string_resource(Res::string::send_to_device()), Rc::new(move || {
                                 let p = p.clone();
                                 crate::ui::send::send(&st, &it, &move || p.set(true));
                             }));
@@ -174,7 +174,7 @@ pub fn ViewerBar(
         && let Some(status) = airlink.clone()
     {
         let p = picking.clone();
-        crate::ui::send::ComputerSheet(status, vec![item.clone()], Rc::new(move || p.set(false)));
+        crate::ui::send::DeviceSheet(status, vec![item.clone()], Rc::new(move || p.set(false)));
     }
     Row(
         modifier = modifier
@@ -239,7 +239,7 @@ pub fn ViewerBar(
                         if crate::ui::send::can_send(&st) {
                             let (it, st, p, m4) = (it.clone(), st.clone(), p.clone(), m4.clone());
                             DropdownMenuItem(
-                                text = || Text(string_resource(Res::string::send_to_computer())),
+                                text = || Text(string_resource(Res::string::send_to_device())),
                                 leading_icon = Some(Rc::new(|| VectorIcon(Icons::AutoMirrored::Filled::Send(), None)) as Rc<dyn Fn()>),
                                 on_click = move || {
                                     m4.set(false);

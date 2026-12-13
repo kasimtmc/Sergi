@@ -1,4 +1,4 @@
-//! The app's settings: the look, the grid and what it leaves out, how edits are saved, the player, the computer AirLink
+//! The app's settings: the look, the grid and what it leaves out, how edits are saved, the player, the device AirLink
 //! sends to; kept in the app's own files (`settings.txt`, one `name=value` a line), a state the UI follows.
 
 use crate::platform::bridge;
@@ -71,8 +71,8 @@ pub struct Settings {
     pub subtitles: bool,
     /// The subtitles' size in percent.
     pub subtitle_size: u32,
-    /// The computer "Send to computer" goes to (AirLink's id), or none: the one online, a choice if several.
-    pub computer: Option<String>,
+    /// The device "Send to device" goes to (AirLink's id), or none: the one online, a choice if several.
+    pub device: Option<String>,
     /// Linux: the library's folders (none: Pictures and Videos).
     pub folders: Vec<std::path::PathBuf>,
     /// Linux: where trashed files go.
@@ -98,7 +98,7 @@ impl Default for Settings {
             swipes: true,
             subtitles: true,
             subtitle_size: 100,
-            computer: None,
+            device: None,
             folders: Vec::new(),
             trash_mode: TrashMode::PerDisk,
         }
@@ -144,7 +144,7 @@ impl Settings {
                 "swipes" => s.swipes = v != "0",
                 "subtitles" => s.subtitles = v != "0",
                 "subtitle_size" => s.subtitle_size = one_of(v, &SUBTITLE_SIZES, s.subtitle_size),
-                "computer" => s.computer = (!v.is_empty()).then(|| v.to_string()),
+                "computer" => s.device = (!v.is_empty()).then(|| v.to_string()),
                 "folder" if !v.is_empty() => s.folders.push(v.into()),
                 "trash" => s.trash_mode = if v == "home" { TrashMode::OneOnHome } else { TrashMode::PerDisk },
                 _ => {}
@@ -182,7 +182,7 @@ impl Settings {
             ("swipes", (self.swipes as u8).to_string()),
             ("subtitles", (self.subtitles as u8).to_string()),
             ("subtitle_size", self.subtitle_size.to_string()),
-            ("computer", self.computer.clone().unwrap_or_default()),
+            ("computer", self.device.clone().unwrap_or_default()),
             ("trash", if self.trash_mode == TrashMode::OneOnHome { "home" } else { "disk" }.to_string()),
         ]
         .iter()
@@ -279,7 +279,7 @@ mod tests {
             swipes: false,
             subtitles: false,
             subtitle_size: 140,
-            computer: Some("dev-a".into()),
+            device: Some("dev-a".into()),
             folders: vec!["/x".into()],
             trash_mode: TrashMode::OneOnHome,
         };

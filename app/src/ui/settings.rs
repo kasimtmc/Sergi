@@ -220,7 +220,7 @@ fn VideosPage() {
     );
 }
 
-/// The computer "Send to computer" goes to, among AirLink's paired ones (asked of AirLink as the page opens).
+/// The device "Send to device" goes to, among AirLink's paired ones (asked of AirLink as the page opens).
 #[kompozable]
 fn AirLinkPage() {
     // (none: not answered yet)
@@ -231,8 +231,8 @@ fn AirLinkPage() {
         answer.set(Some(s));
     });
     let Some(status) = status.get() else { return };
-    let computers = status.map(|s| s.computers).unwrap_or_default();
-    if computers.is_empty() {
+    let devices = status.map(|s| s.devices).unwrap_or_default();
+    if devices.is_empty() {
         Text(
             string_resource(Res::string::settings_airlink_missing()),
             color = MaterialTheme::color_scheme().on_surface_variant,
@@ -240,22 +240,22 @@ fn AirLinkPage() {
         );
         return;
     }
-    Heading(string_resource(Res::string::settings_computer()));
-    // (a computer no longer paired: automatic again)
-    let chosen = settings::get().computer.filter(|id| computers.iter().any(|c| c.id == *id));
+    Heading(string_resource(Res::string::settings_device()));
+    // (a device no longer paired: automatic again)
+    let chosen = settings::get().device.filter(|id| devices.iter().any(|c| c.id == *id));
     Pick(
-        string_resource(Res::string::settings_computer_auto()),
-        string_resource(Res::string::settings_computer_auto_info()),
+        string_resource(Res::string::settings_device_auto()),
+        string_resource(Res::string::settings_device_auto_info()),
         chosen.is_none(),
-        Rc::new(|| settings::change(|s| s.computer = None)),
+        Rc::new(|| settings::change(|s| s.device = None)),
     );
-    for c in computers {
+    for c in devices {
         let id = c.id.clone();
         Pick(
             c.name.clone(),
-            string_resource(if c.online { Res::string::settings_computer_online() } else { Res::string::computer_offline() }),
+            string_resource(if c.online { Res::string::settings_device_online() } else { Res::string::device_offline() }),
             chosen.as_ref() == Some(&c.id),
-            Rc::new(move || settings::change(|s| s.computer = Some(id.clone()))),
+            Rc::new(move || settings::change(|s| s.device = Some(id.clone()))),
         );
     }
 }

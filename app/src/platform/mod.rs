@@ -63,7 +63,7 @@ pub enum Permission {
 /// What a platform may or may not have: the screens offer a thing only where it is there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Feature {
-    /// Sending to the computer and its settings.
+    /// Sending to a paired device and its settings.
     AirLink,
     /// The system's share sheet.
     Share,
@@ -128,10 +128,10 @@ pub trait Bridge: Send + Sync {
     fn overwrite(&self, src: &MediaItem, temp: &Path);
     /// Shares the photo another app opened in Gallery (by its own uri).
     fn share_opened(&self);
-    /// AirLink's status and paired computers, or `None` if AirLink isn't there (docs/airlink-contract.md).
+    /// AirLink's status and paired devices, or `None` if AirLink isn't there (docs/airlink-contract.md).
     fn airlink_status(&self) -> Option<AirLinkStatus>;
-    /// The items to a computer through AirLink (`None`: AirLink's own choice); its answer comes as request 105.
-    fn send_to_computer(&self, items: &[MediaItem], device: Option<&str>);
+    /// The items to a computer or phone through AirLink (`None`: AirLink's own choice); its answer comes as request 105.
+    fn send_to_device(&self, items: &[MediaItem], device: Option<&str>);
     /// A send's progress (contract §3a), or `None` if AirLink has no row for it.
     fn airlink_transfer(&self, id: &str) -> Option<gallery_index::airlink::Transfer>;
     fn cancel_transfer(&self, id: &str);

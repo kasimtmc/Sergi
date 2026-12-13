@@ -154,7 +154,7 @@ impl Bridge for Desktop {
     fn airlink_status(&self) -> Option<gallery_index::airlink::AirLinkStatus> {
         None
     }
-    fn send_to_computer(&self, _: &[MediaItem], _: Option<&str>) {}
+    fn send_to_device(&self, _: &[MediaItem], _: Option<&str>) {}
     fn set_shown(&self, _: &[super::Shown]) {}
     // Encryption waits for the system's keyring (Secret Service, through KompozR): nothing new is sealed. A vault a
     // development run left (its key kept as it was, sealed by nothing) is still read, so its files can be taken out.

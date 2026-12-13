@@ -52,7 +52,7 @@ impl Bridge for NotReady {
     fn airlink_status(&self) -> Option<gallery_index::airlink::AirLinkStatus> {
         None
     }
-    fn send_to_computer(&self, _: &[MediaItem], _: Option<&str>) {}
+    fn send_to_device(&self, _: &[MediaItem], _: Option<&str>) {}
     fn set_shown(&self, _: &[super::Shown]) {}
     fn airlink_transfer(&self, _: &str) -> Option<gallery_index::airlink::Transfer> {
         None
@@ -169,7 +169,7 @@ impl Bridge for Android {
         gallery_index::airlink::parse_status(&text)
     }
 
-    fn send_to_computer(&self, items: &[MediaItem], device: Option<&str>) {
+    fn send_to_device(&self, items: &[MediaItem], device: Option<&str>) {
         let rows = super::action_rows(items);
         let device = device.unwrap_or("").to_string();
         self.call(c"sendToComputer", c"([B[B)V", |env, obj, m| {

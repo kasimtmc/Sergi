@@ -449,7 +449,7 @@ there is no MediaStore to ask.
   adjustments and filters, export).
 - The photo editor with every tab above, the collage, full-size saving through KompozR.
 - AI tools and their downloads.
-- AirLink: fling and "send to computer", with progress.
+- AirLink: fling and "send to device" (computers and, since AirLink API 4, phones), with progress.
 - Settings: theme and system colours; columns and memories; hidden albums with a lock, their files encrypted if wanted; saving quality and what Save does; the
   player's engine, gestures and subtitles; the computer AirLink sends to. The app's own slider, centred tool cards, the app icon
   ([design/icon.svg](design/icon.svg)).

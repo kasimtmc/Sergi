@@ -1,12 +1,12 @@
-//! What Gallery knows of AirLink (docs/airlink-contract.md): the status and the paired computers, as the Kotlin
+//! What Gallery knows of AirLink (docs/airlink-contract.md): the status and the paired devices (computers and, since API 4, phones), as the Kotlin
 //! side reads them from AirLink's provider, in rows: the first `api_version\tfling_target\t` (empty when none), then
-//! one `id\tname\tplatform\tonline\ttakes_fling` per computer. No rows: AirLink isn't there (or can't be read).
+//! one `id\tname\tplatform\tonline\ttakes_fling` per device. No rows: AirLink isn't there (or can't be read).
 
 /// The contract's version Gallery speaks.
 pub const API_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Computer {
+pub struct Device {
     pub id: String,
     pub name: String,
     pub platform: String,
@@ -14,11 +14,18 @@ pub struct Computer {
     pub takes_fling: bool,
 }
 
+impl Device {
+    /// A paired phone (API 4), not a computer.
+    pub fn is_phone(&self) -> bool {
+        self.platform == "android"
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AirLinkStatus {
     pub api_version: u32,
     pub fling_target: Option<String>,
-    pub computers: Vec<Computer>,
+    pub devices: Vec<Device>,
 }
 
 /// AirLink's status, or `None` if it isn't there or speaks an older contract.
@@ -30,10 +37,10 @@ pub fn parse_status(text: &str) -> Option<AirLinkStatus> {
         return None;
     }
     let fling_target = head.get(1).map(|s| s.trim()).filter(|s| !s.is_empty()).map(String::from);
-    let computers = lines
+    let devices = lines
         .filter_map(|l| {
             let f: Vec<&str> = l.split('\t').collect();
-            (f.len() == 5 && !f[0].is_empty()).then(|| Computer {
+            (f.len() == 5 && !f[0].is_empty()).then(|| Device {
                 id: f[0].into(),
                 name: f[1].into(),
                 platform: f[2].into(),
@@ -42,15 +49,15 @@ pub fn parse_status(text: &str) -> Option<AirLinkStatus> {
             })
         })
         .collect();
-    Some(AirLinkStatus { api_version, fling_target, computers })
+    Some(AirLinkStatus { api_version, fling_target, devices })
 }
 
-/// What "Send to computer" does.
+/// What "Send to device" does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SendTarget {
-    /// No paired computer: no button.
+    /// No paired device: no button.
     Hidden,
-    /// One computer online: straight to it.
+    /// One device online: straight to it.
     Direct(String),
     /// Several online: the user picks.
     Pick,
@@ -59,10 +66,10 @@ pub enum SendTarget {
 }
 
 pub fn send_target(s: &AirLinkStatus) -> SendTarget {
-    if s.computers.is_empty() {
+    if s.devices.is_empty() {
         return SendTarget::Hidden;
     }
-    let online: Vec<&Computer> = s.computers.iter().filter(|c| c.online).collect();
+    let online: Vec<&Device> = s.devices.iter().filter(|c| c.online).collect();
     match online.as_slice() {
         [] => SendTarget::Fallback,
         [one] => SendTarget::Direct(one.id.clone()),
@@ -70,13 +77,13 @@ pub fn send_target(s: &AirLinkStatus) -> SendTarget {
     }
 }
 
-/// What "Send to computer" does when the user chose a computer in the settings: straight to it, also when none is
+/// What "Send to device" does when the user chose a device in the settings: straight to it, also when none is
 /// online (AirLink says it isn't); asked if it is offline but another is online (never sent to that one unasked). As
-/// [`send_target`] without a choice, or when that computer isn't paired any more.
+/// [`send_target`] without a choice, or when that device isn't paired any more.
 pub fn send_target_to(s: &AirLinkStatus, chosen: Option<&str>) -> SendTarget {
-    match s.computers.iter().find(|c| Some(c.id.as_str()) == chosen) {
+    match s.devices.iter().find(|c| Some(c.id.as_str()) == chosen) {
         None => send_target(s),
-        Some(c) if c.online || !s.computers.iter().any(|o| o.online) => SendTarget::Direct(c.id.clone()),
+        Some(c) if c.online || !s.devices.iter().any(|o| o.online) => SendTarget::Direct(c.id.clone()),
         Some(_) => SendTarget::Pick,
     }
 }

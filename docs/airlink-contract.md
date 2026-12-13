@@ -57,7 +57,7 @@ A content provider of AirLink, authority `com.plyg.airlink.api`, read-only, guar
 |---|---|---|
 | `id` | string | AirLink's id of the device (what DEVICE_ID takes) |
 | `name` | string | as AirLink shows it |
-| `platform` | string | `linux` / `windows` |
+| `platform` | string | `linux` / `windows`; since API 4 also `android` for a paired phone, which Sergi sends to as well |
 | `online` | int (0/1) | reachable now |
 | `takes_fling` | int (0/1) | the device's own fling setting |
 
