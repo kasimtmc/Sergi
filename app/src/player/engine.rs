@@ -102,6 +102,28 @@ impl Zoom {
 
 /// Whether a source goes straight to mpv: containers Android's MediaExtractor doesn't read (by the file's name; a
 /// descriptor another app gave is tried with KompozR first).
+/// Which engine plays a video: KompozR's, mpv, or none here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Play {
+    Own,
+    Mpv,
+    /// Only mpv could, and its picture can't be shown in this window (Linux, until KompozR gives it a surface).
+    NotHere,
+}
+
+/// The engine for `source`: mpv for what KompozR's doesn't read (its containers, a failure to open, a sound it can't
+/// decode) or when the settings say so — where mpv's picture can be shown (`mpv_picture`). Else what only mpv could
+/// play isn't played here, and a sound KompozR's can't decode is left out (the picture plays, a note says so).
+pub fn choose(source: &str, always_mpv: bool, own_failed: bool, sound_for_mpv: bool, mpv_picture: bool) -> Play {
+    let needs_mpv = mpv_only(source) || own_failed;
+    match (mpv_picture, needs_mpv) {
+        (true, true) => Play::Mpv,
+        (true, false) if always_mpv || sound_for_mpv => Play::Mpv,
+        (false, true) => Play::NotHere,
+        _ => Play::Own,
+    }
+}
+
 pub fn mpv_only(source: &str) -> bool {
     const MPV: [&str; 14] = ["avi", "wmv", "asf", "flv", "f4v", "rm", "rmvb", "vob", "mpg", "mpeg", "divx", "ogm", "dv", "m2v"];
     let name = source.rsplit('/').next().unwrap_or(source);
@@ -111,6 +133,27 @@ pub fn mpv_only(source: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linux_never_hands_a_picture_to_mpv() {
+        let linux = |source, always, failed, sound| choose(source, always, failed, sound, false);
+        assert_eq!(linux("/v/a.avi", false, false, false), Play::NotHere);
+        assert_eq!(linux("/v/a.mp4", false, true, false), Play::NotHere);
+        // (played without its sound, with a note)
+        assert_eq!(linux("/v/a.mkv", false, false, true), Play::Own);
+        assert_eq!(linux("/v/a.mp4", true, false, false), Play::Own);
+        assert_eq!(linux("/v/a.mp4", false, false, false), Play::Own);
+    }
+
+    #[test]
+    fn android_keeps_its_choice() {
+        let android = |source, always, failed, sound| choose(source, always, failed, sound, true);
+        assert_eq!(android("/v/a.avi", false, false, false), Play::Mpv);
+        assert_eq!(android("/v/a.mp4", false, true, false), Play::Mpv);
+        assert_eq!(android("/v/a.mkv", false, false, true), Play::Mpv);
+        assert_eq!(android("/v/a.mp4", true, false, false), Play::Mpv);
+        assert_eq!(android("/v/a.mp4", false, false, false), Play::Own);
+    }
 
     #[test]
     fn what_is_between_the_fingers_stays_there() {

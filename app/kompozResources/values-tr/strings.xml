@@ -530,6 +530,9 @@
     <string name="grid_copy_path">Yolu kopyala</string>
     <string name="viewer_previous">Önceki</string>
     <string name="viewer_next">Sonraki</string>
+    <string name="player_not_here">Sergi bu videoyu henüz oynatamıyor.</string>
+    <string name="open_with_other">Başka uygulamayla aç</string>
+    <string name="player_no_sound">Bu videonun sesi burada çalınamıyor</string>
     <string name="hidden_settings">Gizli albüm ayarları</string>
     <string name="tab_all">Hepsi</string>
     <string name="tab_moving">Hareketli resimler</string>

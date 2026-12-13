@@ -531,6 +531,9 @@
     <string name="grid_copy_path">Copy path</string>
     <string name="viewer_previous">Previous</string>
     <string name="viewer_next">Next</string>
+    <string name="player_not_here">Sergi can't play this video yet.</string>
+    <string name="open_with_other">Open with another app</string>
+    <string name="player_no_sound">This video's sound can't be played here</string>
     <string name="hidden_settings">Hidden album settings</string>
     <string name="tab_all">All</string>
     <string name="tab_moving">Animated pictures</string>

@@ -9,7 +9,7 @@
 
 use crate::Res;
 use crate::player::Player;
-use crate::player::engine::{Engine, Zoom, mpv_only};
+use crate::player::engine::{Engine, Play, Zoom, choose};
 use crate::player::own::{Kompoz, copy, descriptor, hides_sound, rewind, sound_for_mpv, uri_of, use_own_engine};
 use crate::ui::labels::duration_text;
 use crate::ui::track_sheet::TrackSheet;
@@ -42,9 +42,17 @@ const BRIGHTNESS_START: f32 = 0.5;
 pub fn PlayerScreen(source: String, title: String, on_close: Rc<dyn Fn()>) {
     // mpv from the start for containers KompozR's engine doesn't read, or when the settings say so; else KompozR's, mpv if it can't (from where it
     // was: the position)
-    let on_mpv = remember_keyed(source.clone(), || mutable_state_of((mpv_only(&source) || crate::settings::get().always_mpv).then_some(0i64)));
+    let mpv_picture = crate::platform::bridge().has(crate::platform::Feature::MpvPicture);
+    let first = choose(&source, crate::settings::get().always_mpv, false, false, mpv_picture);
+    let on_mpv = remember_keyed(source.clone(), || mutable_state_of((first == Play::Mpv).then_some(0i64)));
+    // (only mpv could play it, and its picture can't be shown here)
+    let not_here = remember_keyed(source.clone(), || mutable_state_of(first == Play::NotHere));
     let close = on_close.clone();
     BackHandler(on_back = move || close());
+    if not_here.get() {
+        NotHereScreen(source.clone(), title.clone(), on_close.clone());
+        return;
+    }
     // AirLink's fling sends the video (a file; one another app gave as a descriptor can't be passed on).
     let shown_source = source.clone();
     DisposableEffect(source.clone(), || {
@@ -71,14 +79,26 @@ pub fn PlayerScreen(source: String, title: String, on_close: Rc<dyn Fn()>) {
     match on_mpv.get() {
         Some(_) if shared.get() => Box(modifier = Modifier.fill_max_size().background(Color::Black)),
         Some(at) => key(&format!("mpv:{source}"), || MpvScreen(source.clone(), title.clone(), on_close.clone(), at)),
-        None => key(&format!("kompoz:{source}"), || KompozScreen(source.clone(), title.clone(), on_close.clone(), on_mpv.clone(), shared.clone())),
+        None => key(&format!("kompoz:{source}"), || {
+            KompozScreen(source.clone(), title.clone(), on_close.clone(), on_mpv.clone(), shared.clone(), not_here.clone(), mpv_picture)
+        }),
     }
 }
 
 /// The player on KompozR's own engine; a failure (it can't open the media, or plays it without its sound) moves it to
 /// mpv at the position it had.
 #[kompozable]
-fn KompozScreen(source: String, title: String, on_close: Rc<dyn Fn()>, on_mpv: MutableState<Option<i64>>, shared: MutableState<bool>) {
+fn KompozScreen(
+    source: String,
+    title: String,
+    on_close: Rc<dyn Fn()>,
+    on_mpv: MutableState<Option<i64>>,
+    shared: MutableState<bool>,
+    not_here: MutableState<bool>,
+    mpv_picture: bool,
+) {
+    // (playing without the sound KompozR's engine can't decode, where mpv can't take it)
+    let muted = remember_keyed(source.clone(), || mutable_state_of(false));
     use_own_engine();
     let state = kompoz::media_player::remember_video_player_state();
     let engine: Rc<Kompoz> = remember_keyed(source.clone(), || {
@@ -89,13 +109,16 @@ fn KompozScreen(source: String, title: String, on_close: Rc<dyn Fn()>, on_mpv: M
     });
     // (another app's file, opened again or its descriptor copied: kept while KompozR's engine plays it)
     let lent = remember_keyed(source.clone(), || Rc::new(std::cell::RefCell::new(None::<std::fs::File>)));
-    let (opening, opened, mpv) = (state.clone(), source.clone(), on_mpv.clone());
+    let (opening, opened, mpv, quiet_note) = (state.clone(), source.clone(), on_mpv.clone(), muted.clone());
     LaunchedEffect(source.clone(), async move {
         let source = opened;
         if sound_for_mpv(&source).await {
-            rewind(&source);
-            mpv.set(Some(0));
-            return;
+            if choose(&source, false, false, true, mpv_picture) == Play::Mpv {
+                rewind(&source);
+                mpv.set(Some(0));
+                return;
+            }
+            quiet_note.set(true);
         }
         rewind(&source);
         // (the descriptor stays mpv's, should it take over: the file is opened again, or where that isn't allowed the
@@ -127,10 +150,23 @@ fn KompozScreen(source: String, title: String, on_close: Rc<dyn Fn()>, on_mpv: M
             quiet.set_subtitle(None);
         }
     });
-    let (watch, to_mpv) = (engine.clone(), on_mpv.clone());
+    let (watch, to_mpv, nowhere, quiet_note, failed_source) = (engine.clone(), on_mpv.clone(), not_here.clone(), muted.clone(), source.clone());
     LaunchedEffect((failed, silent), async move {
         if !failed && !silent {
             return;
+        }
+        match choose(&failed_source, false, failed, silent, mpv_picture) {
+            Play::Mpv => {}
+            Play::Own => {
+                quiet_note.set(true);
+                return;
+            }
+            Play::NotHere => {
+                crate::platform::log(&format!("video: KompozR's engine can't play it ({:?}), and mpv can't show it here", watch.state().error));
+                watch.stop();
+                nowhere.set(true);
+                return;
+            }
         }
         // (a moment for the sound's track to start before calling it missing)
         if silent {
@@ -152,7 +188,70 @@ fn KompozScreen(source: String, title: String, on_close: Rc<dyn Fn()>, on_mpv: M
         let m = m.graphics_layer(scale_x = z.factor, scale_y = z.factor, translation_x = z.x, translation_y = z.y);
         kompoz::media_player::VideoPlayerSurface(picture.clone(), modifier = m);
     });
-    PlayerView(source, title, on_close, engine as Rc<dyn Engine>, surface);
+    Box(
+        modifier = Modifier.fill_max_size(),
+        content = move || {
+            PlayerView(source.clone(), title.clone(), on_close.clone(), engine.clone() as Rc<dyn Engine>, surface.clone());
+            if muted.get() {
+                Text(
+                    string_resource(Res::string::player_no_sound()),
+                    color = Color::White,
+                    style = MaterialTheme::typography().body_small,
+                    modifier = Modifier
+                        .align(Alignment::TopCenter)
+                        .padding_sides(top = 72.dp())
+                        .background(Color::Black.copy(alpha = 0.6), std::sync::Arc::new(RoundedCornerShape(12.dp())))
+                        .padding_hv(12.dp(), 6.dp()),
+                );
+            }
+        },
+    );
+}
+
+/// A video only mpv could play, where its picture can't be shown: said plainly, and offered to the desktop's player.
+#[kompozable]
+fn NotHereScreen(source: String, title: String, on_close: Rc<dyn Fn()>) {
+    let uris = LocalUriHandler.current();
+    Box(
+        modifier = Modifier.fill_max_size().background(Color::Black).window_insets_padding(WindowInsets::safe_drawing()),
+        content = move || {
+            let close = on_close.clone();
+            IconButton(
+                on_click = move || close(),
+                modifier = Modifier.align(Alignment::TopStart).padding(4.dp()),
+                content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
+            );
+            let (uris, source, title) = (uris.clone(), source.clone(), title.clone());
+            Column(
+                modifier = Modifier.align(Alignment::Center).padding(32.dp()),
+                horizontal_alignment = Alignment::CenterHorizontally,
+                vertical_arrangement = Arrangement::spaced_by(12.dp()),
+                content = move || {
+                    Text(title.clone(), color = Color::White, style = MaterialTheme::typography().title_medium, text_align = TextAlign::Center);
+                    Text(
+                        string_resource(Res::string::player_not_here()),
+                        color = Color::White.copy(alpha = 0.8),
+                        text_align = TextAlign::Center,
+                    );
+                    let (uris, uri) = (uris.clone(), file_uri(&source));
+                    Button(on_click = move || uris.open_uri(&uri), content = || Text(string_resource(Res::string::open_with_other())));
+                },
+            );
+        },
+    );
+}
+
+/// A path as a `file://` URI (its bytes outside a URI's plain ones written as %XX).
+fn file_uri(path: &str) -> String {
+    let mut uri = String::from("file://");
+    for b in path.bytes() {
+        if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
+            uri.push(b as char);
+        } else {
+            uri.push_str(&format!("%{b:02X}"));
+        }
+    }
+    uri
 }
 
 /// The player on mpv, from `at` ms.
