@@ -11,6 +11,11 @@ use std::path::{Path, PathBuf};
 
 struct Desktop;
 
+/// The development vault: its key sealed by nothing (never for real files; see `vault_dir`).
+fn dev_vault() -> bool {
+    std::env::var_os("GALLERY_DEV_VAULT").is_some()
+}
+
 pub fn bridge() -> &'static dyn Bridge {
     static DESKTOP: Desktop = Desktop;
     &DESKTOP
@@ -141,12 +146,16 @@ impl Bridge for Desktop {
     fn set_shown(&self, _: &[super::Shown]) {}
     // Encryption waits for the system's keyring (Secret Service, through KompozR): nothing new is sealed. A vault a
     // development run left (its key kept as it was, sealed by nothing) is still read, so its files can be taken out.
+    // `$GALLERY_DEV_VAULT` turns that development vault on, for the tests of the encrypted files (`tests/safe.rs`).
+    fn has(&self, f: super::Feature) -> bool {
+        f == super::Feature::Encryption && dev_vault()
+    }
     fn vault_dir(&self) -> Option<PathBuf> {
         let dir = self.data_dir().join("vault");
-        dir.join("key.txt").exists().then_some(dir)
+        (dev_vault() || dir.join("key.txt").exists()).then_some(dir)
     }
-    fn wrap_key(&self, _key: &[u8]) -> Option<Vec<u8>> {
-        None
+    fn wrap_key(&self, key: &[u8]) -> Option<Vec<u8>> {
+        dev_vault().then(|| key.to_vec())
     }
     fn unwrap_key(&self, sealed: &[u8]) -> Option<Vec<u8>> {
         self.vault_dir().map(|_| sealed.to_vec())

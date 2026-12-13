@@ -36,6 +36,8 @@ fn files_go_in_and_come_back_the_same() {
     // SAFETY: the only test of this process, before any other thread reads them.
     unsafe {
         std::env::set_var("GALLERY_DIR", &pics);
+        // (the development vault: on Linux encryption waits for the system's keyring)
+        std::env::set_var("GALLERY_DEV_VAULT", "1");
         std::env::set_var("HOME", &home);
         std::env::set_var("TMPDIR", &home);
     }
