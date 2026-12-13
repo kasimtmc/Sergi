@@ -9,6 +9,8 @@ pub struct Selection {
     ids: BTreeSet<i64>,
     /// Where the drag began, and what was selected before it.
     drag: Option<(i64, BTreeSet<i64>)>,
+    /// The last item toggled or started on: where a Shift-click's range begins.
+    anchor: Option<i64>,
 }
 
 impl Selection {
@@ -37,6 +39,7 @@ impl Selection {
     pub fn start(&mut self, id: i64) {
         self.start_drag(id);
         self.ids.insert(id);
+        self.anchor = Some(id);
     }
 
     /// A drag from `id` over what is selected now.
@@ -47,6 +50,19 @@ impl Selection {
     pub fn toggle(&mut self, id: i64) {
         if !self.ids.remove(&id) {
             self.ids.insert(id);
+        }
+        self.anchor = Some(id);
+    }
+
+    /// A Shift-click on `id`: the run (in the grid's `order`) from the anchor to it added; with no anchor, just `id`.
+    pub fn select_range(&mut self, order: &[i64], id: i64) {
+        let at = |x: i64| order.iter().position(|o| *o == x);
+        match (self.anchor.and_then(at), at(id)) {
+            (Some(a), Some(b)) => self.ids.extend(order[a.min(b)..=a.max(b)].iter().copied()),
+            _ => {
+                self.ids.insert(id);
+                self.anchor = Some(id);
+            }
         }
     }
 

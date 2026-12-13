@@ -7,6 +7,7 @@ pub mod selection;
 pub mod thumbs;
 pub mod video_format;
 pub mod viewer;
+pub mod wide;
 pub mod airlink;
 pub mod exif;
 pub mod memories;
