@@ -236,6 +236,8 @@ mod tests {
     fn encryption_is_not_offered_without_the_keyring() {
         let (_lock, _base) = super::super::test_env();
         let b = bridge();
+        // (the environment is shared: no vault another test left)
+        let _ = std::fs::remove_dir_all(b.data_dir().join("vault"));
         assert!(b.vault_dir().is_none());
         assert!(b.wrap_key(b"0123456789abcdef0123456789abcdef").is_none());
         assert!(!crate::safe::offered());
@@ -254,6 +256,7 @@ mod tests {
         // (nothing new sealed, nothing offered)
         assert!(b.wrap_key(b"key").is_none());
         assert!(!crate::safe::offered());
+        std::fs::remove_dir_all(b.data_dir().join("vault")).unwrap();
     }
 
     #[test]
