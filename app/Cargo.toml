@@ -1,6 +1,7 @@
 [package]
 name = "gallery"
-description = "Gallery, plyGround's photo and video gallery"
+description = "Sergi is a gallery for the photos and videos on your computer: browse them by day, month and album, find them by what is in them or where they were taken, edit photos with adjustments, filters, layers and on-device AI tools, and keep albums hidden behind a PIN."
+repository = "https://github.com/kasimtmc/Sergi"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
