@@ -28,6 +28,9 @@ static ANDROID: OnceLock<Android> = OnceLock::new();
 struct NotReady;
 
 impl Bridge for NotReady {
+    fn has(&self, _f: super::Feature) -> bool {
+        true
+    }
     fn query_media(&self, _: bool) -> Vec<MediaItem> {
         Vec::new()
     }
@@ -104,6 +107,9 @@ impl Android {
 }
 
 impl Bridge for Android {
+    fn has(&self, _f: super::Feature) -> bool {
+        true
+    }
     fn query_media(&self, include_trashed: bool) -> Vec<MediaItem> {
         self.call(c"queryMedia", c"(Z)[B", |env, obj, m| {
             let rows = env.call_object(obj, m, &[jvalue::from(include_trashed)])?;

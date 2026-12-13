@@ -46,12 +46,14 @@ pub fn SingleViewer(path: PathBuf, on_close: Rc<dyn Fn()>) {
                         },
                     );
                     Text(name.clone(), color = Color::White, max_lines = 1, modifier = Modifier.weight(1.0));
-                    IconButton(
-                        on_click = || bridge().share_opened(),
-                        content = || {
-                            VectorIcon(Icons::Filled::Share(), Some(string_resource(Res::string::share())), tint = Color::White)
-                        },
-                    );
+                    if bridge().has(crate::platform::Feature::Share) {
+                        IconButton(
+                            on_click = || bridge().share_opened(),
+                            content = || {
+                                VectorIcon(Icons::Filled::Share(), Some(string_resource(Res::string::share())), tint = Color::White)
+                            },
+                        );
+                    }
                 },
             );
         },

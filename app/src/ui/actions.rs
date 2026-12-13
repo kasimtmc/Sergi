@@ -84,7 +84,10 @@ pub fn SelectionBar(
                     } else {
                         let all_favorite = items.iter().all(|i| i.favorite);
                         let (d2, d3) = (d.clone(), d.clone());
-                        Action(Icons::Filled::Share(), string_resource(Res::string::share()), Rc::new(move || bridge().share(&a)));
+                        if bridge().has(crate::platform::Feature::Share) {
+                            let a = a.clone();
+                            Action(Icons::Filled::Share(), string_resource(Res::string::share()), Rc::new(move || bridge().share(&a)));
+                        }
                         if crate::ui::collage::can_make(&items) {
                             let (it, d) = (items.clone(), d.clone());
                             Action(Icons::Filled::AutoAwesomeMosaic(), string_resource(Res::string::collage()), Rc::new(move || {
@@ -197,9 +200,14 @@ pub fn ViewerBar(
                 return;
             }
             let fav = item.favorite;
-            Action(Icons::Outlined::Share(), string_resource(Res::string::share()), Rc::new(move || bridge().share(&a)), tint = Color::White);
-            let (edit, it) = (on_edit.clone(), item.clone());
-            Action(Icons::Outlined::Edit(), string_resource(Res::string::edit()), Rc::new(move || edit(it.clone())), tint = Color::White);
+            if bridge().has(crate::platform::Feature::Share) {
+                let a = a.clone();
+                Action(Icons::Outlined::Share(), string_resource(Res::string::share()), Rc::new(move || bridge().share(&a)), tint = Color::White);
+            }
+            if item.kind != gallery_index::MediaKind::Video || bridge().has(crate::platform::Feature::VideoEditing) {
+                let (edit, it) = (on_edit.clone(), item.clone());
+                Action(Icons::Outlined::Edit(), string_resource(Res::string::edit()), Rc::new(move || edit(it.clone())), tint = Color::White);
+            }
             Action(
                 if fav { Icons::Filled::Favorite() } else { Icons::Outlined::FavoriteBorder() },
                 string_resource(if fav { Res::string::unfavorite() } else { Res::string::favorite() }),
@@ -240,7 +248,7 @@ pub fn ViewerBar(
                                 },
                             );
                         }
-                        if it.kind == gallery_index::MediaKind::Image {
+                        if it.kind == gallery_index::MediaKind::Image && bridge().has(crate::platform::Feature::SetAs) {
                             let (it, m5) = (it.clone(), m5.clone());
                             DropdownMenuItem(
                                 text = || Text(string_resource(Res::string::set_as())),

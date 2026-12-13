@@ -98,12 +98,14 @@ fn MainPage(page: MutableState<Page>) {
         s.photo_ground,
         Rc::new(|v| settings::change(|s| s.photo_ground = v)),
     );
-    Toggle(
-        string_resource(Res::string::settings_blur_recents()),
-        string_resource(Res::string::settings_blur_recents_info()),
-        s.blur_recents,
-        Rc::new(|v| settings::change(|s| s.blur_recents = v)),
-    );
+    if crate::platform::bridge().has(crate::platform::Feature::RecentsBlur) {
+        Toggle(
+            string_resource(Res::string::settings_blur_recents()),
+            string_resource(Res::string::settings_blur_recents_info()),
+            s.blur_recents,
+            Rc::new(|v| settings::change(|s| s.blur_recents = v)),
+        );
+    }
     LibraryRows();
     Heading(string_resource(Res::string::settings_features()));
     for (to, title, info) in [
@@ -112,6 +114,9 @@ fn MainPage(page: MutableState<Page>) {
         (Page::Videos, Res::string::settings_videos(), Res::string::settings_videos_info()),
         (Page::AirLink, Res::string::settings_airlink(), Res::string::settings_airlink_info()),
     ] {
+        if to == Page::AirLink && !crate::platform::bridge().has(crate::platform::Feature::AirLink) {
+            continue;
+        }
         let page = page.clone();
         Item(string_resource(title), string_resource(info), Some(Rc::new(move || page.set(to))));
     }
@@ -127,7 +132,7 @@ fn MainPage(page: MutableState<Page>) {
         Some(Rc::new(crate::ui::models::open)),
     );
     Heading(string_resource(Res::string::settings_about()));
-    Item(format!("Gallery {}", env!("CARGO_PKG_VERSION")), string_resource(Res::string::settings_brand()), None);
+    Item(format!("Sergi {}", env!("CARGO_PKG_VERSION")), string_resource(Res::string::settings_brand()), None);
     Item(string_resource(Res::string::settings_licences()), string_resource(Res::string::settings_licences_info()), None);
 }
 
@@ -176,15 +181,18 @@ fn EditorPage() {
 #[kompozable]
 fn VideosPage() {
     let s = settings::get();
-    Choice(
-        string_resource(Res::string::settings_engine()),
-        Some(string_resource(Res::string::settings_engine_info())),
-        vec![
-            (string_resource(Res::string::settings_engine_auto()), !s.always_mpv),
-            (string_resource(Res::string::settings_engine_mpv()), s.always_mpv),
-        ],
-        Rc::new(|i| settings::change(|s| s.always_mpv = i == 1)),
-    );
+    // (mpv's picture isn't in the window everywhere: there it has no choice to offer)
+    if crate::platform::bridge().has(crate::platform::Feature::MpvPicture) {
+        Choice(
+            string_resource(Res::string::settings_engine()),
+            Some(string_resource(Res::string::settings_engine_info())),
+            vec![
+                (string_resource(Res::string::settings_engine_auto()), !s.always_mpv),
+                (string_resource(Res::string::settings_engine_mpv()), s.always_mpv),
+            ],
+            Rc::new(|i| settings::change(|s| s.always_mpv = i == 1)),
+        );
+    }
     Choice(
         string_resource(Res::string::settings_seek()),
         Some(string_resource(Res::string::settings_seek_info())),

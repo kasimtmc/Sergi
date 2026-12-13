@@ -192,11 +192,26 @@ impl Settings {
     }
 }
 
+impl Settings {
+    /// The settings as this platform can have them: what it lacks read as what it has (a file from a phone on Linux:
+    /// KompozR's player, Sergi's own PIN).
+    pub fn for_platform(mut self, has: impl Fn(crate::platform::Feature) -> bool) -> Settings {
+        use crate::platform::Feature;
+        if !has(Feature::MpvPicture) {
+            self.always_mpv = false;
+        }
+        if !has(Feature::PhoneLock) {
+            self.lock_with = LockWith::Own;
+        }
+        self
+    }
+}
+
 fn state() -> &'static MutableState<Settings> {
     static STATE: OnceLock<MutableState<Settings>> = OnceLock::new();
     STATE.get_or_init(|| {
         let text = std::fs::read_to_string(bridge().data_dir().join("settings.txt")).unwrap_or_default();
-        mutable_state_of(Settings::parse(&text))
+        mutable_state_of(Settings::parse(&text).for_platform(|f| bridge().has(f)))
     })
 }
 
@@ -224,6 +239,21 @@ pub fn change(f: impl FnOnce(&mut Settings)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn android_only_settings_read_as_linux_ones() {
+        use crate::platform::Feature;
+        let s = Settings { always_mpv: true, lock_with: LockWith::Phone, ..Settings::default() };
+        let linux = s.clone().for_platform(|_| false);
+        assert!(!linux.always_mpv);
+        assert_eq!(linux.lock_with, LockWith::Own);
+        let android = s.clone().for_platform(|_| true);
+        assert_eq!(android, s);
+        // (each by its own feature)
+        let picture_only = s.for_platform(|f| f == Feature::MpvPicture);
+        assert!(picture_only.always_mpv);
+        assert_eq!(picture_only.lock_with, LockWith::Own);
+    }
 
     #[test]
     fn kept_and_read_back() {

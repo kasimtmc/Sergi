@@ -293,21 +293,24 @@ fn LockSettings(guard: Guard, page: MutableState<Page>) {
             }
         }
     });
-    SingleChoiceSegmentedButtonRow(
-        modifier = Modifier.fill_max_width().padding_hv(16.dp(), 4.dp()),
-        content = move |row| {
-            for (i, with, name) in [(0, LockWith::Own, Res::string::hidden_own()), (1, LockWith::Phone, Res::string::hidden_phone())] {
-                let pick = pick.clone();
-                row.SegmentedButton(
-                    s.lock_with == with,
-                    move || pick(with),
-                    SegmentedButtonDefaults.item_shape(i, 2),
-                    icon = Some(Rc::new(|| {}) as Rc<dyn Fn()>),
-                    label = move || Text(string_resource(name.clone()), text_align = TextAlign::Center),
-                );
-            }
-        },
-    );
+    // (where the system has no lock of its own to offer, Sergi's PIN is the only one)
+    if bridge().has(crate::platform::Feature::PhoneLock) {
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier.fill_max_width().padding_hv(16.dp(), 4.dp()),
+            content = move |row| {
+                for (i, with, name) in [(0, LockWith::Own, Res::string::hidden_own()), (1, LockWith::Phone, Res::string::hidden_phone())] {
+                    let pick = pick.clone();
+                    row.SegmentedButton(
+                        s.lock_with == with,
+                        move || pick(with),
+                        SegmentedButtonDefaults.item_shape(i, 2),
+                        icon = Some(Rc::new(|| {}) as Rc<dyn Fn()>),
+                        label = move || Text(string_resource(name.clone()), text_align = TextAlign::Center),
+                    );
+                }
+            },
+        );
+    }
     if let Some(t) = trouble.get() {
         Text(t, color = MaterialTheme::color_scheme().error, modifier = Modifier.padding_hv(16.dp(), 8.dp()));
     }

@@ -222,6 +222,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn linux_has_none_of_the_phone_features() {
+        use super::super::Feature;
+        for f in Feature::ALL {
+            assert!(!Desktop.has(f), "{f:?}");
+        }
+    }
+
+    #[test]
     fn trash_and_restore_through_the_bridge() {
         let (_lock, base) = super::super::test_env();
         let root = base.join("root");

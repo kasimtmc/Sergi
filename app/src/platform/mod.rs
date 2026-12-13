@@ -58,7 +58,45 @@ pub enum Permission {
     Full,
 }
 
+/// What a platform may or may not have: the screens offer a thing only where it is there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feature {
+    /// Sending to the computer and its settings.
+    AirLink,
+    /// The system's share sheet.
+    Share,
+    /// The window's picture blurred in the recent apps.
+    RecentsBlur,
+    /// The phone's own lock (PIN, fingerprint) for the hidden albums.
+    PhoneLock,
+    /// The hidden albums' files encrypted (their key sealed by the system's key store).
+    Encryption,
+    /// mpv's picture in the window (else mpv plays nothing Sergi can show).
+    MpvPicture,
+    /// The video editor (its preview and its saving).
+    VideoEditing,
+    /// The system's "use as" (wallpaper, contact photo).
+    SetAs,
+}
+
+impl Feature {
+    pub const ALL: [Feature; 8] = [
+        Feature::AirLink,
+        Feature::Share,
+        Feature::RecentsBlur,
+        Feature::PhoneLock,
+        Feature::Encryption,
+        Feature::MpvPicture,
+        Feature::VideoEditing,
+        Feature::SetAs,
+    ];
+}
+
 pub trait Bridge: Send + Sync {
+    /// Whether this platform has `f` (none unless it says so).
+    fn has(&self, _f: Feature) -> bool {
+        false
+    }
     fn query_media(&self, include_trashed: bool) -> Vec<MediaItem>;
     fn permission(&self) -> Permission;
     fn request_permission(&self);
