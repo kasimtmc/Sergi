@@ -139,15 +139,17 @@ impl Bridge for Desktop {
     }
     fn send_to_computer(&self, _: &[MediaItem], _: Option<&str>) {}
     fn set_shown(&self, _: &[super::Shown]) {}
-    // (encrypting really deletes the originals: only in a folder named for development, never in ~/Pictures)
+    // Encryption waits for the system's keyring (Secret Service, through KompozR): nothing new is sealed. A vault a
+    // development run left (its key kept as it was, sealed by nothing) is still read, so its files can be taken out.
     fn vault_dir(&self) -> Option<PathBuf> {
-        std::env::var_os("GALLERY_DIR").map(|_| self.data_dir().join("vault"))
+        let dir = self.data_dir().join("vault");
+        dir.join("key.txt").exists().then_some(dir)
     }
-    fn wrap_key(&self, key: &[u8]) -> Option<Vec<u8>> {
-        Some(key.to_vec())
+    fn wrap_key(&self, _key: &[u8]) -> Option<Vec<u8>> {
+        None
     }
     fn unwrap_key(&self, sealed: &[u8]) -> Option<Vec<u8>> {
-        Some(sealed.to_vec())
+        self.vault_dir().map(|_| sealed.to_vec())
     }
     fn free_space(&self) -> u64 {
         u64::MAX
@@ -220,6 +222,30 @@ impl Bridge for Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn encryption_is_not_offered_without_the_keyring() {
+        let (_lock, _base) = super::super::test_env();
+        let b = bridge();
+        assert!(b.vault_dir().is_none());
+        assert!(b.wrap_key(b"0123456789abcdef0123456789abcdef").is_none());
+        assert!(!crate::safe::offered());
+    }
+
+    #[test]
+    fn existing_vault_is_still_read() {
+        // (a development vault from before: its key sealed by nothing, kept so its files can be taken out)
+        let (_lock, _base) = super::super::test_env();
+        let b = bridge();
+        let dir = b.data_dir().join("vault");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("key.txt"), "phone=00\ncode=00\n").unwrap();
+        assert_eq!(b.vault_dir(), Some(dir));
+        assert_eq!(b.unwrap_key(b"key"), Some(b"key".to_vec()));
+        // (nothing new sealed, nothing offered)
+        assert!(b.wrap_key(b"key").is_none());
+        assert!(!crate::safe::offered());
+    }
 
     #[test]
     fn linux_has_none_of_the_phone_features() {

@@ -711,13 +711,73 @@ fn EnterPin() {
     );
 }
 
-/// Digits typed on the app's own pad (no keyboard app sees them), shown as dots; OK from four digits on.
+/// A key of the PIN pad, pressed on it or typed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum PinKey {
+    Digit(char),
+    Erase,
+    Ok,
+}
+
+/// The PIN after a key, and whether it is given (OK with four to eight digits: the pad empties).
+fn pin_key(pin: &str, key: PinKey) -> (String, bool) {
+    let mut p = pin.to_string();
+    match key {
+        PinKey::Digit(d) if p.len() < *vault::PIN_LENGTH.end() => p.push(d),
+        PinKey::Digit(_) => {}
+        PinKey::Erase => {
+            p.pop();
+        }
+        PinKey::Ok if vault::PIN_LENGTH.contains(&p.len()) => return (String::new(), true),
+        PinKey::Ok => {}
+    }
+    (p, false)
+}
+
+/// Digits typed on the app's own pad (no keyboard app sees them) or a computer's keyboard (digits, Backspace,
+/// Enter), shown as dots; OK from four digits on.
 #[kompozable]
 fn PinPad(title: String, info: String, is_error: bool, on_ok: Rc<dyn Fn(String)>, #[default(true)] enabled: bool) {
     let pin = remember(|| mutable_state_of(String::new()));
+    let focus = remember(FocusRequester::new);
+    let f = focus.clone();
+    LaunchedEffect((), async move {
+        if !cfg!(target_os = "android") {
+            f.request_focus();
+        }
+    });
+    let keys = {
+        let (pin, on_ok) = (pin.clone(), on_ok.clone());
+        move |e: &KeyEvent| -> bool {
+            if !enabled || e.r#type != KeyEventType::KeyDown {
+                return false;
+            }
+            let key = match e.key {
+                Key::Backspace => PinKey::Erase,
+                Key::Enter | Key::NumPadEnter => PinKey::Ok,
+                _ => match char::from_u32(e.utf16_code_point as u32) {
+                    Some(d) if d.is_ascii_digit() => PinKey::Digit(d),
+                    _ => return false,
+                },
+            };
+            let before = pin.get();
+            let (p, given) = pin_key(&before, key);
+            pin.set(p);
+            if given {
+                on_ok(before);
+            }
+            true
+        }
+    };
     let colors = MaterialTheme::color_scheme();
     Column(
-        modifier = Modifier.fill_max_size().vertical_scroll(&remember_scroll_state()).padding(16.dp()),
+        modifier = Modifier
+            .fill_max_size()
+            .focus_requester(&focus)
+            .on_key_event(keys)
+            .focusable()
+            .vertical_scroll(&remember_scroll_state())
+            .padding(16.dp()),
         horizontal_alignment = Alignment::CenterHorizontally,
         vertical_arrangement = Arrangement::spaced_by_aligned(12.dp(), Alignment::CenterVertically),
         content = move || {
@@ -787,4 +847,27 @@ fn PinPad(title: String, info: String, is_error: bool, on_ok: Rc<dyn Fn(String)>
             }
         },
     );
+}
+
+#[cfg(test)]
+mod pin_tests {
+    use super::*;
+
+    #[test]
+    fn typed_digits_erase_and_enter() {
+        let mut p = String::new();
+        for d in "1234567".chars() {
+            p = pin_key(&p, PinKey::Digit(d)).0;
+        }
+        assert_eq!(p, "1234567");
+        // (no more than the longest PIN)
+        p = pin_key(&p, PinKey::Digit('8')).0;
+        p = pin_key(&p, PinKey::Digit('9')).0;
+        assert_eq!(p, "12345678");
+        let (p, ok) = pin_key(&p, PinKey::Erase);
+        assert_eq!((p.as_str(), ok), ("1234567", false));
+        assert_eq!(pin_key("123", PinKey::Ok), ("123".to_string(), false));
+        assert_eq!(pin_key("1234", PinKey::Ok), (String::new(), true));
+        assert_eq!(pin_key("", PinKey::Erase), (String::new(), false));
+    }
 }

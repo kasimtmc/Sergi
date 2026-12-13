@@ -119,7 +119,7 @@ pub fn set_in_front(front: bool) {
 
 /// Whether the platform has it.
 pub fn offered() -> bool {
-    bridge().vault_dir().is_some()
+    bridge().has(crate::platform::Feature::Encryption) && bridge().vault_dir().is_some()
 }
 
 pub fn is_sealed(item: &MediaItem) -> bool {
