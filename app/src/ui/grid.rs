@@ -543,13 +543,22 @@ fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, focused
                 ),
                 ThumbState::Pending => {}
             }
-            if let Some(length) = video.then(|| gallery_index::cell_length(duration)).flatten() {
-                Text(
-                    length,
-                    color = Color::White,
-                    style = MaterialTheme::typography().label_small,
-                    modifier = Modifier.align(Alignment::TopEnd).padding(4.dp()),
-                );
+            if video {
+                match gallery_index::cell_length(duration) {
+                    Some(length) => Text(
+                        length,
+                        color = Color::White,
+                        style = MaterialTheme::typography().label_small,
+                        modifier = Modifier.align(Alignment::TopEnd).padding(4.dp()),
+                    ),
+                    // (its length isn't known: still marked as a video)
+                    None => VectorIcon(
+                        Icons::Filled::PlayCircle(),
+                        None,
+                        tint = Color::White,
+                        modifier = Modifier.align(Alignment::TopEnd).padding(4.dp()).size(16.dp()),
+                    ),
+                }
             }
             if motion {
                 VectorIcon(
