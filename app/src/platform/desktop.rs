@@ -1,97 +1,105 @@
-//! The desktop's side, for development until the desktop version: the images and videos of one folder
-//! (`$GALLERY_DIR`, else ~/Pictures), read from the disk; thumbnails are the files themselves.
+//! Linux (and every build that isn't Android): the library is the photos and videos under the chosen folders, kept
+//! between runs and read again only where files changed (`gallery_index::scan`); thumbnails decoded here; favourites
+//! and the trash kept by Sergi itself (`linux_store`, `gallery_index::trash`). `$GALLERY_DIR` makes one folder the whole
+//! library (development), `$GALLERY_MODELS` the models' folder.
 
 use super::{Bridge, Permission};
+use gallery_index::probe::hash_of;
 use gallery_index::{MediaItem, MediaKind};
-use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
-use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
-struct Desktop {
-    root: PathBuf,
-}
+struct Desktop;
 
 pub fn bridge() -> &'static dyn Bridge {
-    static DESKTOP: std::sync::OnceLock<Desktop> = std::sync::OnceLock::new();
-    DESKTOP.get_or_init(|| {
-        let root = std::env::var_os("GALLERY_DIR").map(PathBuf::from).unwrap_or_else(|| {
-            std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join("Pictures")
-        });
-        Desktop { root }
-    })
+    static DESKTOP: Desktop = Desktop;
+    &DESKTOP
 }
 
-fn mime_of(path: &Path) -> Option<(&'static str, MediaKind)> {
-    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    Some(match ext.as_str() {
-        "jpg" | "jpeg" => ("image/jpeg", MediaKind::Image),
-        "png" => ("image/png", MediaKind::Image),
-        "webp" => ("image/webp", MediaKind::Image),
-        "gif" => ("image/gif", MediaKind::Image),
-        "mp4" | "m4v" => ("video/mp4", MediaKind::Video),
-        "mkv" => ("video/x-matroska", MediaKind::Video),
-        "webm" => ("video/webm", MediaKind::Video),
-        _ => return None,
-    })
+fn home() -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
 }
 
-fn hash_of<T: Hash>(t: T) -> i64 {
-    let mut h = DefaultHasher::new();
-    t.hash(&mut h);
-    (h.finish() >> 1) as i64
+/// `$XDG_<name>` if set, else `~/<fallback>` (the base directories: not the user's folders, which KompozR will give).
+fn xdg_base(name: &str, fallback: &str) -> PathBuf {
+    std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(fallback))
 }
 
-fn scan(dir: &Path, out: &mut Vec<MediaItem>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for e in entries.flatten() {
-        let path = e.path();
-        let Ok(meta) = e.metadata() else { continue };
-        if meta.is_dir() {
-            scan(&path, out);
-            continue;
-        }
-        let Some((mime, kind)) = mime_of(&path) else { continue };
-        let modified_ms =
-            meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64);
-        out.push(MediaItem {
-            id: hash_of(&path),
-            path: path.to_string_lossy().into(),
-            mime: mime.into(),
-            kind,
-            taken_ms: 0,
-            modified_ms,
-            width: 0,
-            height: 0,
-            size: meta.len(),
-            duration_ms: 0,
-            bucket_id: hash_of(dir),
-            bucket_name: dir.file_name().map(|n| n.to_string_lossy().into()).unwrap_or_default(),
-            favorite: false,
-            trashed: false,
-            expires_ms: 0,
-            offline: false,
-        });
+/// The library's folders: `$GALLERY_DIR` alone if set, else the ones chosen in Settings, else ~/Pictures and ~/Videos.
+pub fn roots() -> Vec<PathBuf> {
+    if let Some(dir) = std::env::var_os("GALLERY_DIR") {
+        return vec![PathBuf::from(dir)];
     }
+    let chosen = crate::settings::get().folders;
+    if !chosen.is_empty() {
+        return chosen;
+    }
+    ["Pictures", "Videos"].iter().map(|d| home().join(d)).filter(|p| p.is_dir()).collect()
+}
+
+/// The trash on Sergi's own disk.
+fn home_trash() -> PathBuf {
+    bridge().data_dir().join("trash")
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+
+/// What a trash holds, as trashed items (expiring 30 days after they went).
+fn trashed_items(trash_dir: &Path) -> Vec<MediaItem> {
+    gallery_index::trash::list(trash_dir)
+        .into_iter()
+        .filter_map(|(file, original, at)| {
+            let meta = std::fs::metadata(&file).ok()?;
+            let folder = original.parent().unwrap_or(Path::new("/")).to_path_buf();
+            let mut item = gallery_index::probe::item_of(&file, &meta, &folder)?;
+            item.trashed = true;
+            item.expires_ms = at + gallery_index::trash::KEEP_MS;
+            Some(item)
+        })
+        .collect()
 }
 
 impl Bridge for Desktop {
-    fn query_media(&self, _include_trashed: bool) -> Vec<MediaItem> {
-        // (no trash on the desktop's development side)
-        let mut out = Vec::new();
-        scan(&self.root, &mut out);
-        out
+    fn query_media(&self, include_trashed: bool) -> Vec<MediaItem> {
+        let kept = std::fs::read_to_string(self.cache_dir().join("library.tsv"))
+            .map(|t| gallery_index::media_from_rows(&t))
+            .unwrap_or_default();
+        let kept: Vec<MediaItem> = kept.into_iter().filter(|i| !i.trashed).collect();
+        let mut items = gallery_index::scan::scan(&roots(), &kept);
+        let favorites = super::linux_store::favorites(&self.data_dir());
+        for i in &mut items {
+            i.favorite = favorites.contains(&i.path);
+        }
+        let trash = home_trash();
+        gallery_index::trash::purge(&trash, now_ms());
+        if include_trashed {
+            items.extend(trashed_items(&trash));
+        }
+        items
     }
     fn permission(&self) -> Permission {
         Permission::Full
     }
     fn request_permission(&self) {}
-    fn thumbnail(&self, item: &MediaItem, _size: u32, out: &Path) -> bool {
-        item.kind == MediaKind::Image && std::fs::copy(&item.path, out).is_ok()
+    fn thumbnail(&self, item: &MediaItem, size: u32, out: &Path) -> bool {
+        // (a video: false, the thumbnails' own fallback (mpv) makes it)
+        if item.kind != MediaKind::Image {
+            return false;
+        }
+        let Ok(img) = gallery_edit::load_oriented(Path::new(&item.path)) else { return false };
+        let small = gallery_edit::render(&img, &gallery_edit::EditStack::default(), Some(size));
+        let rgb = image::DynamicImage::ImageRgba8(small).to_rgb8();
+        let Ok(file) = File::create(out) else { return false };
+        image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(file), 85).encode_image(&rgb).is_ok()
     }
     fn share(&self, _: &[MediaItem]) {}
-    fn set_favorite(&self, _: &[MediaItem], _: bool) {}
+    fn set_favorite(&self, items: &[MediaItem], favorite: bool) {
+        let paths: Vec<String> = items.iter().map(|i| i.path.clone()).collect();
+        super::linux_store::set(&self.data_dir(), &paths, favorite);
+        super::media_changed();
+    }
     fn trash(&self, _: &[MediaItem], _: bool) {}
     fn delete_forever(&self, _: &[MediaItem]) {}
     fn share_opened(&self) {}
@@ -126,7 +134,7 @@ impl Bridge for Desktop {
     }
     fn put_back(&self, item: &MediaItem, to_pictures: bool) -> Option<(File, String)> {
         let old = Path::new(&item.path);
-        let dir = if to_pictures { self.root.join("Sergi") } else { old.parent()?.to_path_buf() };
+        let dir = if to_pictures { roots().first().cloned().unwrap_or_else(|| home().join("Pictures")).join("Sergi") } else { old.parent()?.to_path_buf() };
         std::fs::create_dir_all(&dir).ok()?;
         let path = dir.join(old.file_name()?);
         let f = File::options().read(true).write(true).create_new(true).open(&path).ok()?;
@@ -169,13 +177,12 @@ impl Bridge for Desktop {
             .is_ok_and(|s| s.success())
     }
     fn models_dir(&self) -> PathBuf {
-        // (development: $GALLERY_MODELS, else the workspace's models/)
-        std::env::var_os("GALLERY_MODELS").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../models"))
+        std::env::var_os("GALLERY_MODELS").map(PathBuf::from).unwrap_or_else(|| self.data_dir().join("models"))
     }
     fn cache_dir(&self) -> PathBuf {
-        std::env::temp_dir().join("gallery-dev-cache")
+        xdg_base("XDG_CACHE_HOME", ".cache").join("sergi")
     }
     fn data_dir(&self) -> PathBuf {
-        std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join(".local/share/gallery")
+        xdg_base("XDG_DATA_HOME", ".local/share").join("sergi")
     }
 }

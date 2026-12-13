@@ -2,6 +2,7 @@
 //! sends to; kept in the app's own files (`settings.txt`, one `name=value` a line), a state the UI follows.
 
 use crate::platform::bridge;
+pub use gallery_index::trash::TrashMode;
 use kompoz::prelude::*;
 use std::sync::OnceLock;
 
@@ -72,6 +73,10 @@ pub struct Settings {
     pub subtitle_size: u32,
     /// The computer "Send to computer" goes to (AirLink's id), or none: the one online, a choice if several.
     pub computer: Option<String>,
+    /// Linux: the library's folders (none: Pictures and Videos).
+    pub folders: Vec<std::path::PathBuf>,
+    /// Linux: where trashed files go.
+    pub trash_mode: TrashMode,
 }
 
 impl Default for Settings {
@@ -94,6 +99,8 @@ impl Default for Settings {
             subtitles: true,
             subtitle_size: 100,
             computer: None,
+            folders: Vec::new(),
+            trash_mode: TrashMode::PerDisk,
         }
     }
 }
@@ -138,6 +145,8 @@ impl Settings {
                 "subtitles" => s.subtitles = v != "0",
                 "subtitle_size" => s.subtitle_size = one_of(v, &SUBTITLE_SIZES, s.subtitle_size),
                 "computer" => s.computer = (!v.is_empty()).then(|| v.to_string()),
+                "folder" if !v.is_empty() => s.folders.push(v.into()),
+                "trash" => s.trash_mode = if v == "home" { TrashMode::OneOnHome } else { TrashMode::PerDisk },
                 _ => {}
             }
         }
@@ -174,9 +183,11 @@ impl Settings {
             ("subtitles", (self.subtitles as u8).to_string()),
             ("subtitle_size", self.subtitle_size.to_string()),
             ("computer", self.computer.clone().unwrap_or_default()),
+            ("trash", if self.trash_mode == TrashMode::OneOnHome { "home" } else { "disk" }.to_string()),
         ]
         .iter()
         .map(|(name, v)| format!("{name}={v}\n"))
+        .chain(self.folders.iter().map(|f| format!("folder={}\n", f.display())))
         .collect()
     }
 }
@@ -234,10 +245,22 @@ mod tests {
             subtitles: false,
             subtitle_size: 140,
             computer: Some("dev-a".into()),
+            folders: vec!["/x".into()],
+            trash_mode: TrashMode::OneOnHome,
         };
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse(&Settings::default().text()), Settings::default());
         assert_eq!(Settings::parse(""), Settings::default());
+    }
+
+    #[test]
+    fn folders_and_trash_round_trip() {
+        let s = Settings::parse("folder=/a\nfolder=/b c\ntrash=home\n");
+        assert_eq!(s.folders, vec![std::path::PathBuf::from("/a"), std::path::PathBuf::from("/b c")]);
+        assert_eq!(s.trash_mode, TrashMode::OneOnHome);
+        assert_eq!(Settings::parse(&s.text()), s);
+        assert_eq!(Settings::default().trash_mode, TrashMode::PerDisk);
+        assert!(Settings::default().folders.is_empty());
     }
 
     #[test]

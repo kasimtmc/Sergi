@@ -13,7 +13,7 @@ gallery-vault = { path = "../crates/gallery-vault" }
 plyg-mpv = { path = "../crates/plyg-mpv" }
 gallery-edit = { path = "../crates/gallery-edit" }
 gallery-ai = { path = "../crates/gallery-ai" }
-image = { version = "0.25", default-features = false }
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 # A downloaded model's SHA-256.
 sha2 = "0.10"

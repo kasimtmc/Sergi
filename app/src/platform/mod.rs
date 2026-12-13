@@ -15,6 +15,8 @@ use std::sync::mpsc::{Sender, channel};
 mod android;
 #[cfg(not(target_os = "android"))]
 mod desktop;
+#[cfg(not(target_os = "android"))]
+mod linux_store;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Permission {
