@@ -63,6 +63,13 @@ pub fn MediaGrid(
     let box_before = remember(|| mutable_state_of(Selection::default()));
     let grid_width = remember(|| mutable_state_of(0.0f32));
     let window = LocalWindowInfo.current();
+    // The keyboard's focus: an entry index (none until a key moves it), and the grid taking the keys.
+    let focus = remember(|| mutable_state_of(None::<usize>));
+    let focus_requester = remember(FocusRequester::new);
+    let fr = focus_requester.clone();
+    LaunchedEffect((), async move {
+        fr.request_focus();
+    });
     let clipboard = LocalClipboardManager.current();
     // Felt as it selects: a press at its start, a tick for each change after it.
     let haptics = LocalHapticFeedback.current();
@@ -159,6 +166,92 @@ pub fn MediaGrid(
     let n = columns.get();
     let count = entries.len() as i32;
     let wheel_cols = columns.clone();
+    let on_key = {
+        let (grid, entries, items, order, selection, focus, on_open) =
+            (grid.clone(), entries.clone(), items.clone(), order.clone(), selection.clone(), focus.clone(), on_open.clone());
+        move |e: &KeyEvent| -> bool {
+            if e.r#type != KeyEventType::KeyDown {
+                return false;
+            }
+            let item_of = |i: usize| match entries.get(i) {
+                Some(GridEntry::Item(x)) => Some(*x),
+                _ => None,
+            };
+            let moved = match e.key {
+                Key::DirectionLeft => Some(gallery_index::wide::Key::Left),
+                Key::DirectionRight => Some(gallery_index::wide::Key::Right),
+                Key::DirectionUp => Some(gallery_index::wide::Key::Up),
+                Key::DirectionDown => Some(gallery_index::wide::Key::Down),
+                Key::MoveHome => Some(gallery_index::wide::Key::Home),
+                Key::MoveEnd => Some(gallery_index::wide::Key::End),
+                Key::PageUp => Some(gallery_index::wide::Key::PageUp),
+                Key::PageDown => Some(gallery_index::wide::Key::PageDown),
+                _ => None,
+            };
+            if let Some(k) = moved {
+                let info = grid.layout_info();
+                let cell = info.visible_items_info().first().map_or(1, |i| i.size().height.max(1));
+                let page = (info.viewport_size().height / cell).max(1) as u32;
+                let old = focus.get();
+                let to = gallery_index::wide::move_focus(old.unwrap_or(usize::MAX), k, &entries, n, page);
+                let Some(x) = item_of(to) else { return true };
+                focus.set(Some(to));
+                if e.is_shift_pressed() {
+                    let mut sel = selection.get();
+                    if !sel.is_active()
+                        && let Some(prev) = old.and_then(item_of)
+                    {
+                        sel.toggle(items[prev].id);
+                    }
+                    sel.select_range(&order, items[x].id);
+                    selection.set(sel);
+                }
+                // (into view: a cell not laid out, or cut by the edges)
+                let shown = info.visible_items_info().into_iter().any(|i| {
+                    i.index() - before == to as i32 && i.offset().y >= 0 && i.offset().y + i.size().height <= info.viewport_size().height
+                });
+                if !shown {
+                    grid.request_scroll_to_item(to as i32 + before, scroll_offset = -(info.viewport_size().height / 3));
+                }
+                return true;
+            }
+            let focused = focus.get().and_then(item_of);
+            let chosen = || -> Vec<MediaItem> {
+                let sel = selection.get();
+                if sel.is_active() { items.iter().filter(|i| sel.contains(i.id)).cloned().collect() } else { focused.map(|x| vec![items[x].clone()]).unwrap_or_default() }
+            };
+            match e.key {
+                Key::Enter | Key::Spacebar => {
+                    if let Some(x) = focused {
+                        selection.set(Selection::default());
+                        on_open(x);
+                    }
+                    focused.is_some()
+                }
+                Key::Delete => {
+                    let gone: Vec<MediaItem> = chosen().into_iter().filter(|i| !i.trashed).collect();
+                    if gone.is_empty() {
+                        return false;
+                    }
+                    crate::platform::bridge().trash(&gone, true);
+                    let s = selection.clone();
+                    crate::platform::after_confirmation(move |ok| if ok { s.set(Selection::default()) });
+                    true
+                }
+                Key::A if e.is_ctrl_pressed() => {
+                    let mut sel = Selection::default();
+                    sel.toggle_all(&order);
+                    selection.set(sel);
+                    true
+                }
+                Key::Escape if selection.get().is_active() => {
+                    selection.set(Selection::default());
+                    true
+                }
+                _ => false,
+            }
+        }
+    };
     let width_set = grid_width.clone();
     let shown_box = boxed.clone();
     let primary = MaterialTheme::color_scheme().primary;
@@ -266,6 +359,9 @@ pub fn MediaGrid(
                 }
             })
             .on_size_changed(move |s: IntSize| width_set.set(s.width as f32))
+            .focus_requester(&focus_requester)
+            .on_key_event(on_key)
+            .focusable()
             .draw_with_content(move |s: &mut ContentDrawScope<'_>| {
                 s.draw_content();
                 if let Some((a, b)) = shown_box.get() {
@@ -289,6 +385,7 @@ pub fn MediaGrid(
             let (keys, spans, types, cells) = (entries.clone(), entries.clone(), entries.clone(), entries.clone());
             let (items_k, items_c, on_open, selection) = (items.clone(), items.clone(), on_open.clone(), selection.clone());
             let (order, window, clipboard) = (order.clone(), window.clone(), clipboard.clone());
+            let focus_at = focus.clone();
             this.items(
                 count,
                 key = Some(Rc::new(move |i: i32| match keys[i as usize] {
@@ -324,10 +421,11 @@ pub fn MediaGrid(
                             }
                         });
                         let (item, selected) = (items_c[x].clone(), selection.get().contains(id));
+                        let focused = focus_at.get() == Some(i as usize);
                         let menu = cell_menu(items_c.clone(), x, selection.clone(), on_open.clone(), clipboard.clone());
                         ContextMenuArea(
                             items = move || menu(),
-                            content = move || GridCell(item.clone(), size, selecting, selected, click.clone()),
+                            content = move || GridCell(item.clone(), size, selecting, selected, focused, click.clone()),
                         );
                     }
                     entry => {
@@ -373,7 +471,7 @@ pub fn MediaGrid(
 }
 
 #[kompozable]
-fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, on_click: Rc<dyn Fn()>) {
+fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, focused: bool, on_click: Rc<dyn Fn()>) {
     let thumb = remember_thumbnail(item.clone(), size);
     let video = item.kind == MediaKind::Video;
     let id = item.id;
@@ -391,6 +489,12 @@ fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, on_clic
             .draw_with_content(move |s: &mut ContentDrawScope<'_>| {
                 if crate::ui::flight::away() != Some(id) {
                     s.draw_content();
+                }
+                // (the keyboard's focus: a ring inside the cell)
+                if focused {
+                    let inset = 2.0;
+                    let size = Size::new(s.size().width - 2.0 * inset, s.size().height - 2.0 * inset);
+                    named_args!(s.draw_rect(Color::White, top_left = Offset::new(inset, inset), size = size, style = named_args!(Stroke(width = 3.0)).into()));
                 }
             })
             .clickable(on_click = move || on_click()),
