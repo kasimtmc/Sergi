@@ -297,16 +297,15 @@ object GalleryBridge {
                 it.getString(0)?.let { p -> folder = p }
                 if (!it.isNull(1)) taken = it.getLong(1)
             } }
+        val fileName = String(name)
         val values = android.content.ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, String(name))
-            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            // (a cut-out is a PNG: said as one, or MediaStore would call it .jpg)
+            put(MediaStore.MediaColumns.MIME_TYPE, if (fileName.endsWith(".png", true)) "image/png" else "image/jpeg")
             put(MediaStore.MediaColumns.DATE_TAKEN, taken)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = try {
-            resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
-        } catch (e: Exception) { null } ?: return -1
+        val uri = insertBeside(folder, false, values) ?: return -1
         return try {
             resolver.openOutputStream(uri, "w")!!.use { out -> File(String(tempPath)).inputStream().use { it.copyTo(out) } }
             resolver.update(uri, android.content.ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
@@ -390,10 +389,34 @@ object GalleryBridge {
         }
     }
 
+    /**
+     * A new photo's or video's row in MediaStore, in `folder` (its original's) where MediaStore takes it: Android puts
+     * photos only under DCIM/ and Pictures/, videos under DCIM/, Movies/ and Pictures/, so one beside an original in
+     * Download/ goes to the downloads' collection there, and anywhere else refused (another app's folder) into Sergi's
+     * own folder. Null if none would take it (each refusal logged).
+     */
+    private fun insertBeside(folder: String, isVideo: Boolean, values: android.content.ContentValues): Uri? {
+        val primary = MediaStore.VOLUME_EXTERNAL_PRIMARY
+        val media = if (isVideo) MediaStore.Video.Media.getContentUri(primary) else MediaStore.Images.Media.getContentUri(primary)
+        val places = ArrayList<Pair<Uri, String>>()
+        places.add(media to folder)
+        if (folder.startsWith("Download/")) places.add(MediaStore.Downloads.getContentUri(primary) to folder)
+        places.add(media to if (isVideo) "Movies/Sergi/" else "Pictures/Sergi/")
+        for ((collection, place) in places.distinct()) {
+            try {
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, place)
+                activity.contentResolver.insert(collection, values)?.let { return it }
+            } catch (e: Exception) {
+                android.util.Log.w("gallery", "saving: MediaStore refused $place: ${e.message}")
+            }
+        }
+        return null
+    }
+
     /** `tmp` put in MediaStore next to the video `src` (its folder, its date taken) under `name`: its id, or -1. */
     private fun insertVideo(tmp: File, src: Uri, name: ByteArray): Long {
         val resolver = activity.contentResolver
-        var folder = "Movies/Gallery/"
+        var folder = "Movies/Sergi/"
         var taken = System.currentTimeMillis()
         resolver.query(src, arrayOf(MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DATE_TAKEN), null, null, null)?.use {
             if (it.moveToFirst()) {
@@ -404,11 +427,10 @@ object GalleryBridge {
         val values = android.content.ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, String(name))
             put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
             put(MediaStore.MediaColumns.DATE_TAKEN, taken)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values) ?: return -1
+        val uri = insertBeside(folder, true, values) ?: return -1
         return try {
             resolver.openOutputStream(uri, "w")!!.use { out -> tmp.inputStream().use { it.copyTo(out) } }
             resolver.update(uri, android.content.ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
