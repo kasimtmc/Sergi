@@ -24,5 +24,5 @@ fn main() -> ExitCode {
         gallery::platform::open_requested(request);
     }
     // (its id Cargo.toml's: the one its packages have, so the desktop shows their name and icon for its window)
-    App::new(gallery::TITLE).id(kompoz::app_id!()).size(480.dp(), 640.dp()).run(gallery::App)
+    App::new(gallery::TITLE).id(kompoz::app_id!()).size(1280.dp(), 800.dp()).run(gallery::App)
 }

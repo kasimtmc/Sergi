@@ -39,6 +39,31 @@ pub fn Shell(library: Library, on_open: OnOpen) {
             album_set.set(columns);
         }
     });
+    // a wide window: the columns its width fits, until a pinch or Ctrl+wheel changes them (then the user's, until the
+    // settings' columns change)
+    let width = crate::ui::rail::window_width_dp();
+    let wide = gallery_index::wide::is_wide(width);
+    let fits = gallery_index::wide::columns_for(width);
+    let auto = remember(|| mutable_state_of(0u32));
+    let (photo_fit, album_fit) = (photo_columns.clone(), album_columns.clone());
+    LaunchedEffect((wide, fits, columns), async move {
+        if !wide {
+            // (back to narrow: the columns the width gave go back to the settings')
+            for c in [&photo_fit, &album_fit] {
+                if auto.get() != 0 && c.get() == auto.get() {
+                    c.set(columns);
+                }
+            }
+            auto.set(0);
+            return;
+        }
+        for c in [&photo_fit, &album_fit] {
+            if c.get() == auto.get() || c.get() == columns {
+                c.set(fits);
+            }
+        }
+        auto.set(fits);
+    });
     BackHandler(enabled = !stack.get().is_empty(), on_back = || {
         let mut s = stack.get();
         s.pop();
@@ -162,8 +187,18 @@ pub fn Shell(library: Library, on_open: OnOpen) {
             let selecting = remember(|| mutable_state_of(false));
             let newest: Option<MediaItem> =
                 library.items.iter().filter(|i| !i.trashed && now.filter().unwrap_or(Filter::All).keeps(i)).max_by_key(|i| i.sort_time_ms()).cloned();
+            let tabs: Vec<(ImageVector, String)> = TABS.iter().map(|t| (t.icon(), tab_name(*t))).collect();
+            let (rail_tab, rail_search, rail_settings) = (tab.clone(), open_search.clone(), open_settings.clone());
+            Row(modifier = Modifier.fill_max_size().draw_behind(glow(&MaterialTheme::color_scheme())), content = move || {
+            if wide {
+                crate::ui::rail::Rail(rail_tab.clone(), tabs.clone(), rail_search.clone(), rail_settings.clone());
+            }
+            let (library, photo_columns, on_open, header, selecting, open_search, open_settings, open_album, tab_bar, newest) = (
+                library.clone(), photo_columns.clone(), on_open.clone(), header.clone(), selecting.clone(), open_search.clone(),
+                open_settings.clone(), open_album.clone(), tab_bar.clone(), newest.clone(),
+            );
             Box(
-                modifier = Modifier.fill_max_size().draw_behind(glow(&MaterialTheme::color_scheme())),
+                modifier = Modifier.weight(1.0).fill_max_height(),
                 content = move || {
                     // the newest picture of the tab, blurred to its colours, as the ground (the theme's glows
                     // without one)
@@ -182,7 +217,10 @@ pub fn Shell(library: Library, on_open: OnOpen) {
                         // the top frosted as the grid passes under it (as iOS's): blurred most at the edge, less
                         // further down, the theme's surface fading out with it
                         TopFrost();
-                        // search, over the grid's top
+                        // search, over the grid's top (a wide window: in the sidebar)
+                        if wide {
+                            return;
+                        }
                         let (search, settings) = (open_search.clone(), open_settings.clone());
                         Row(
                             modifier = Modifier.align(Alignment::TopEnd).window_insets_padding(WindowInsets::status_bars()).padding(8.dp()),
@@ -202,7 +240,7 @@ pub fn Shell(library: Library, on_open: OnOpen) {
                         AlbumsScreen(library.clone(), open_album.clone());
                     }
                     // the tabs: a pill floating over the bottom (a selection's bar in its place)
-                    if now != Tab::Albums && selecting.get() {
+                    if wide || (now != Tab::Albums && selecting.get()) {
                         return;
                     }
                     let t = tab_bar.clone();
@@ -212,6 +250,7 @@ pub fn Shell(library: Library, on_open: OnOpen) {
                     );
                 },
             );
+            });
         }
     }
 }

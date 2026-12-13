@@ -9,6 +9,7 @@ pub mod labels;
 pub mod models;
 pub mod photos;
 pub mod privacy;
+pub mod rail;
 pub mod root;
 pub mod search;
 pub mod send;
