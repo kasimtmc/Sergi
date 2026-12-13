@@ -524,6 +524,10 @@
     <string name="settings_trash_per_disk">Her diskin kendi çöp kutusu</string>
     <string name="settings_trash_on_home">Tek çöp kutusu, Sergi'nin diskinde</string>
     <string name="settings_trash_usb">USB disklerdeki dosyalar sorularak kalıcı silinir.</string>
+    <string name="grid_open">Aç</string>
+    <string name="grid_unfavorite">Favorilerden çıkar</string>
+    <string name="grid_trash">Çöp kutusuna taşı</string>
+    <string name="grid_copy_path">Yolu kopyala</string>
     <string name="hidden_settings">Gizli albüm ayarları</string>
     <string name="tab_all">Hepsi</string>
     <string name="tab_moving">Hareketli resimler</string>

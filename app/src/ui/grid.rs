@@ -7,7 +7,7 @@ use gallery_index::{GridEntry, MediaItem, MediaKind, Selection, next_columns};
 use kompoz::coil::ImageData;
 use kompoz::prelude::*;
 use kompoz::ui::draw::ContentDrawScope;
-use kompoz::ui::input::{PointerInputChange, PointerInputScope};
+use kompoz::ui::input::{AwaitPointerEventScope, PointerEvent, PointerEventPass, PointerEventType, PointerInputChange, PointerInputScope, PointerType};
 use kompoz::ui::platform::HapticFeedbackType;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -58,6 +58,12 @@ pub fn MediaGrid(
         Rc::new(entries.iter().filter_map(|e| if let GridEntry::Item(x) = e { Some(items[*x].id) } else { None }).collect())
     });
     let before = header.is_some() as i32;
+    // A mouse drag from empty space: the box drawn (its corners in the grid's px) and what was selected before it.
+    let boxed = remember(|| mutable_state_of(None::<(Offset, Offset)>));
+    let box_before = remember(|| mutable_state_of(Selection::default()));
+    let grid_width = remember(|| mutable_state_of(0.0f32));
+    let window = LocalWindowInfo.current();
+    let clipboard = LocalClipboardManager.current();
     // Felt as it selects: a press at its start, a tick for each change after it.
     let haptics = LocalHapticFeedback.current();
     let drag_select = {
@@ -152,6 +158,60 @@ pub fn MediaGrid(
     });
     let n = columns.get();
     let count = entries.len() as i32;
+    let wheel_cols = columns.clone();
+    let width_set = grid_width.clone();
+    let shown_box = boxed.clone();
+    let primary = MaterialTheme::color_scheme().primary;
+    let (box_fill, box_line) = (primary.copy(alpha = 0.15), primary);
+    // A mouse's press on empty space starts a box (a finger's drag scrolls, as it did); read before the grid's scroll
+    // would take the drag.
+    let box_press = {
+        let (grid, entries, items, selection, boxed, box_before) =
+            (grid.clone(), entries.clone(), items.clone(), selection.clone(), boxed.clone(), box_before.clone());
+        move |_: &AwaitPointerEventScope, e: &PointerEvent| {
+            let Some(c) = e.changes.first() else { return };
+            if c.r#type != PointerType::Mouse || !e.buttons.is_primary_pressed() || item_at(&grid, &entries, &items, before, c.position).is_some() {
+                return;
+            }
+            box_before.set(if e.keyboard_modifiers.is_ctrl_pressed() { selection.get() } else { Selection::default() });
+            boxed.set(Some((c.position, c.position)));
+        }
+    };
+    let box_move = {
+        let (grid, entries, items, selection, boxed, box_before, grid_width) =
+            (grid.clone(), entries.clone(), items.clone(), selection.clone(), boxed.clone(), box_before.clone(), grid_width.clone());
+        move |_: &AwaitPointerEventScope, e: &PointerEvent| {
+            let (Some((start, _)), Some(c)) = (boxed.get(), e.changes.first()) else { return };
+            let end = c.position;
+            boxed.set(Some((start, end)));
+            c.consume();
+            let w = grid_width.get();
+            let (Some(a), Some(b)) = (cell_at_point(&grid, start, n, before, w), cell_at_point(&grid, end, n, before, w)) else { return };
+            // (what was selected before the box, and what it covers)
+            let mut sel = box_before.get();
+            for i in gallery_index::wide::cells_in_box(&entries, n, a, b) {
+                if let GridEntry::Item(x) = entries[i]
+                    && !sel.contains(items[x].id)
+                {
+                    sel.toggle(items[x].id);
+                }
+            }
+            if sel != selection.get() {
+                selection.set(sel);
+            }
+        }
+    };
+    let box_release = {
+        let boxed = boxed.clone();
+        move |_: &AwaitPointerEventScope, e: &PointerEvent| {
+            if boxed.get().is_some() {
+                boxed.set(None);
+                for c in &e.changes {
+                    c.consume();
+                }
+            }
+        }
+    };
     let size = thumb_size(n);
     // measured (docs/perf.md): the first frame the grid is drawn in, each scroll's frames
     if crate::perf::enabled() {
@@ -188,7 +248,33 @@ pub fn MediaGrid(
             .fill_max_size()
             .on_globally_positioned(move |c: &LayoutCoordinates| spot.set(c.bounds_in_root()))
             .transformable_with_can_pan(pinch, |_| false)
-            .pointer_input((Rc::as_ptr(&entries) as usize, before), drag_select),
+            .pointer_input((Rc::as_ptr(&entries) as usize, before), drag_select)
+            .on_pointer_event(PointerEventType::Press, pass = PointerEventPass::Initial, on_event = box_press)
+            .on_pointer_event(PointerEventType::Move, pass = PointerEventPass::Initial, on_event = box_move)
+            .on_pointer_event(PointerEventType::Release, pass = PointerEventPass::Initial, on_event = box_release)
+            // Ctrl + the wheel: the columns, as a pinch (taken before the grid would scroll)
+            .on_pointer_event(PointerEventType::Scroll, pass = PointerEventPass::Initial, on_event = move |_, e: &PointerEvent| {
+                if !e.keyboard_modifiers.is_ctrl_pressed() {
+                    return;
+                }
+                let dy: f32 = e.changes.iter().map(|c| c.scroll_delta.y).sum();
+                if dy != 0.0 {
+                    wheel_cols.set(next_columns(wheel_cols.get(), dy < 0.0));
+                }
+                for c in &e.changes {
+                    c.consume();
+                }
+            })
+            .on_size_changed(move |s: IntSize| width_set.set(s.width as f32))
+            .draw_with_content(move |s: &mut ContentDrawScope<'_>| {
+                s.draw_content();
+                if let Some((a, b)) = shown_box.get() {
+                    let (tl, br) = (Offset::new(a.x.min(b.x), a.y.min(b.y)), Offset::new(a.x.max(b.x), a.y.max(b.y)));
+                    let size = Size::new(br.x - tl.x, br.y - tl.y);
+                    named_args!(s.draw_rect(box_fill, top_left = tl, size = size));
+                    named_args!(s.draw_rect(box_line, top_left = tl, size = size, style = named_args!(Stroke(width = 1.5)).into()));
+                }
+            }),
         horizontal_arrangement = Arrangement::spaced_by(2.dp()),
         vertical_arrangement = Some(Arrangement::spaced_by(2.dp())),
         content_padding = PaddingValues::new(0.dp(), 0.dp(), 0.dp(), bottom),
@@ -202,6 +288,7 @@ pub fn MediaGrid(
             }
             let (keys, spans, types, cells) = (entries.clone(), entries.clone(), entries.clone(), entries.clone());
             let (items_k, items_c, on_open, selection) = (items.clone(), items.clone(), on_open.clone(), selection.clone());
+            let (order, window, clipboard) = (order.clone(), window.clone(), clipboard.clone());
             this.items(
                 count,
                 key = Some(Rc::new(move |i: i32| match keys[i as usize] {
@@ -221,23 +308,26 @@ pub fn MediaGrid(
                         let (open, sel, held, haptics) = (on_open.clone(), selection.clone(), dragging.clone(), haptics.clone());
                         let id = items_c[x].id;
                         let selecting = selection.get().is_active();
-                        GridCell(
-                            items_c[x].clone(),
-                            size,
-                            selecting,
-                            selection.get().contains(id),
-                            Rc::new(move || {
-                                if held.get() {
-                                    // (a long press let go where it was is a click too: it would undo its selection)
-                                } else if sel.get().is_active() {
-                                    let mut s = sel.get();
-                                    s.toggle(id);
+                        let (order, window) = (order.clone(), window.clone());
+                        let click: Rc<dyn Fn()> = Rc::new(move || {
+                            if held.get() {
+                                // (a long press let go where it was is a click too: it would undo its selection)
+                                return;
+                            }
+                            let keys = kompoz::ui::input::PointerKeyboardModifiers(window.keyboard_modifiers());
+                            match click_effect(&sel.get(), id, &order, keys.is_ctrl_pressed(), keys.is_shift_pressed()) {
+                                Click::Open => open(x),
+                                Click::Select(s) => {
                                     sel.set(s);
                                     haptics.perform_haptic_feedback(HapticFeedbackType::SegmentTick);
-                                } else {
-                                    open(x)
                                 }
-                            }),
+                            }
+                        });
+                        let (item, selected) = (items_c[x].clone(), selection.get().contains(id));
+                        let menu = cell_menu(items_c.clone(), x, selection.clone(), on_open.clone(), clipboard.clone());
+                        ContextMenuArea(
+                            items = move || menu(),
+                            content = move || GridCell(item.clone(), size, selecting, selected, click.clone()),
                         );
                     }
                     entry => {
@@ -373,4 +463,128 @@ fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, on_clic
             }
         },
     );
+}
+
+/// A cell's right-click menu: the selection's actions (the cell alone if it isn't in it).
+fn cell_menu(
+    items: Arc<[MediaItem]>,
+    x: usize,
+    selection: MutableState<Selection>,
+    on_open: Rc<dyn Fn(usize)>,
+    clipboard: kompoz::ui::platform::ClipboardManager,
+) -> Rc<dyn Fn() -> Vec<ContextMenuItem>> {
+    use crate::Res;
+    use crate::platform::bridge;
+    let open_label = string_resource(Res::string::grid_open());
+    let edit_label = string_resource(Res::string::edit());
+    let fav_label = string_resource(Res::string::favorite());
+    let unfav_label = string_resource(Res::string::grid_unfavorite());
+    let trash_label = string_resource(Res::string::grid_trash());
+    let copy_label = string_resource(Res::string::grid_copy_path());
+    Rc::new(move || {
+        let item = items[x].clone();
+        let mut sel = selection.get();
+        if !sel.contains(item.id) {
+            sel = Selection::default();
+            sel.toggle(item.id);
+            selection.set(sel.clone());
+        }
+        let chosen: Vec<MediaItem> = items.iter().filter(|i| sel.contains(i.id)).cloned().collect();
+        let all_favorite = chosen.iter().all(|i| i.favorite);
+        let mut menu = Vec::new();
+        let (open, sel_open) = (on_open.clone(), selection.clone());
+        menu.push(ContextMenuItem::new(open_label.clone(), move || {
+            sel_open.set(Selection::default());
+            open(x)
+        }));
+        if item.kind == MediaKind::Image && !item.trashed {
+            let (it, sel_edit) = (item.clone(), selection.clone());
+            menu.push(ContextMenuItem::new(edit_label.clone(), move || {
+                sel_edit.set(Selection::default());
+                crate::ui::root::edit(it.clone())
+            }));
+        }
+        let (fav, sel_fav) = (chosen.clone(), selection.clone());
+        menu.push(ContextMenuItem::new(if all_favorite { unfav_label.clone() } else { fav_label.clone() }, move || {
+            bridge().set_favorite(&fav, !all_favorite);
+            let s = sel_fav.clone();
+            crate::platform::after_confirmation(move |ok| if ok { s.set(Selection::default()) });
+        }));
+        if !item.trashed {
+            let (gone, sel_trash) = (chosen.clone(), selection.clone());
+            menu.push(ContextMenuItem::new(trash_label.clone(), move || {
+                bridge().trash(&gone, true);
+                let s = sel_trash.clone();
+                crate::platform::after_confirmation(move |ok| if ok { s.set(Selection::default()) });
+            }));
+        }
+        let (paths, clip) = (chosen.iter().map(|i| i.path.clone()).collect::<Vec<_>>().join("\n"), clipboard.clone());
+        menu.push(ContextMenuItem::new(copy_label.clone(), move || clip.set_text(AnnotatedString::from(paths.clone()))));
+        menu
+    })
+}
+
+/// What a click on a cell does, by the keys held: Shift a range from the last one clicked, Ctrl one more or less, a
+/// plain click toggles while selecting, else opens.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Click {
+    Open,
+    Select(Selection),
+}
+
+pub(crate) fn click_effect(sel: &Selection, id: i64, order: &[i64], ctrl: bool, shift: bool) -> Click {
+    let mut s = sel.clone();
+    if shift {
+        s.select_range(order, id);
+    } else if ctrl || sel.is_active() {
+        s.toggle(id);
+    } else {
+        return Click::Open;
+    }
+    Click::Select(s)
+}
+
+/// The grid's (row, column) under `at` (the grid's own px), its rows those of [`gallery_index::wide`] (a header a row
+/// of its own): from what is laid out, a point above or below it taken to the nearest row.
+fn cell_at_point(state: &LazyGridState, at: Offset, columns: u32, before: i32, width: f32) -> Option<(usize, usize)> {
+    let infos = state.layout_info().visible_items_info();
+    let row = infos
+        .iter()
+        .min_by_key(|i| {
+            let (top, bottom) = (i.offset().y as f32, (i.offset().y + i.size().height) as f32);
+            if at.y < top { (top - at.y) as i64 } else if at.y > bottom { (at.y - bottom) as i64 } else { 0 }
+        })
+        .map(|i| i.row() - before)?;
+    let col = ((at.x / (width / columns.max(1) as f32)).floor().max(0.0) as usize).min(columns as usize - 1);
+    usize::try_from(row).ok().map(|r| (r, col))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_click_opens_unless_selecting() {
+        assert_eq!(click_effect(&Selection::default(), 2, &[1, 2, 3], false, false), Click::Open);
+        let mut s = Selection::default();
+        s.toggle(1);
+        let Click::Select(after) = click_effect(&s, 2, &[1, 2, 3], false, false) else { panic!() };
+        assert_eq!(after.ids(), vec![1, 2]);
+    }
+
+    #[test]
+    fn ctrl_click_toggles() {
+        let Click::Select(after) = click_effect(&Selection::default(), 2, &[1, 2, 3], true, false) else { panic!() };
+        assert_eq!(after.ids(), vec![2]);
+        let Click::Select(after) = click_effect(&after, 2, &[1, 2, 3], true, false) else { panic!() };
+        assert!(after.is_empty());
+    }
+
+    #[test]
+    fn shift_click_selects_the_run() {
+        let order = [1, 2, 3, 4, 5];
+        let Click::Select(s) = click_effect(&Selection::default(), 2, &order, true, false) else { panic!() };
+        let Click::Select(s) = click_effect(&s, 4, &order, false, true) else { panic!() };
+        assert_eq!(s.ids(), vec![2, 3, 4]);
+    }
 }

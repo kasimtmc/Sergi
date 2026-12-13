@@ -525,6 +525,10 @@
     <string name="settings_trash_per_disk">On each disk</string>
     <string name="settings_trash_on_home">One, on Sergi's disk</string>
     <string name="settings_trash_usb">Files on USB disks are deleted for good, after asking.</string>
+    <string name="grid_open">Open</string>
+    <string name="grid_unfavorite">Remove from favourites</string>
+    <string name="grid_trash">Move to trash</string>
+    <string name="grid_copy_path">Copy path</string>
     <string name="hidden_settings">Hidden album settings</string>
     <string name="tab_all">All</string>
     <string name="tab_moving">Animated pictures</string>

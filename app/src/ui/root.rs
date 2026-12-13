@@ -87,7 +87,7 @@ pub fn Root() {
     // A video playing in Gallery's player: its source (a path or fd://N) and its name.
     let playing = remember(|| mutable_state_of(None::<(String, String)>));
     // A photo open in the editor.
-    let editing = remember(|| mutable_state_of(None::<gallery_index::MediaItem>));
+    let editing = editing_state().clone();
     // A photo another app opened that isn't in the library.
     let opened_file = remember(|| mutable_state_of(None::<std::path::PathBuf>));
     DisposableEffect((), || {
@@ -344,4 +344,14 @@ fn PartialBar() {
             );
         },
     );
+}
+
+fn editing_state() -> &'static MutableState<Option<gallery_index::MediaItem>> {
+    static EDITING: std::sync::OnceLock<MutableState<Option<gallery_index::MediaItem>>> = std::sync::OnceLock::new();
+    EDITING.get_or_init(|| mutable_state_of(None))
+}
+
+/// Opens the photo in the editor (the grid's menu).
+pub fn edit(item: gallery_index::MediaItem) {
+    editing_state().set(Some(item));
 }
