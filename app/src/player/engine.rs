@@ -100,8 +100,6 @@ impl Zoom {
     }
 }
 
-/// Whether a source goes straight to mpv: containers Android's MediaExtractor doesn't read (by the file's name; a
-/// descriptor another app gave is tried with KompozR first).
 /// Which engine plays a video: KompozR's, mpv, or none here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Play {
@@ -111,15 +109,15 @@ pub enum Play {
     NotHere,
 }
 
-/// The engine for `source`: mpv for what KompozR's doesn't read (its containers, a failure to open, a sound it can't
-/// decode) or when the settings say so — where mpv's picture can be shown (`mpv_picture`). Else what only mpv could
-/// play isn't played here, and a sound KompozR's can't decode is left out (the picture plays, a note says so).
 /// Whether a container's missing sound counts as sound Android left out of its list (`own::hides_sound`): only where
 /// Android plays (and mpv can take over); GStreamer lists every track.
 pub fn counts_hidden_sound(hides: bool, mpv_picture: bool) -> bool {
     hides && mpv_picture
 }
 
+/// The engine for `source`: mpv for what KompozR's doesn't read (its containers, a failure to open, a sound it can't
+/// decode) or when the settings say so — where mpv's picture can be shown (`mpv_picture`). Else what only mpv could
+/// play isn't played here, and a sound KompozR's can't decode is left out (the picture plays, a note says so).
 pub fn choose(source: &str, always_mpv: bool, own_failed: bool, sound_for_mpv: bool, mpv_picture: bool) -> Play {
     let needs_mpv = mpv_only(source) || own_failed;
     match (mpv_picture, needs_mpv) {
@@ -130,6 +128,8 @@ pub fn choose(source: &str, always_mpv: bool, own_failed: bool, sound_for_mpv: b
     }
 }
 
+/// Whether a source goes straight to mpv: containers Android's MediaExtractor doesn't read (by the file's name; a
+/// descriptor another app gave is tried with KompozR first).
 pub fn mpv_only(source: &str) -> bool {
     const MPV: [&str; 14] = ["avi", "wmv", "asf", "flv", "f4v", "rm", "rmvb", "vob", "mpg", "mpeg", "divx", "ogm", "dv", "m2v"];
     let name = source.rsplit('/').next().unwrap_or(source);

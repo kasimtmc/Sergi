@@ -41,6 +41,8 @@ pub fn test_env() -> (std::sync::MutexGuard<'static, ()>, PathBuf) {
                 std::env::set_var("GALLERY_DIR", base.join("root"));
                 std::env::set_var("XDG_DATA_HOME", base.join("data"));
                 std::env::set_var("XDG_CACHE_HOME", base.join("cache"));
+                // (the development vault off, even where the developer has it on)
+                std::env::remove_var("GALLERY_DEV_VAULT");
             }
             base
         })

@@ -243,6 +243,8 @@ fn NotHereScreen(source: String, title: String, on_close: Rc<dyn Fn()>) {
 
 /// A path as a `file://` URI (its bytes outside a URI's plain ones written as %XX).
 fn file_uri(path: &str) -> String {
+    // (a path given on the command line may be relative: to where Sergi was started)
+    let path = std::path::absolute(path).map_or_else(|_| path.to_string(), |p| p.to_string_lossy().into_owned());
     let mut uri = String::from("file://");
     for b in path.bytes() {
         if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
@@ -715,4 +717,17 @@ pub fn VideoSurface(player: Rc<Player>, modifier: Modifier) {
             });
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_relative_path_opens_from_where_sergi_was_started() {
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(file_uri("clip.avi"), file_uri(here.join("clip.avi").to_str().unwrap()));
+        assert!(file_uri("clip.avi").starts_with("file:///"));
+        assert_eq!(file_uri("/a b/ç.avi"), "file:///a%20b/%C3%A7.avi");
+    }
 }

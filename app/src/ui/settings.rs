@@ -122,7 +122,7 @@ fn MainPage(page: MutableState<Page>) {
     }
     Item(
         string_resource(Res::string::settings_hidden()),
-        string_resource(Res::string::settings_hidden_row()),
+        string_resource(if bridge().has(crate::platform::Feature::Encryption) { Res::string::settings_hidden_row() } else { Res::string::settings_hidden_row_desktop() }),
         Some(Rc::new(crate::vault::enter_settings)),
     );
     Heading(string_resource(Res::string::settings_ai()));

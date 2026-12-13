@@ -262,6 +262,7 @@ mod tests {
     #[test]
     fn linux_has_none_of_the_phone_features() {
         use super::super::Feature;
+        let (_lock, _base) = super::super::test_env();
         for f in Feature::ALL {
             assert!(!Desktop.has(f), "{f:?}");
         }

@@ -419,7 +419,9 @@ there is no MediaStore to ask.
 - **Videos** play in the window on KompozR's own engine (GStreamer). What only mpv could play says so, with a button
   that hands it to the desktop's player; a sound KompozR's engine can't decode is left out, with a note.
 - **Hidden albums** are locked by Sergi's own PIN (typed on the keyboard or the pad). Encrypting their files waits for
-  the system's keyring; `$GALLERY_DEV_VAULT` turns on a development vault for the tests.
+  the system's keyring; `$GALLERY_DEV_VAULT` turns on a development vault for the tests. A vault an older
+  development run left (`~/.local/share/sergi/vault`) is only read, so its files can be taken out; once it is empty,
+  its key goes and encrypting is off.
 - **Packages.** `cargo xtask package linux --manifest-path app/Cargo.toml` in KompozR makes an AppImage and a
   .tar.gz. ONNX Runtime is inside; libmpv and GStreamer come from the system.
 

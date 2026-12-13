@@ -253,7 +253,7 @@ fn LockSettings(guard: Guard, page: MutableState<Page>) {
         AlertDialog(
             on_dismiss_request = move || a.set(false),
             title = Some(Rc::new(|| Text(string_resource(Res::string::hidden_lock_off_title())))),
-            text = Some(Rc::new(|| Text(string_resource(Res::string::hidden_lock_off_body())))),
+            text = Some(Rc::new(|| Text(string_resource(if cfg!(target_os = "android") { Res::string::hidden_lock_off_body() } else { Res::string::hidden_lock_off_body_desktop() })))),
             confirm_button = move || {
                 let b = b.clone();
                 TextButton(
@@ -323,7 +323,7 @@ fn LockSettings(guard: Guard, page: MutableState<Page>) {
         let make = if vault::has_pin() { Res::string::hidden_pin_change() } else { Res::string::hidden_pin_create() };
         Item(
             string_resource(make),
-            string_resource(if safe::state().on { Res::string::hidden_own_info_safe() } else { Res::string::hidden_own_info() }),
+            string_resource(if safe::state().on { Res::string::hidden_own_info_safe() } else if cfg!(target_os = "android") { Res::string::hidden_own_info() } else { Res::string::hidden_own_info_desktop() }),
             Some(Rc::new(move || page.set(Page::NewPin { then_hide: None, then_encrypt: false }))),
         );
     }
@@ -746,8 +746,20 @@ fn PinPad(title: String, info: String, is_error: bool, on_ok: Rc<dyn Fn(String)>
             f.request_focus();
         }
     });
-    let keys = {
+    // (the pad's buttons and the keyboard alike)
+    let press: Rc<dyn Fn(PinKey)> = {
         let (pin, on_ok) = (pin.clone(), on_ok.clone());
+        Rc::new(move |key| {
+            let before = pin.get();
+            let (p, given) = pin_key(&before, key);
+            pin.set(p);
+            if given {
+                on_ok(before);
+            }
+        })
+    };
+    let keys = {
+        let press = press.clone();
         move |e: &KeyEvent| -> bool {
             if !enabled || e.r#type != KeyEventType::KeyDown {
                 return false;
@@ -760,12 +772,7 @@ fn PinPad(title: String, info: String, is_error: bool, on_ok: Rc<dyn Fn(String)>
                     _ => return false,
                 },
             };
-            let before = pin.get();
-            let (p, given) = pin_key(&before, key);
-            pin.set(p);
-            if given {
-                on_ok(before);
-            }
+            press(key);
             true
         }
     };
@@ -800,42 +807,28 @@ fn PinPad(title: String, info: String, is_error: bool, on_ok: Rc<dyn Fn(String)>
                 },
             );
             for row in ["123", "456", "789", "<0>"] {
-                let (pin, on_ok) = (pin.clone(), on_ok.clone());
+                let press = press.clone();
                 Row(
                     horizontal_arrangement = Arrangement::spaced_by(20.dp()),
                     content = move || {
                         for key in row.chars() {
-                            let (pin, on_ok) = (pin.clone(), on_ok.clone());
+                            let press = press.clone();
                             let size = Modifier.size(68.dp());
                             match key {
                                 '<' => IconButton(
-                                    on_click = move || {
-                                        let mut p = pin.get();
-                                        p.pop();
-                                        pin.set(p);
-                                    },
+                                    on_click = move || press(PinKey::Erase),
                                     enabled = enabled && typed > 0,
                                     modifier = size,
                                     content = || VectorIcon(Icons::AutoMirrored::Filled::Backspace(), Some(string_resource(Res::string::hidden_erase()))),
                                 ),
                                 '>' => FilledIconButton(
-                                    on_click = move || {
-                                        let p = pin.get();
-                                        pin.set(String::new());
-                                        on_ok(p);
-                                    },
+                                    on_click = move || press(PinKey::Ok),
                                     enabled = enabled && vault::PIN_LENGTH.contains(&typed),
                                     modifier = size,
                                     content = || VectorIcon(Icons::Filled::Check(), Some(string_resource(Res::string::hidden_ok()))),
                                 ),
                                 digit => FilledTonalIconButton(
-                                    on_click = move || {
-                                        let mut p = pin.get();
-                                        if p.len() < *vault::PIN_LENGTH.end() {
-                                            p.push(digit);
-                                            pin.set(p);
-                                        }
-                                    },
+                                    on_click = move || press(PinKey::Digit(digit)),
                                     enabled = enabled,
                                     modifier = size,
                                     content = move || Text(digit.to_string(), style = MaterialTheme::typography().headline_small),
