@@ -1,6 +1,6 @@
 [alias]
-# KompozR's tasks for this app (its packages: `cargo kompoz package linux --manifest-path Cargo.toml`).
-kompoz = ["run", "--manifest-path", "/mnt/Data/Projects/KompozR/xtask/Cargo.toml", "--"]
+# KompozR's tasks for this app, run from this folder (its packages: `cargo kompoz package linux --manifest-path Cargo.toml`).
+kompoz = ["run", "--manifest-path", "../KompozR/xtask/Cargo.toml", "--"]
 
 [build]
 # KompozR's crates are path dependencies, built incrementally by default: gigabytes of incremental caches.

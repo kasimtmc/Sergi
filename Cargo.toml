@@ -10,8 +10,8 @@ license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]
-kompoz = { path = "/mnt/Data/Projects/KompozR/crates/kompoz" }
-kompoz-platform = { path = "/mnt/Data/Projects/KompozR/crates/kompoz-platform", default-features = false }
+kompoz = { path = "../KompozR/crates/kompoz" }
+kompoz-platform = { path = "../KompozR/crates/kompoz-platform", default-features = false }
 
 # Android's library (cargo-ndk's build, `android/`): optimized as a release build, its line tables kept for the
 # backtraces a panic logs.

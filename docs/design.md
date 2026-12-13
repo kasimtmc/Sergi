@@ -474,9 +474,10 @@ there is no MediaStore to ask.
 - Done: the PIN's salt from the system's random numbers (`getrandom`, as the vault does), not from std's hasher seeds;
   the vault's format tested against broken files (empty, cut short at many lengths, a bit changed anywhere in the start,
   impossible lengths); every test that reads the platform's environment checked to take the test lock (they all do).
-- KompozR taken from its Git repository (`git` + `tag = "v0.2.0"`, kompoz and kompoz-platform alike) instead of a
-  path on my disk, so the repository builds anywhere; my local KompozR kept through a `[patch]` in an ignored
-  `.cargo/config.toml`. Waits for KompozR's v0.2.0 tag: v0.1.0 lacks the stage 18 pieces Sergi uses.
+- KompozR is taken from a relative path for now (`../KompozR`, cloned next to Sergi), not one on my disk. Later from
+  its Git repository (`git` + `tag = "v0.2.0"`, kompoz and kompoz-platform alike), my local KompozR kept through a
+  `[patch]` in an ignored `.cargo/config.toml`; that waits for KompozR's v0.2.0 tag, as v0.1.0 lacks the stage 18
+  pieces Sergi uses.
 - Later, if it's worth it: the master key wiped from memory wherever it is copied (`Store`, running jobs), not only
   when the area closes; and a memory-hard KDF (Argon2id) for the PIN. A 4–8 digit PIN stays guessable offline
   whatever the KDF, so its real guard is the app's private folder and the waits between wrong tries. Both with
