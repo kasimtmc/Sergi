@@ -70,6 +70,7 @@ pub fn item_of(path: &Path, meta: &std::fs::Metadata, bucket: &Path) -> Option<M
         favorite: false,
         trashed: false,
         expires_ms: 0,
+        offline: false,
     })
 }
 

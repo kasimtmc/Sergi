@@ -71,6 +71,7 @@ fn scan(dir: &Path, out: &mut Vec<MediaItem>) {
             favorite: false,
             trashed: false,
             expires_ms: 0,
+            offline: false,
         });
     }
 }

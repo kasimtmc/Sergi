@@ -26,6 +26,8 @@ pub struct MediaItem {
     pub trashed: bool,
     /// When the system empties it from the trash (ms since the epoch); 0 when not in the trash.
     pub expires_ms: i64,
+    /// On a disk that isn't there now (Linux: a folder of the library that is missing): listed, not openable.
+    pub offline: bool,
 }
 
 impl MediaItem {

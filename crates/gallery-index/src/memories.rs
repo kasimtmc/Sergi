@@ -117,6 +117,7 @@ mod tests {
             favorite: false,
             trashed: false,
             expires_ms: 0,
+            offline: false,
         }
     }
 

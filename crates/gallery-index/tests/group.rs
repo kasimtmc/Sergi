@@ -23,6 +23,7 @@ fn item(id: i64, taken_ms: i64, bucket: (i64, &str)) -> MediaItem {
         favorite: false,
         trashed: false,
         expires_ms: 0,
+        offline: false,
     }
 }
 

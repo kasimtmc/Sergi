@@ -14,6 +14,7 @@ pub mod model;
 pub mod motion;
 pub mod places;
 pub mod probe;
+pub mod scan;
 
 pub use grid::*;
 pub use group::*;

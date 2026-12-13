@@ -4,6 +4,7 @@
 
 use crate::{MediaItem, MediaKind};
 
+/// The fields of a row; a 16th, offline, is written by the app's own kept library (Android's rows have 15).
 const FIELDS: usize = 15;
 
 /// The items of the rows; a malformed row is left out.
@@ -13,7 +14,7 @@ pub fn media_from_rows(text: &str) -> Vec<MediaItem> {
 
 fn parse_row(line: &str) -> Option<MediaItem> {
     let f: Vec<&str> = line.split('\t').collect();
-    if f.len() != FIELDS {
+    if f.len() != FIELDS && f.len() != FIELDS + 1 {
         return None;
     }
     let flag = |s: &str| match s {
@@ -41,6 +42,10 @@ fn parse_row(line: &str) -> Option<MediaItem> {
         favorite: flag(f[12])?,
         trashed: flag(f[13])?,
         expires_ms: f[14].parse().ok()?,
+        offline: match f.get(15) {
+            Some(s) => flag(s)?,
+            None => false,
+        },
     })
 }
 
@@ -51,7 +56,7 @@ pub fn media_to_rows(items: &[MediaItem]) -> String {
         use std::fmt::Write;
         let _ = writeln!(
             out,
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             i.id,
             clean_field(&i.path),
             clean_field(&i.mime),
@@ -67,6 +72,7 @@ pub fn media_to_rows(items: &[MediaItem]) -> String {
             i.favorite as u8,
             i.trashed as u8,
             i.expires_ms,
+            i.offline as u8,
         );
     }
     out
