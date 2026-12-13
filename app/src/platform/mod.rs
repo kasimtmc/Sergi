@@ -17,6 +17,8 @@ mod android;
 mod desktop;
 #[cfg(not(target_os = "android"))]
 mod linux_store;
+mod ask;
+pub use ask::{Confirm, answer, ask, asked};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Permission {
@@ -308,6 +310,10 @@ pub fn open_requested(request: OpenRequest) {
     }
 }
 
+/// The request codes of a trash's and a delete's confirmation.
+pub const REQUEST_TRASH: i32 = 102;
+pub const REQUEST_DELETE: i32 = 103;
+
 /// The request code of an overwrite's confirmation.
 pub const REQUEST_OVERWRITE: i32 = 104;
 
@@ -350,9 +356,10 @@ thread_local! {
 const LIBRARY_CHANGES: std::ops::RangeInclusive<i32> = 101..=103;
 
 /// Runs `f` with the answer to the next confirmation of a change to the library (favorite, trash, delete; the
-/// selection is cleared only once it went through); right away where nothing is asked (the desktop).
+/// selection is cleared only once it went through); right away where nothing was asked.
 pub fn after_confirmation(f: impl FnOnce(bool) + 'static) {
-    if cfg!(target_os = "android") {
+    // (Linux: only when Sergi itself asked)
+    if cfg!(target_os = "android") || asked().is_some() {
         AFTER_CONFIRMATION.with(|a| *a.borrow_mut() = Some(Box::new(f)));
     } else {
         f(true);

@@ -16,6 +16,7 @@ pub mod settings;
 pub mod shell;
 pub mod slider;
 pub mod collage;
+pub mod confirm;
 pub mod editor;
 pub mod player;
 pub mod single_viewer;

@@ -100,8 +100,38 @@ impl Bridge for Desktop {
         super::linux_store::set(&self.data_dir(), &paths, favorite);
         super::media_changed();
     }
-    fn trash(&self, _: &[MediaItem], _: bool) {}
-    fn delete_forever(&self, _: &[MediaItem]) {}
+    fn trash(&self, items: &[MediaItem], to_trash: bool) {
+        use gallery_index::trash::{self, Place};
+        let home_bin = home_trash();
+        if to_trash {
+            let mode = crate::settings::get().trash_mode;
+            let mut ask = Vec::new();
+            for i in items {
+                match trash::place_for(Path::new(&i.path), &home_bin, mode) {
+                    Place::Into(dir) => {
+                        if let Err(e) = trash::put(Path::new(&i.path), &dir, now_ms()) {
+                            super::log(&format!("trashing {}: {e}", i.path));
+                        }
+                    }
+                    Place::AskDelete => ask.push(i.clone()),
+                }
+            }
+            if !ask.is_empty() {
+                super::ask(super::Confirm::DeleteForever(ask));
+            }
+        } else {
+            let fallback = roots().first().cloned().unwrap_or_else(|| home().join("Pictures")).join("Sergi");
+            for i in items {
+                if let Err(e) = trash::restore(Path::new(&i.path), &home_bin, &fallback) {
+                    super::log(&format!("restoring {}: {e}", i.path));
+                }
+            }
+        }
+        super::media_changed();
+    }
+    fn delete_forever(&self, items: &[MediaItem]) {
+        super::ask(super::Confirm::DeleteForever(items.to_vec()));
+    }
     fn share_opened(&self) {}
     fn airlink_status(&self) -> Option<gallery_index::airlink::AirLinkStatus> {
         None
@@ -161,8 +191,7 @@ impl Bridge for Desktop {
         Some(hash_of(&out))
     }
     fn overwrite(&self, src: &MediaItem, temp: &Path) {
-        let ok = std::fs::copy(temp, &src.path).is_ok();
-        super::request_result(super::REQUEST_OVERWRITE, ok);
+        super::ask(super::Confirm::Overwrite { item: src.clone(), temp: temp.to_path_buf() });
     }
     fn open_external(&self, item: &MediaItem) {
         let _ = std::process::Command::new("xdg-open").arg(&item.path).spawn();
@@ -184,5 +213,39 @@ impl Bridge for Desktop {
     }
     fn data_dir(&self) -> PathBuf {
         xdg_base("XDG_DATA_HOME", ".local/share").join("sergi")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trash_and_restore_through_the_bridge() {
+        let base = std::env::temp_dir().join(format!("gallery-bridge-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("root");
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("a.jpg");
+        std::fs::write(&file, "a").unwrap();
+        // (SAFETY: the only test that sets these; read by this test's bridge calls only)
+        unsafe {
+            std::env::set_var("GALLERY_DIR", &root);
+            std::env::set_var("XDG_DATA_HOME", base.join("data"));
+            std::env::set_var("XDG_CACHE_HOME", base.join("cache"));
+        }
+        let b = bridge();
+        let items = b.query_media(false);
+        assert_eq!(items.len(), 1);
+        b.trash(&items, true);
+        assert!(!file.exists());
+        assert!(super::super::asked().is_none());
+        let trashed: Vec<MediaItem> = b.query_media(true).into_iter().filter(|i| i.trashed).collect();
+        assert_eq!(trashed.len(), 1);
+        assert!(trashed[0].path.starts_with(base.join("data/sergi/trash/files").to_str().unwrap()));
+        assert!(b.query_media(false).is_empty());
+        b.trash(&trashed, false);
+        assert!(file.exists());
+        assert!(b.query_media(true).iter().all(|i| !i.trashed));
     }
 }

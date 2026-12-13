@@ -510,6 +510,12 @@
         <item quantity="one">%1$d dosya kalıcı silinsin mi?</item>
         <item quantity="other">%1$d dosya kalıcı silinsin mi?</item>
     </plurals>
+    <string name="confirm_delete_title">Kalıcı olarak silinsin mi?</string>
+    <plurals name="confirm_delete_text">
+        <item quantity="one">%1$d öge silinecek. Bu geri alınamaz.</item>
+        <item quantity="other">%1$d öge silinecek. Bu geri alınamaz.</item>
+    </plurals>
+    <string name="confirm_overwrite_title">Asıl dosyanın üzerine yazılsın mı?</string>
     <string name="hidden_settings">Gizli albüm ayarları</string>
     <string name="tab_all">Hepsi</string>
     <string name="tab_moving">Hareketli resimler</string>

@@ -270,6 +270,10 @@ pub fn Root() {
             );
         }));
     }
+    // Sergi's own question before a change it can't take back (Linux: where Android's system asks)
+    if platform::asked().is_some() {
+        crate::ui::confirm::ConfirmDialog();
+    }
     // the AI models' screen, over everything (the editor's AI tab and search open it)
     if crate::ui::models::is_open() {
         Over(Rc::new(|| crate::ui::models::ModelsScreen()));
