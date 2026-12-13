@@ -114,6 +114,12 @@ pub enum Play {
 /// The engine for `source`: mpv for what KompozR's doesn't read (its containers, a failure to open, a sound it can't
 /// decode) or when the settings say so — where mpv's picture can be shown (`mpv_picture`). Else what only mpv could
 /// play isn't played here, and a sound KompozR's can't decode is left out (the picture plays, a note says so).
+/// Whether a container's missing sound counts as sound Android left out of its list (`own::hides_sound`): only where
+/// Android plays (and mpv can take over); GStreamer lists every track.
+pub fn counts_hidden_sound(hides: bool, mpv_picture: bool) -> bool {
+    hides && mpv_picture
+}
+
 pub fn choose(source: &str, always_mpv: bool, own_failed: bool, sound_for_mpv: bool, mpv_picture: bool) -> Play {
     let needs_mpv = mpv_only(source) || own_failed;
     match (mpv_picture, needs_mpv) {
@@ -133,6 +139,14 @@ pub fn mpv_only(source: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_android_guesses_at_hidden_sound() {
+        // (Android lists only some of a Matroska's or MPEG-TS's sound; GStreamer lists it all)
+        assert!(counts_hidden_sound(true, true));
+        assert!(!counts_hidden_sound(true, false));
+        assert!(!counts_hidden_sound(false, true));
+    }
 
     #[test]
     fn linux_never_hands_a_picture_to_mpv() {

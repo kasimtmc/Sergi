@@ -434,6 +434,10 @@ fn one_done() {
 
 /// Encrypts the items that can be.
 pub fn seal(items: Vec<MediaItem>) -> bool {
+    // (never into a vault only kept to be taken out of)
+    if !offered() {
+        return false;
+    }
     let items: Vec<MediaItem> = items.into_iter().filter(can_seal).collect();
     !items.is_empty() && start(Work::Sealing, items.len(), move |store| seal_all(store, items))
 }
@@ -563,7 +567,12 @@ fn forget_thumbs(item: &MediaItem) {
 /// Takes the items out, into Pictures/Sergi (seen on Sergi's other screens, and by other apps).
 pub fn take_out(items: &[MediaItem]) -> bool {
     let entries: Vec<Entry> = items.iter().filter_map(entry).collect();
-    !entries.is_empty() && start(Work::TakingOut, entries.len(), move |store| take_all(store, entries, true))
+    !entries.is_empty()
+        && start(Work::TakingOut, entries.len(), move |store| {
+            let report = take_all(store, entries, true);
+            retire_leftover();
+            report
+        })
 }
 
 /// Puts an album's items back in their folder; then the album is no longer hidden.
@@ -574,8 +583,19 @@ pub fn unhide(bucket: i64) -> bool {
         if report.left == 0 {
             crate::settings::change(|s| s.hidden.retain(|b| *b != bucket));
         }
+        retire_leftover();
         report
     })
+}
+
+/// Where encrypting isn't offered (a vault a development run left on Linux), the vault ends once nothing is in it:
+/// its key goes, and encrypting is off.
+fn retire_leftover() {
+    let Some(dir) = bridge().vault_dir() else { return };
+    if !offered() && !holds_files(&dir) && std::fs::remove_file(key_file(&dir)).is_ok() {
+        *KEY.lock().unwrap() = None;
+        change(|s| s.on = false);
+    }
 }
 
 /// Puts everything back; encrypting is off once nothing is left.
@@ -677,6 +697,32 @@ mod tests {
         assert!(i.id < 0 && is_sealed(&i) && !can_seal(&i) && i.path.ends_with("/a b.jpg"));
         assert_eq!((i.bucket_id, i.taken_ms), (9, 5));
         assert_eq!(original_item(&e).unwrap(), item(3));
+    }
+
+    #[test]
+    fn a_leftover_vault_is_never_written_to() {
+        let (_lock, _base) = crate::platform::test_env();
+        let dir = bridge().data_dir().join("vault");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(key_file(&dir), "phone=00\ncode=00\n").unwrap();
+        *KEY.lock().unwrap() = Some([7; 32]);
+        let sealed = seal(vec![item(3)]);
+        *KEY.lock().unwrap() = None;
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!sealed, "nothing new is sealed where encrypting isn't offered");
+    }
+
+    #[test]
+    fn a_leftover_vault_turns_off_once_empty() {
+        let (_lock, _base) = crate::platform::test_env();
+        let dir = bridge().data_dir().join("vault");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(key_file(&dir), "phone=00\ncode=00\n").unwrap();
+        change(|s| s.on = true);
+        retire_leftover();
+        let gone = !key_file(&dir).exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(gone && !state().on);
     }
 
     #[test]

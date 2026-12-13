@@ -9,7 +9,7 @@
 
 use crate::Res;
 use crate::player::Player;
-use crate::player::engine::{Engine, Play, Zoom, choose};
+use crate::player::engine::{Engine, Play, Zoom, choose, counts_hidden_sound};
 use crate::player::own::{Kompoz, copy, descriptor, hides_sound, rewind, sound_for_mpv, uri_of, use_own_engine};
 use crate::ui::labels::duration_text;
 use crate::ui::track_sheet::TrackSheet;
@@ -141,7 +141,7 @@ fn KompozScreen(
     LaunchedEffect(source.clone(), async move {
         found.set(with_context_background(Dispatchers::IO, move || async move { hides_sound(&looked) }).await);
     });
-    let silent = engine.sound_missing(hides.get());
+    let silent = engine.sound_missing(counts_hidden_sound(hides.get(), mpv_picture));
     // the media's own subtitles off as it opens, when the settings say so (once its tracks are known)
     let has_subtitles = now.tracks.subtitles.iter().any(|t| !t.external);
     let quiet = engine.clone();
@@ -155,6 +155,13 @@ fn KompozScreen(
         if !failed && !silent {
             return;
         }
+        // (a moment for the sound's track to start before calling it missing)
+        if silent {
+            delay(600).await;
+            if !watch.sound_missing(counts_hidden_sound(hides.get(), mpv_picture)) {
+                return;
+            }
+        }
         match choose(&failed_source, false, failed, silent, mpv_picture) {
             Play::Mpv => {}
             Play::Own => {
@@ -165,13 +172,6 @@ fn KompozScreen(
                 crate::platform::log(&format!("video: KompozR's engine can't play it ({:?}), and mpv can't show it here", watch.state().error));
                 watch.stop();
                 nowhere.set(true);
-                return;
-            }
-        }
-        // (a moment for the sound's track to start before calling it missing)
-        if silent {
-            delay(600).await;
-            if !watch.sound_missing(hides.get()) {
                 return;
             }
         }

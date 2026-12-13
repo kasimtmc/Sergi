@@ -203,6 +203,9 @@ impl Settings {
         if !has(Feature::PhoneLock) {
             self.lock_with = LockWith::Own;
         }
+        if !has(Feature::RecentsBlur) {
+            self.blur_recents = false;
+        }
         self
     }
 }
@@ -243,9 +246,11 @@ mod tests {
     #[test]
     fn android_only_settings_read_as_linux_ones() {
         use crate::platform::Feature;
-        let s = Settings { always_mpv: true, lock_with: LockWith::Phone, ..Settings::default() };
+        let s = Settings { always_mpv: true, lock_with: LockWith::Phone, blur_recents: true, ..Settings::default() };
         let linux = s.clone().for_platform(|_| false);
         assert!(!linux.always_mpv);
+        // (a desktop window would blur whenever it loses focus, with no setting left to stop it)
+        assert!(!linux.blur_recents);
         assert_eq!(linux.lock_with, LockWith::Own);
         let android = s.clone().for_platform(|_| true);
         assert_eq!(android, s);
