@@ -66,6 +66,17 @@ fn trashed_items(trash_dir: &Path) -> Vec<MediaItem> {
         .collect()
 }
 
+/// The videos' lengths, where their headers tell them (MP4, QuickTime, Matroska, WebM: read by KompozR, a little of
+/// each file); the rest stay 0, shown without one. Kept ones already have theirs.
+fn fill_lengths(items: &mut [MediaItem]) {
+    use kompoz::media_engine::probe::{ProbeOutcome, probe_uri};
+    for i in items.iter_mut().filter(|i| i.kind == MediaKind::Video && i.duration_ms == 0) {
+        if let ProbeOutcome::Known(m) = probe_uri(&i.path, &Default::default()) {
+            i.duration_ms = m.duration_ms.unwrap_or(0).max(0) as u64;
+        }
+    }
+}
+
 impl Bridge for Desktop {
     fn query_media(&self, include_trashed: bool) -> Vec<MediaItem> {
         let kept = std::fs::read_to_string(self.cache_dir().join("library.tsv"))
@@ -82,6 +93,7 @@ impl Bridge for Desktop {
         if include_trashed {
             items.extend(trashed_items(&trash));
         }
+        fill_lengths(&mut items);
         items
     }
     fn permission(&self) -> Permission {
@@ -288,6 +300,23 @@ mod tests {
         assert!(file.exists());
         assert!(b.query_media(true).iter().all(|i| !i.trashed));
         std::fs::remove_file(&file).unwrap();
+    }
+
+    #[test]
+    fn a_video_has_its_length() {
+        let (_lock, base) = super::super::test_env();
+        let file = base.join("root/clip.mkv");
+        std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../crates/plyg-mpv/tests/data/clip.mkv"), &file).unwrap();
+        // (one the header doesn't tell: none, never a wrong one)
+        let avi = base.join("root/old.avi");
+        std::fs::write(&avi, "RIFF").unwrap();
+        let items = bridge().query_media(false);
+        let length = |name: &str| items.iter().find(|i| i.path.ends_with(name)).unwrap().duration_ms;
+        let (clip, old) = (length("clip.mkv"), length("old.avi"));
+        std::fs::remove_file(&file).unwrap();
+        std::fs::remove_file(&avi).unwrap();
+        assert!((2000..2100).contains(&clip), "{clip}");
+        assert_eq!(old, 0);
     }
 
     #[test]

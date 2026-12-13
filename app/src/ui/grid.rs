@@ -543,9 +543,9 @@ fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, focused
                 ),
                 ThumbState::Pending => {}
             }
-            if video {
+            if let Some(length) = video.then(|| gallery_index::cell_length(duration)).flatten() {
                 Text(
-                    crate::ui::labels::duration_text(duration),
+                    length,
                     color = Color::White,
                     style = MaterialTheme::typography().label_small,
                     modifier = Modifier.align(Alignment::TopEnd).padding(4.dp()),

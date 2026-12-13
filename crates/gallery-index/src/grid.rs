@@ -71,6 +71,11 @@ pub fn shows_months(columns: u32) -> bool {
     columns >= COLUMN_STEPS[COLUMN_STEPS.len() - 1]
 }
 
+/// A video's length on its cell, none when it isn't known (a container whose header doesn't tell it): never a wrong 0:00.
+pub fn cell_length(ms: u64) -> Option<String> {
+    (ms > 0).then(|| format_duration(ms))
+}
+
 /// A video's length on its cell: `m:ss`, or `h:mm:ss` from an hour.
 pub fn format_duration(ms: u64) -> String {
     let s = ms / 1000;

@@ -74,3 +74,9 @@ fn durations_read_as_minutes_and_seconds() {
     assert_eq!(format_duration(65_400), "1:05");
     assert_eq!(format_duration(3_723_000), "1:02:03");
 }
+
+#[test]
+fn a_cell_shows_no_length_it_doesnt_know() {
+    assert_eq!(cell_length(0), None);
+    assert_eq!(cell_length(5_000).as_deref(), Some("0:05"));
+}

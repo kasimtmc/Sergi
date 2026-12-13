@@ -439,7 +439,7 @@ there is no MediaStore to ask.
 - The keyring, then encrypting hidden albums' files.
 - "Open with" in the desktop entry (its MimeType and `%F`), several files opened at once, and libmpv inside the
   AppImage.
-- A video's length in the index (the grid shows 0:00 on Linux).
+- A video's length in containers KompozR's header reader doesn't know (AVI, MPEG-TS…): their cells show none.
 
 ## Progress
 
