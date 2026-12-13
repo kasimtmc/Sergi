@@ -130,6 +130,7 @@ pub fn Viewer(
     });
     DisposableEffect((), || on_dispose(|| flight::set_away(None)));
     let scope = remember_coroutine_scope();
+    let key_scope = scope.clone();
     let request_close: Rc<dyn Fn()> = {
         let (way, from, flying, leaving, pager, current, done) =
             (way.clone(), from.clone(), flying.clone(), leaving.clone(), pager.clone(), current.clone(), on_close.clone());
@@ -206,6 +207,88 @@ pub fn Viewer(
             }
         });
     }
+    // a desktop's keys and wheel: left and right the next one, + and − zoom (Ctrl+0 back to the whole), the wheel
+    // zooms about the pointer, Space plays a video (Ctrl or Alt with the wheel, and Ctrl with + and −, are the
+    // zoomable's own)
+    let zoom_slot: Rc<std::cell::RefCell<Option<ZoomableState>>> = remember(|| Rc::new(std::cell::RefCell::new(None)));
+    let focus_requester = remember(FocusRequester::new);
+    let fr = focus_requester.clone();
+    LaunchedEffect((), async move {
+        fr.request_focus();
+    });
+    let keys = {
+        let (pager, slot, scope, current, on_play, zoomed, count) =
+            (pager.clone(), zoom_slot.clone(), key_scope.clone(), current.clone(), on_play.clone(), zoomed.clone(), shown.get().len() as i32);
+        move |e: &KeyEvent| -> bool {
+            if e.r#type != KeyEventType::KeyDown {
+                return false;
+            }
+            let zoom = |factor: Option<f32>| {
+                let Some(z) = slot.borrow().clone() else { return };
+                scope.launch(async move {
+                    match factor {
+                        Some(f) => z.zoom_by(f).await,
+                        None => z.reset_zoom().await,
+                    }
+                });
+            };
+            let page = pager.current_page();
+            match e.key {
+                Key::DirectionLeft | Key::DirectionRight if !zoomed.get() => {
+                    let to = if e.key == Key::DirectionLeft { page - 1 } else { page + 1 };
+                    if (0..count).contains(&to) {
+                        pager.request_scroll_to_page(to);
+                    }
+                    true
+                }
+                Key::Equals | Key::Plus | Key::NumPadAdd if !e.is_ctrl_pressed() => {
+                    zoom(Some(1.5));
+                    true
+                }
+                Key::Minus | Key::NumPadSubtract if !e.is_ctrl_pressed() => {
+                    zoom(Some(1.0 / 1.5));
+                    true
+                }
+                Key::Zero if e.is_ctrl_pressed() => {
+                    zoom(None);
+                    true
+                }
+                Key::Spacebar => match current.clone() {
+                    Some(item) if item.kind == MediaKind::Video => {
+                        on_play(item);
+                        true
+                    }
+                    _ => false,
+                },
+                _ => false,
+            }
+        }
+    };
+    let wheel = {
+        let (slot, scope) = (zoom_slot.clone(), key_scope.clone());
+        move |_: &kompoz::ui::input::AwaitPointerEventScope, e: &kompoz::ui::input::PointerEvent| {
+            let m = e.keyboard_modifiers;
+            if m.is_ctrl_pressed() || m.is_alt_pressed() {
+                return;
+            }
+            let Some(c) = e.changes.first() else { return };
+            let dy: f32 = e.changes.iter().map(|c| c.scroll_delta.y).sum();
+            let Some(z) = slot.borrow().clone() else { return };
+            if dy == 0.0 {
+                return;
+            }
+            let at = c.position;
+            scope.launch(async move { z.zoom_by(if dy < 0.0 { 1.25 } else { 0.8 }, centroid = at).await });
+            for c in &e.changes {
+                c.consume();
+            }
+        }
+    };
+    window = window
+        .on_pointer_event(kompoz::ui::input::PointerEventType::Scroll, on_event = wheel)
+        .focus_requester(&focus_requester)
+        .on_key_event(keys)
+        .focusable();
     let pulled = progress > 0.0;
     let wide = zoomed.clone();
     let end = move |size: Size, picture: Size| {
@@ -276,6 +359,15 @@ pub fn Viewer(
                             }
                         })
                     };
+                    // (the page on screen hands over its zoom, for the keys and the wheel)
+                    let on_state: Rc<dyn Fn(ZoomableState)> = {
+                        let (slot, current) = (zoom_slot.clone(), p == current_page);
+                        Rc::new(move |z: ZoomableState| {
+                            if current {
+                                *slot.borrow_mut() = Some(z);
+                            }
+                        })
+                    };
                     // (in a box: a pager puts a page's own children side by side)
                     let (item, clip, leaving, flying, on_play) = (items[x].clone(), clip.clone(), leaving.clone(), flying.clone(), on_play.clone());
                     Box(
@@ -283,7 +375,7 @@ pub fn Viewer(
                         content = move || match item.kind {
                             MediaKind::Image => {
                                 // (keyed by its change time: a photo overwritten by the editor loads again)
-                                key(&(item.id, item.modified_ms), || PhotoPage(item.clone(), leaving.clone(), toggle.clone(), on_zoom.clone()));
+                                key(&(item.id, item.modified_ms), || PhotoPage(item.clone(), leaving.clone(), toggle.clone(), on_zoom.clone(), on_state.clone()));
                                 if clip.get() == Some(id) {
                                     let clip = clip.clone();
                                     MotionClip(item.clone(), Rc::new(move || clip.set(None)));
@@ -395,8 +487,10 @@ pub(crate) fn photo_request(data: ImageData) -> ImageRequest {
 }
 
 #[kompozable]
-fn PhotoPage(item: MediaItem, leaving: MutableState<bool>, on_tap: Rc<dyn Fn()>, on_zoom: Rc<dyn Fn(bool)>) {
+fn PhotoPage(item: MediaItem, leaving: MutableState<bool>, on_tap: Rc<dyn Fn()>, on_zoom: Rc<dyn Fn(bool)>, on_state: Rc<dyn Fn(ZoomableState)>) {
     let zoom = remember_zoomable_state(zoom_spec = ZoomSpec(max_zoom_factor = 8.0));
+    let handed = zoom.clone();
+    SideEffect(move || on_state(handed.clone()));
     // zoomed in or not (a drag down closes the viewer only when not)
     let zoomed_in = zoom.zoom_fraction().is_some_and(|f| f > 0.01);
     SideEffect(move || on_zoom(zoomed_in));

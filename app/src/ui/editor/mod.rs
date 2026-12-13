@@ -288,8 +288,11 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
                 layers::LayersSheet(history.clone(), layer_ui.clone(), items.clone(), page_scope.clone());
             }
             TopBar(history.clone(), leave.clone(), save.clone(), saving.get() == Saving::Busy);
+            // a wide window: the picture on the left, the tools in a column on the right
+            let wide = gallery_index::wide::is_wide(crate::ui::rail::window_width_dp());
+            let area = || {
             Box(
-                modifier = Modifier.fill_max_width().weight(1.0),
+                modifier = if wide { Modifier.weight(1.0).fill_max_height() } else { Modifier.fill_max_width().weight(1.0) },
                 content_alignment = Alignment::Center,
                 content = || {
                     let original = bases.get().preview(0);
@@ -353,6 +356,7 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
                     );
                 },
             );
+            let tools = || {
             if saving.get() == Saving::Failed {
                 Text(
                     string_resource(Res::string::save_failed()),
@@ -374,6 +378,18 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
                 Tab::Ai => ai::AiTools(history.clone(), bases.clone(), ai.clone()),
             }
             Tabs(tab.clone());
+            };
+            if wide {
+                Column(modifier = Modifier.width(360.dp()).fill_max_height(), content = || tools());
+            } else {
+                tools();
+            }
+            };
+            if wide {
+                Row(modifier = Modifier.fill_max_width().weight(1.0), content = || area());
+            } else {
+                area();
+            }
             if asking_discard.get() {
                 let (a, b, close) = (asking_discard.clone(), asking_discard.clone(), on_close.clone());
                 AlertDialog(
