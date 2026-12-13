@@ -451,7 +451,7 @@ there is no MediaStore to ask.
 - AI tools and their downloads.
 - AirLink: fling and "send to device" (computers and, since AirLink API 4, phones), with progress.
 - Settings: theme and system colours; columns and memories; hidden albums with a lock, their files encrypted if wanted; saving quality and what Save does; the
-  player's engine, gestures and subtitles; the computer AirLink sends to. The app's own slider, centred tool cards, the app icon
+  player's engine, gestures and subtitles; the device AirLink sends to. The app's own slider, centred tool cards, the app icon
   ([design/icon.svg](design/icon.svg)).
 
 **Waiting on KompozR**
@@ -469,3 +469,13 @@ there is no MediaStore to ask.
   packages, as KompozR's pieces come in.
 - Later: people albums, text recognition, duplicate cleanup, sky replacement, portrait blur, a locked album, and heavy
   AI work sent to the user's own computer.
+
+**To do, from the code review**
+- KompozR taken from its Git repository instead of a path on my disk, so the repository builds anywhere.
+- The PIN's salt from the system's random numbers (`getrandom`, as the vault does), not from std's hasher seeds.
+- The vault's file format tested against broken files: cut short, empty, a damaged header, and not just one changed
+  byte.
+- Every test that reads the platform's environment taking the test lock, so none races another.
+- Later, if it's worth it: the master key wiped from memory wherever it is copied (`Store`, running jobs), not only
+  when the area closes; and a memory-hard KDF (Argon2id) for the PIN. A 4–8 digit PIN stays guessable offline
+  whatever the KDF, so its real guard is the app's private folder and the waits between wrong tries.
