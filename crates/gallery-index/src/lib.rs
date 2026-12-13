@@ -13,6 +13,7 @@ pub mod memories;
 pub mod model;
 pub mod motion;
 pub mod places;
+pub mod probe;
 
 pub use grid::*;
 pub use group::*;

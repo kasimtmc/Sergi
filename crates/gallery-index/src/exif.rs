@@ -17,6 +17,9 @@ pub struct ExifInfo {
     pub focal_35mm: Option<u32>,
     /// Latitude and longitude, decimal degrees (south and west negative).
     pub gps: Option<(f64, f64)>,
+    /// When it was shot (ms since the epoch, UTC): DateTimeOriginal (else DateTime), at its OffsetTimeOriginal (else
+    /// OffsetTime) when written, else read as this computer's local time.
+    pub taken_ms: Option<i64>,
 }
 
 /// The photo's EXIF, or `None` if it has none (or can't be read).
@@ -64,6 +67,15 @@ fn exif_of<R: std::io::BufRead + std::io::Seek>(file: &mut R) -> Option<ExifInfo
         let sign = |tag: Tag, neg: &str| if text(tag).as_deref() == Some(neg) { -1.0 } else { 1.0 };
         Some((deg(Tag::GPSLatitude)? * sign(Tag::GPSLatitudeRef, "S"), deg(Tag::GPSLongitude)? * sign(Tag::GPSLongitudeRef, "W")))
     })();
+    let taken_ms = (|| {
+        let when = text(Tag::DateTimeOriginal).or_else(|| text(Tag::DateTime))?;
+        let at = chrono::NaiveDateTime::parse_from_str(&when, "%Y:%m:%d %H:%M:%S").ok()?;
+        let offset = text(Tag::OffsetTimeOriginal).or_else(|| text(Tag::OffsetTime));
+        match offset.and_then(|o| chrono::DateTime::parse_from_str(&format!("2000-01-01 00:00:00 {o}"), "%Y-%m-%d %H:%M:%S %:z").ok()) {
+            Some(zone) => at.and_local_timezone(*zone.offset()).single().map(|t| t.timestamp_millis()),
+            None => at.and_local_timezone(chrono::Local).earliest().map(|t| t.timestamp_millis()),
+        }
+    })();
     let info = ExifInfo {
         camera,
         lens: text(Tag::LensModel),
@@ -73,6 +85,7 @@ fn exif_of<R: std::io::BufRead + std::io::Seek>(file: &mut R) -> Option<ExifInfo
         focal_mm: ratio(Tag::FocalLength),
         focal_35mm: exif.get_field(Tag::FocalLengthIn35mmFilm, In::PRIMARY).and_then(|f| f.value.get_uint(0)).filter(|&v| v > 0),
         gps,
+        taken_ms,
     };
     (info != ExifInfo::default()).then_some(info)
 }
