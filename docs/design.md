@@ -413,6 +413,15 @@ there is no MediaStore to ask.
   and right turn the page, + and − zoom, Ctrl+0 shows the whole picture, Space plays a video, the wheel zooms about the
   pointer.
 - **The editor** on a wide window puts its tools in a column on the right of the picture.
+- **What Linux has.** The screens ask the platform what it has (`platform::Feature`) instead of showing everything:
+  sharing, AirLink, the recent apps' blur, the phone's lock, "use as" and the video editor aren't offered on Linux
+  for now, and a settings file from the phone is read as what Linux has.
+- **Videos** play in the window on KompozR's own engine (GStreamer). What only mpv could play says so, with a button
+  that hands it to the desktop's player; a sound KompozR's engine can't decode is left out, with a note.
+- **Hidden albums** are locked by Sergi's own PIN (typed on the keyboard or the pad). Encrypting their files waits for
+  the system's keyring; `$GALLERY_DEV_VAULT` turns on a development vault for the tests.
+- **Packages.** `cargo xtask package linux --manifest-path app/Cargo.toml` in KompozR makes an AppImage and a
+  .tar.gz. ONNX Runtime is inside; libmpv and GStreamer come from the system.
 
 **Waiting on KompozR**
 - Watching folders, so a new file shows up without a restart.
@@ -424,6 +433,11 @@ there is no MediaStore to ask.
 - deb, rpm and AUR packages; AppImage comes first.
 - Full screen for the viewer (content can't reach its window's state yet).
 - "Show in folder" in the grid's menu, through the file manager.
+- mpv's picture in the window, then the video editor and videos only mpv plays.
+- The keyring, then encrypting hidden albums' files.
+- "Open with" in the desktop entry (its MimeType and `%F`), several files opened at once, and libmpv inside the
+  AppImage.
+- A video's length in the index (the grid shows 0:00 on Linux).
 
 ## Progress
 
