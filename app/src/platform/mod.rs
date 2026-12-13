@@ -17,6 +17,11 @@ mod android;
 mod desktop;
 #[cfg(not(target_os = "android"))]
 mod linux_store;
+/// The library's folders on Linux (`$GALLERY_DIR`, else the chosen ones, else Pictures and Videos).
+#[cfg(not(target_os = "android"))]
+pub fn library_roots() -> Vec<PathBuf> {
+    desktop::roots()
+}
 mod ask;
 pub use ask::{Confirm, answer, ask, asked};
 

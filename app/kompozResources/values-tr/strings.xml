@@ -516,6 +516,14 @@
         <item quantity="other">%1$d öge silinecek. Bu geri alınamaz.</item>
     </plurals>
     <string name="confirm_overwrite_title">Asıl dosyanın üzerine yazılsın mı?</string>
+    <string name="settings_library">Kitaplık</string>
+    <string name="settings_folders">Klasörler</string>
+    <string name="settings_folder_add">Klasör ekle</string>
+    <string name="settings_folder_remove">Kaldır</string>
+    <string name="settings_trash_place">Çöp kutusunun yeri</string>
+    <string name="settings_trash_per_disk">Her diskin kendi çöp kutusu</string>
+    <string name="settings_trash_on_home">Tek çöp kutusu, Sergi'nin diskinde</string>
+    <string name="settings_trash_usb">USB disklerdeki dosyalar sorularak kalıcı silinir.</string>
     <string name="hidden_settings">Gizli albüm ayarları</string>
     <string name="tab_all">Hepsi</string>
     <string name="tab_moving">Hareketli resimler</string>

@@ -513,10 +513,18 @@
     </plurals>
     <string name="confirm_delete_title">Delete for good?</string>
     <plurals name="confirm_delete_text">
-        <item quantity="one">%1$d item will be deleted. This can\'t be undone.</item>
-        <item quantity="other">%1$d items will be deleted. This can\'t be undone.</item>
+        <item quantity="one">%1$d item will be deleted. This can't be undone.</item>
+        <item quantity="other">%1$d items will be deleted. This can't be undone.</item>
     </plurals>
     <string name="confirm_overwrite_title">Replace the original?</string>
+    <string name="settings_library">Library</string>
+    <string name="settings_folders">Folders</string>
+    <string name="settings_folder_add">Add a folder</string>
+    <string name="settings_folder_remove">Remove</string>
+    <string name="settings_trash_place">Trash location</string>
+    <string name="settings_trash_per_disk">On each disk</string>
+    <string name="settings_trash_on_home">One, on Sergi's disk</string>
+    <string name="settings_trash_usb">Files on USB disks are deleted for good, after asking.</string>
     <string name="hidden_settings">Hidden album settings</string>
     <string name="tab_all">All</string>
     <string name="tab_moving">Animated pictures</string>

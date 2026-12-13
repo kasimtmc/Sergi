@@ -104,6 +104,8 @@ fn MainPage(page: MutableState<Page>) {
         s.blur_recents,
         Rc::new(|v| settings::change(|s| s.blur_recents = v)),
     );
+    #[cfg(not(target_os = "android"))]
+    LibraryRows();
     Heading(string_resource(Res::string::settings_features()));
     for (to, title, info) in [
         (Page::Grid, Res::string::settings_grid(), Res::string::settings_grid_info()),
@@ -329,5 +331,68 @@ fn Choice(title: String, info: Option<String>, values: Vec<(String, bool)>, pick
                 },
             );
         },
+    );
+}
+
+/// Linux: the library's folders (each removable, more added with the folder picker) and where the trash is.
+#[cfg(not(target_os = "android"))]
+#[kompozable]
+fn LibraryRows() {
+    use crate::settings::TrashMode;
+    let s = settings::get();
+    let picker = remember_directory_picker_launcher(on_result = |dir: Option<PlatformFile>| {
+        let Some(dir) = dir else { return };
+        let dir = std::path::PathBuf::from(dir.path());
+        let mut now = crate::platform::library_roots();
+        if !now.contains(&dir) {
+            now.push(dir);
+            settings::change(move |s| s.folders = now.clone());
+            crate::platform::media_changed();
+        }
+    });
+    Heading(string_resource(Res::string::settings_library()));
+    Text(
+        string_resource(Res::string::settings_folders()),
+        style = MaterialTheme::typography().body_large,
+        modifier = Modifier.padding_sides(start = 16.dp(), end = 16.dp(), top = 12.dp()),
+    );
+    let roots = crate::platform::library_roots();
+    for root in roots.clone() {
+        let rest: Vec<std::path::PathBuf> = roots.iter().filter(|r| **r != root).cloned().collect();
+        Row(
+            modifier = Modifier.fill_max_width().padding_sides(start = 16.dp(), end = 4.dp()),
+            vertical_alignment = Alignment::CenterVertically,
+            content = move || {
+                Text(
+                    root.display().to_string(),
+                    style = MaterialTheme::typography().body_medium,
+                    color = MaterialTheme::color_scheme().on_surface_variant,
+                    modifier = Modifier.weight(1.0),
+                );
+                let rest = rest.clone();
+                IconButton(
+                    on_click = move || {
+                        let rest = rest.clone();
+                        settings::change(move |s| s.folders = rest.clone());
+                        crate::platform::media_changed();
+                    },
+                    content = || VectorIcon(Icons::Filled::Close(), Some(string_resource(Res::string::settings_folder_remove()))),
+                );
+            },
+        );
+    }
+    TextButton(
+        on_click = move || picker.launch(),
+        modifier = Modifier.padding_sides(start = 4.dp()),
+        content = || Text(string_resource(Res::string::settings_folder_add())),
+    );
+    Choice(
+        string_resource(Res::string::settings_trash_place()),
+        Some(string_resource(Res::string::settings_trash_usb())),
+        vec![
+            (string_resource(Res::string::settings_trash_per_disk()), s.trash_mode == TrashMode::PerDisk),
+            (string_resource(Res::string::settings_trash_on_home()), s.trash_mode == TrashMode::OneOnHome),
+        ],
+        Rc::new(|i| settings::change(|s| s.trash_mode = [TrashMode::PerDisk, TrashMode::OneOnHome][i])),
     );
 }
