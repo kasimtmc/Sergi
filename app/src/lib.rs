@@ -7,6 +7,7 @@ pub mod downloads;
 pub mod gfonts;
 pub mod collage;
 pub mod layers;
+pub mod lock;
 pub mod markup;
 pub mod moving;
 pub mod perf;

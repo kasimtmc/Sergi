@@ -1197,6 +1197,7 @@ dependencies = [
  "kompoz-shimmer",
  "kompoz-sonner",
  "kompoz-splitpane",
+ "kompoz-test",
  "kompoz-text",
  "kompoz-ui",
  "kompoz-unstyled",
@@ -1916,6 +1917,20 @@ dependencies = [
  "kompoz-graphics",
  "kompoz-material3",
  "kompoz-runtime",
+ "kompoz-ui",
+]
+
+[[package]]
+name = "kompoz-test"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
+dependencies = [
+ "kompoz-coroutines",
+ "kompoz-foundation",
+ "kompoz-graphics",
+ "kompoz-lifecycle",
+ "kompoz-runtime",
+ "kompoz-text",
  "kompoz-ui",
 ]
 

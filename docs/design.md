@@ -172,12 +172,14 @@ The area has a lock, on by default (`vault.rs`):
   times. After five wrong tries the pad waits 30 s, then twice as long each time, up to an hour; the count is written
   before a try is looked at, so closing the app doesn't reset it. Without encrypted files there is no way to recover a PIN: a reset through
   the phone's lock would let in anyone who knows the phone's code.
-- **The phone's lock** (fingerprint, face, PIN, pattern), through Android's own `BiometricPrompt` in
-  `GalleryBridge.kt`, until KompozR has one.
+- **The phone's lock** (fingerprint, face, PIN, pattern), through KompozR's authentication prompt (`lock.rs`:
+  whether something is enrolled is checked as the app comes to the front, since the vault decides by it).
 
 It locks again when the app leaves the screen. What was open stays under the lock, so an unsaved edit isn't lost.
-While the area is open the window is `FLAG_SECURE`, and behind the lock AirLink's fling gets nothing. If the lock is on
-but there is nothing to ask for (no PIN yet, or the phone's lock was removed), the area opens and says so.
+While the area is open or asked for, the window is kept out of screenshots, recordings and the recent apps
+(KompozR's `Modifier.secure_window()`, `ui::hidden::KeepSecret`), and behind the lock AirLink's fling gets nothing.
+If the lock is on but there is nothing to ask for (no PIN yet, or the phone's lock was removed), the area opens and
+says so.
 
 Outside the area the app is only blurred and darkened as it leaves the front (`ui/privacy.rs`, a setting, on by
 default), so the recent apps show nothing readable and screenshots still work. A video on mpv is covered in black instead:
@@ -458,7 +460,6 @@ there is no MediaStore to ask.
   Sergi's own PIN, and the AppImage. What's left of Linux waits on KompozR (the list under [Linux](#linux)).
 
 **Waiting on KompozR**
-- An authentication prompt and a secure window, to replace the two calls in `GalleryBridge.kt`.
 - HEIC, AVIF and GIF decoded from memory, so hidden albums can encrypt those too.
 - Video thumbnails and the editor's frames moving off mpv to KompozR's thumbnail loader.
 - KompozR's transformer, to replace Media3 Transformer and to do the video editor's next stages: text, aspect ratio

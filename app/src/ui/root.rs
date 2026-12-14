@@ -144,6 +144,8 @@ pub fn Root() {
     });
     LifecycleEventEffect(LifecycleEvent::OnResume, on_event = || crate::safe::set_in_front(true));
     let area = crate::vault::area();
+    crate::lock::Watch();
+    crate::ui::hidden::KeepSecret();
     // Opens the viewer on a grid's items (its order: indices into `items`).
     let open_in = {
         let viewing = viewing.clone();

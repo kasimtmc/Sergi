@@ -59,8 +59,6 @@ fn go(to: Area) {
         Area::Closed => crate::safe::closed(),
         Area::Asking | Area::Locked => {}
     }
-    // no screenshots of it, no picture of it among the recent apps
-    bridge().set_secure(to != Area::Closed);
     // AirLink's fling gets nothing from behind the lock
     platform::tell_shown();
 }
@@ -70,7 +68,7 @@ pub fn guard() -> Guard {
     match s.lock_with {
         _ if !s.lock => Guard::Off,
         LockWith::Own if has_pin() => Guard::Pin,
-        LockWith::Phone if bridge().phone_lock_ready() => Guard::Phone,
+        LockWith::Phone if crate::lock::ready() => Guard::Phone,
         _ => Guard::Missing,
     }
 }

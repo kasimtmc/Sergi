@@ -171,17 +171,6 @@ pub trait Bridge: Send + Sync {
     fn device_name(&self) -> Option<(String, String)> {
         None
     }
-    /// Whether the phone has a lock of its own to ask for (PIN, pattern, password; fingerprint and face come with one).
-    fn phone_lock_ready(&self) -> bool {
-        false
-    }
-    /// The system's prompt for the phone's lock, under `title`; its answer comes as request 106. Use
-    /// [`ask_phone_lock`].
-    fn ask_phone_lock(&self, _title: &str) {
-        request_result(REQUEST_PHONE_LOCK, false);
-    }
-    /// The window kept out of screenshots and of the recent apps' pictures, or not.
-    fn set_secure(&self, _secure: bool) {}
     /// Whether Gallery left the front for something of the system's it opened itself (a delete's question, the share
     /// sheet, a permission).
     fn system_screen_open(&self) -> bool {
@@ -386,9 +375,6 @@ pub const REQUEST_DELETE: i32 = 103;
 /// The request code of an overwrite's confirmation.
 pub const REQUEST_OVERWRITE: i32 = 104;
 
-/// The request code of the phone's lock ([`ask_phone_lock`]).
-pub const REQUEST_PHONE_LOCK: i32 = 106;
-
 /// The request code of deleting the originals of encrypted files ([`ask_delete`]).
 pub const REQUEST_VAULT_DELETE: i32 = 107;
 
@@ -403,12 +389,6 @@ pub fn ask_delete(items: &[MediaItem]) -> bool {
     answer.recv().unwrap_or(false)
 }
 
-/// Asks for the phone's lock (fingerprint, face, PIN, pattern); `f` is told whether it was given.
-pub fn ask_phone_lock(title: &str, f: impl FnOnce(bool) + 'static) {
-    AFTER_PHONE_LOCK.with(|a| *a.borrow_mut() = Some(Box::new(f)));
-    bridge().ask_phone_lock(title);
-}
-
 /// Told once whether the next library change's confirmation went through.
 type AfterConfirmation = Box<dyn FnOnce(bool)>;
 
@@ -417,7 +397,6 @@ pub type OnRequestResult = Box<dyn Fn(i32, bool)>;
 
 thread_local! {
     static ON_RESULT: RefCell<Option<OnRequestResult>> = const { RefCell::new(None) };
-    static AFTER_PHONE_LOCK: RefCell<Option<AfterConfirmation>> = const { RefCell::new(None) };
     static AFTER_CONFIRMATION: RefCell<Option<AfterConfirmation>> = const { RefCell::new(None) };
 }
 
@@ -446,12 +425,6 @@ pub fn request_result(code: i32, ok: bool) {
         // (any thread; the library is read again by the job's end)
         if let Some(tell) = DELETE_ANSWER.lock().unwrap().take() {
             let _ = tell.send(ok);
-        }
-        return;
-    }
-    if code == REQUEST_PHONE_LOCK {
-        if let Some(f) = AFTER_PHONE_LOCK.with(|a| a.borrow_mut().take()) {
-            f(ok);
         }
         return;
     }

@@ -2,7 +2,7 @@
 //! settings, which albums to hide; and the lock itself (the user's PIN, or the phone's lock).
 
 use crate::Res;
-use crate::platform::{ask_phone_lock, bridge};
+use crate::platform::bridge;
 use crate::safe::{self, Why, Work};
 use crate::settings::{self, LockWith};
 use crate::state::Library;
@@ -278,18 +278,18 @@ fn LockSettings(guard: Guard, page: MutableState<Page>) {
         string_resource(Res::string::hidden_phone_failed()),
         string_resource(Res::string::hidden_phone()),
     );
-    let (to, tell) = (page.clone(), trouble.clone());
+    let (to, tell, asker) = (page.clone(), trouble.clone(), crate::lock::remember_asker());
     let pick: Rc<dyn Fn(LockWith)> = Rc::new(move |with| {
         tell.set(None);
         match with {
             _ if with == settings::get().lock_with => {}
             LockWith::Own if vault::has_pin() => settings::change(|s| s.lock_with = LockWith::Own),
             LockWith::Own => to.set(Page::NewPin { then_hide: None, then_encrypt: false }),
-            LockWith::Phone if !bridge().phone_lock_ready() => tell.set(Some(none.clone())),
+            LockWith::Phone if !crate::lock::ready() => tell.set(Some(none.clone())),
             // (tried once before it is relied on)
             LockWith::Phone => {
                 let (tell, failed) = (tell.clone(), failed.clone());
-                ask_phone_lock(&prompt, move |ok| if ok { settings::change(|s| s.lock_with = LockWith::Phone) } else { tell.set(Some(failed)) });
+                asker.ask(&prompt, move |ok| if ok { settings::change(|s| s.lock_with = LockWith::Phone) } else { tell.set(Some(failed)) });
             }
         }
     });
@@ -597,6 +597,15 @@ fn NewPin(on_done: Rc<dyn Fn()>) {
     );
 }
 
+/// While the hidden albums are open or asked for: no screenshots or recordings of the window, no picture of it among
+/// the recent apps.
+#[kompozable]
+pub fn KeepSecret() {
+    if vault::area() != vault::Area::Closed {
+        Box(modifier = Modifier.secure_window());
+    }
+}
+
 /// The lock: the PIN's pad, or the phone's prompt (shown by itself once, then by its button). `give_up`: back to
 /// Gallery's other screens.
 #[kompozable]
@@ -654,7 +663,8 @@ pub fn LockScreen(give_up: Rc<dyn Fn()>) {
 #[kompozable]
 fn PhoneLock() {
     let title = string_resource(Res::string::hidden_unlock());
-    let ask: Rc<dyn Fn()> = Rc::new(move || ask_phone_lock(&title, |ok| if ok { vault::unlocked() }));
+    let asker = crate::lock::remember_asker();
+    let ask: Rc<dyn Fn()> = Rc::new(move || asker.ask(&title, |ok| if ok { vault::unlocked() }));
     // by itself once the app is in front (a cancelled prompt doesn't come back by itself)
     let asked = remember(|| mutable_state_of(false));
     let by_itself = ask.clone();

@@ -25,6 +25,10 @@ serde_json = "1"
 kompoz-platform.workspace = true
 
 # What KompozR's packages say of the app (`cargo kompoz package <platform> --manifest-path app/Cargo.toml`).
+[dev-dependencies]
+# KompozR's test host: screens composed headless, the platform's answers played by the test.
+kompoz = { workspace = true, features = ["test"] }
+
 [package.metadata.kompoz]
 name = "Sergi"
 id = "com.plyg.sergi"

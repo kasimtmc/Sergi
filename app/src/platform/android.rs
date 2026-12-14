@@ -278,23 +278,8 @@ impl Bridge for Android {
         .unwrap_or_else(|| code.to_string())
     }
 
-    fn phone_lock_ready(&self) -> bool {
-        self.call(c"phoneLockReady", c"()Z", |env, obj, m| Some(env.call_boolean(obj, m, &[]))).unwrap_or(false)
-    }
-
-    fn ask_phone_lock(&self, title: &str) {
-        self.call(c"askPhoneLock", c"([B)V", |env, obj, m| {
-            let t = env.new_bytes(title.as_bytes())?;
-            env.call_void(obj, m, &[jvalue::from(t.object())]).then_some(())
-        });
-    }
-
     fn system_screen_open(&self) -> bool {
         self.call(c"isSystemScreenOpen", c"()Z", |env, obj, m| Some(env.call_boolean(obj, m, &[]))).unwrap_or(false)
-    }
-
-    fn set_secure(&self, secure: bool) {
-        self.call(c"setSecure", c"(Z)V", |env, obj, m| env.call_void(obj, m, &[jvalue::from(secure)]).then_some(()));
     }
 
     fn vault_dir(&self) -> Option<PathBuf> {
