@@ -27,6 +27,28 @@ pub const SPEEDS: [f32; 7] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0];
 
 use crate::{Adjust, Filter, Rect01};
 
+/// A text over the video, from one time of the edit to another.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VideoText {
+    pub text: String,
+    /// Its centre, fractions of the picture as shown (turned and cropped).
+    pub x: f32,
+    pub y: f32,
+    /// Its letters' size, a fraction of the picture's height.
+    pub size: f32,
+    /// ARGB.
+    pub color: u32,
+    /// A plate behind it (ARGB), or none.
+    pub plate: Option<u32>,
+    pub bold: bool,
+    /// When it shows and stops (ms of the edit).
+    pub from: f32,
+    pub to: f32,
+}
+
+/// How long a text added shows (ms).
+pub const TEXT_LENGTH: f32 = 3_000.0;
+
 /// The colour table's side (33³ entries, as `.cube` files often are).
 pub const LUT_SIZE: usize = 33;
 
@@ -44,6 +66,7 @@ pub struct VideoEdit {
     pub filter_strength: f32,
     /// The part of the picture kept, as fractions of the picture as shown (turned); none: all of it.
     pub crop: Option<Rect01>,
+    pub texts: Vec<VideoText>,
 }
 
 impl VideoEdit {
@@ -58,6 +81,7 @@ impl VideoEdit {
             filter: None,
             filter_strength: 1.0,
             crop: None,
+            texts: Vec::new(),
         }
     }
 
@@ -190,6 +214,27 @@ impl VideoEdit {
         s.source_out = source.clamp(s.source_in + SHORTEST, max);
     }
 
+    /// A text added in the middle of the picture, white and bold, shown from `at` (ms of the edit) for
+    /// [`TEXT_LENGTH`] or up to the end. Its index.
+    pub fn add_text(&mut self, text: String, at: f32) -> usize {
+        let end = self.length();
+        let from = at.clamp(0.0, end);
+        let to = (from + TEXT_LENGTH).min(end);
+        self.texts.push(VideoText { text, x: 0.5, y: 0.5, size: 0.08, color: 0xFFFF_FFFF, plate: None, bold: true, from, to });
+        self.texts.len() - 1
+    }
+
+    /// The texts showing at `t` (ms of the edit), with their indices.
+    pub fn texts_at(&self, t: f32) -> impl Iterator<Item = (usize, &VideoText)> {
+        self.texts.iter().enumerate().filter(move |(_, x)| t >= x.from && t < x.to)
+    }
+
+    /// The texts as they show in the edit as it is now: those that start before its end, ended by it.
+    pub fn shown_texts(&self) -> impl Iterator<Item = VideoText> + '_ {
+        let end = self.length();
+        self.texts.iter().filter(move |t| t.from < end && t.to > t.from && !t.text.trim().is_empty()).map(move |t| VideoText { to: t.to.min(end), ..t.clone() })
+    }
+
     /// A quarter turn clockwise more, the crop turned with the picture (the same part of it kept).
     pub fn turn(&mut self) {
         self.quarter_turns = (self.quarter_turns + 1).rem_euclid(4);
@@ -221,6 +266,7 @@ impl VideoEdit {
             && self.segments[0].volume == 1.0
             && !self.has_color()
             && self.shown_crop().is_none()
+            && self.shown_texts().next().is_none()
     }
 }
 
@@ -270,6 +316,36 @@ mod tests {
         }
         assert_eq!(e.quarter_turns, 0);
         assert!(near(e.crop.unwrap(), Rect01 { x: 0.0, y: 0.0, w: 0.25, h: 0.5 }));
+    }
+
+    #[test]
+    fn a_text_is_added_in_the_middle_for_a_few_seconds_from_the_playhead() {
+        let mut e = VideoEdit::new(10_000.0);
+        let i = e.add_text("Merhaba".into(), 2_000.0);
+        let t = &e.texts[i];
+        assert_eq!((t.text.as_str(), t.x, t.y), ("Merhaba", 0.5, 0.5));
+        assert_eq!((t.from, t.to), (2_000.0, 5_000.0));
+        assert_eq!(e.texts_at(1_999.0).count(), 0);
+        assert_eq!(e.texts_at(2_000.0).count(), 1);
+        assert_eq!(e.texts_at(5_000.0).count(), 0);
+        // near the end: up to the end
+        let j = e.add_text("Son".into(), 9_000.0);
+        assert_eq!((e.texts[j].from, e.texts[j].to), (9_000.0, 10_000.0));
+        assert!(!e.is_lossless());
+    }
+
+    #[test]
+    fn the_texts_shown_are_those_within_the_edit() {
+        let mut e = VideoEdit::new(10_000.0);
+        e.add_text("a".into(), 1_000.0);
+        e.add_text("b".into(), 8_000.0);
+        // the end cut away: the second text past it, the first as it was
+        e.set_out(0, 6_000.0);
+        let shown: Vec<_> = e.shown_texts().map(|t| (t.text.clone(), t.from, t.to)).collect();
+        assert_eq!(shown, vec![("a".to_string(), 1_000.0, 4_000.0)]);
+        e.set_out(0, 2_000.0);
+        let shown: Vec<_> = e.shown_texts().map(|t| (t.from, t.to)).collect();
+        assert_eq!(shown, vec![(1_000.0, 2_000.0)]);
     }
 
     #[test]

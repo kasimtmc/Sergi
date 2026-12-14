@@ -43,6 +43,7 @@ enum Bar {
     Adjust(gallery_edit::Tool),
     Filters,
     Crop,
+    Text,
 }
 
 /// The light and colour tools a video takes (per pixel: not sharpness, not vignette).
@@ -140,6 +141,8 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
     let bar = remember(|| mutable_state_of(Bar::Main));
     let kept = remember(|| mutable_state_of::<crate::ui::video_crop::Kept>((crate::ui::editor::crop::Ratio::Free, None)));
     let shown = crate::ui::video_crop::shown_size(state.video_size, state.rotation, &edit);
+    // (the text whose tools are open, in the text bar)
+    let chosen_text = remember(|| mutable_state_of(None::<usize>));
     let saving = remember(|| mutable_state_of(Saving::No));
     let progress = remember(|| mutable_state_of(0.0f32));
     // the preview follows the edit: the part under the playhead, its speed and volume; past its end, the next
@@ -240,9 +243,11 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
     let save: Rc<dyn Fn()> = {
         let (item, saving, close, edits, scope) = (item.clone(), saving.clone(), on_close.clone(), edits.clone(), scope.clone());
         let progress = progress.clone();
+        let (size, rotation) = (state.video_size, state.rotation);
         Rc::new(move || {
             let Some(h) = edits.get() else { return };
             let e = h.current().clone();
+            let frame = crate::ui::video_crop::shown_size(size, rotation, &e);
             saving.set(Saving::Busy);
             let (item, saving, close) = (item.clone(), saving.clone(), close.clone());
             let stem = item.path.rsplit('/').next().unwrap_or("video").rsplit_once('.').map_or("video".to_string(), |(s, _)| s.to_string());
@@ -256,7 +261,7 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
                     .await
                 } else {
                     progress.set(0.0);
-                    crate::video_export::export(&e, &item, &name, progress).await
+                    crate::video_export::export(&e, &item, frame, &name, progress).await
                 };
                 if done.is_some() { close() } else { saving.set(Saving::Failed) }
             });
@@ -304,6 +309,8 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
                     let p = player.clone();
                     let pr = progress.get();
                     let (cropping_now, crop_edit, crop_kept, crop_change) = (bar.get() == Bar::Crop, edit.clone(), kept.clone(), change.clone());
+                    let (texting, text_at, text_chosen) = (bar.get() == Bar::Text, playhead.get(), chosen_text.clone());
+                    let cut = edit.shown_crop().unwrap_or(gallery_edit::Rect01 { x: 0.0, y: 0.0, w: 1.0, h: 1.0 });
                     Box(
                         modifier = Modifier.fill_max_width().weight(1.0),
                         content_alignment = Alignment::Center,
@@ -319,6 +326,17 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
                                     crop_kept.clone(),
                                     shown.0,
                                     shown.1,
+                                    Modifier.padding_hv(24.dp(), 8.dp()),
+                                    crop_change.clone(),
+                                );
+                            } else {
+                                crate::ui::video_text::TextsOver(
+                                    crop_edit.clone(),
+                                    text_at,
+                                    text_chosen.clone(),
+                                    texting,
+                                    shown.0 * cut.w,
+                                    shown.1 * cut.h,
                                     Modifier.padding_hv(24.dp(), 8.dp()),
                                     crop_change.clone(),
                                 );
@@ -394,7 +412,7 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
                         },
                     );
                     Timeline(edit.clone(), looked.get(), playhead.clone(), scrubbing.clone(), selected.clone(), player.clone(), change.clone());
-                    Tools(edit.clone(), bar.clone(), selected.clone(), playhead.clone(), change.clone(), kept.clone(), shown);
+                    Tools(edit.clone(), bar.clone(), selected.clone(), playhead.clone(), change.clone(), kept.clone(), shown, chosen_text.clone());
                 },
             );
         },
@@ -583,6 +601,7 @@ fn Tools(
     change: Rc<dyn Fn(VideoEdit)>,
     kept: MutableState<crate::ui::video_crop::Kept>,
     shown: (f32, f32),
+    chosen_text: MutableState<Option<usize>>,
 ) {
     let target = selected.get().unwrap_or_else(|| edit.locate(playhead.get()).0).min(edit.segments.len() - 1);
     let seg: Segment = edit.segments[target];
@@ -660,6 +679,10 @@ fn Tools(
                     },
                 );
             }
+            let text = chosen_text.get().filter(|i| *i < edit.texts.len());
+            if let (Bar::Text, Some(i)) = (mode, text) {
+                crate::ui::video_text::TextTools(edit.clone(), i, change.clone());
+            }
             if mode == Bar::Filters && edit.filter.is_some() {
                 let (e, c) = (edit.clone(), change.clone());
                 let live = remember_keyed(edit.filter_strength.to_bits(), || mutable_state_of(edit.filter_strength));
@@ -699,6 +722,83 @@ fn Tools(
                             );
                         });
                     }
+                    return;
+                }
+                // the texts: the chosen one's words, colour and size are above
+                if mode == Bar::Text {
+                    let b0 = b.clone();
+                    this.item(content = move || {
+                        let b = b0.clone();
+                        ToolTile(Icons::AutoMirrored::Filled::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
+                    });
+                    let (e0, c0, ph0, ch0) = (e.clone(), c.clone(), ph.clone(), chosen_text.clone());
+                    this.item(content = move || {
+                        let (e, c, ph, ch) = (e0.clone(), c0.clone(), ph0.clone(), ch0.clone());
+                        ToolTile(
+                            Icons::Filled::Add(),
+                            string_resource(Res::string::layer_text()),
+                            Color::White,
+                            Rc::new(move || {
+                                let mut n = e.clone();
+                                let i = n.add_text(string_resource(Res::string::layer_text()), ph.get());
+                                ch.set(Some(i));
+                                c(n);
+                            }),
+                        );
+                    });
+                    let Some(i) = text else { return };
+                    let t = e.texts[i].clone();
+                    // (each tile: its icon, its name, whether it is on, what it does to the text)
+                    type Does = fn(&mut gallery_edit::video::VideoText, f32);
+                    let tiles: [(fn() -> ImageVector, StringResource, bool, Does); 4] = [
+                        (|| Icons::Filled::FormatBold(), Res::string::layer_bold(), t.bold, |t, _| t.bold = !t.bold),
+                        (|| Icons::Filled::FormatColorFill(), Res::string::layer_plate(), t.plate.is_some(), |t, _| {
+                            t.plate = if t.plate.is_some() { None } else { Some(0x99000000) }
+                        }),
+                        (|| Icons::Filled::FirstPage(), Res::string::video_text_from(), false, |t, at| {
+                            t.from = at;
+                            if t.to <= at {
+                                t.to = at + gallery_edit::video::TEXT_LENGTH;
+                            }
+                        }),
+                        (|| Icons::AutoMirrored::Filled::LastPage(), Res::string::video_text_to(), false, |t, at| {
+                            if at > t.from {
+                                t.to = at;
+                            }
+                        }),
+                    ];
+                    for (icon, label, on, does) in tiles {
+                        let (e, c, ph) = (e.clone(), c.clone(), ph.clone());
+                        this.item(content = move || {
+                            let (e, c, ph) = (e.clone(), c.clone(), ph.clone());
+                            ToolTile(
+                                icon(),
+                                string_resource(label.clone()),
+                                Color::White,
+                                Rc::new(move || {
+                                    let mut n = e.clone();
+                                    does(&mut n.texts[i], ph.get());
+                                    c(n);
+                                }),
+                                selected = on,
+                            );
+                        });
+                    }
+                    let (e0, c0, ch0) = (e.clone(), c.clone(), chosen_text.clone());
+                    this.item(content = move || {
+                        let (e, c, ch) = (e0.clone(), c0.clone(), ch0.clone());
+                        ToolTile(
+                            Icons::Filled::Delete(),
+                            string_resource(Res::string::layer_delete()),
+                            Color::White,
+                            Rc::new(move || {
+                                let mut n = e.clone();
+                                n.texts.remove(i);
+                                ch.set(None);
+                                c(n);
+                            }),
+                        );
+                    });
                     return;
                 }
                 // the crop: its ratios are above
@@ -780,6 +880,17 @@ fn Tools(
                             Color::White,
                             Rc::new(move || b.set(Bar::Filters)),
                             marked = ef.filter.is_some(),
+                        );
+                    });
+                    let (bt, et) = (b.clone(), e.clone());
+                    this.item(content = move || {
+                        let b = bt.clone();
+                        ToolTile(
+                            Icons::Filled::TextFields(),
+                            string_resource(Res::string::layer_text()),
+                            Color::White,
+                            Rc::new(move || b.set(Bar::Text)),
+                            marked = !et.texts.is_empty(),
                         );
                     });
                     let (bc, ec) = (b.clone(), e.clone());

@@ -553,7 +553,7 @@ fn LayerPanel(history: MutableState<History>, ui: LayerUi, i: usize, layer: Laye
 
 /// The colours, the current one ringed.
 #[kompozable]
-fn ColorRow(current: u32, on_pick: Rc<dyn Fn(u32)>) {
+pub(crate) fn ColorRow(current: u32, on_pick: Rc<dyn Fn(u32)>) {
     Row(
         modifier = Modifier.fill_max_width().horizontal_scroll(&remember_scroll_state()),
         horizontal_arrangement = Arrangement::spaced_by(10.dp()),

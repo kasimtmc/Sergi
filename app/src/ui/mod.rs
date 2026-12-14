@@ -25,4 +25,5 @@ pub mod track_sheet;
 pub mod transfer_bar;
 pub mod video_crop;
 pub mod video_editor;
+pub mod video_text;
 pub mod viewer;

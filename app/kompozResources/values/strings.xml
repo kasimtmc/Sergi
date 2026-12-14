@@ -300,6 +300,8 @@
     <string name="layer_bold">Bold</string>
     <string name="layer_plate">Background</string>
     <string name="layer_text_hint">Write something</string>
+    <string name="video_text_from">Starts here</string>
+    <string name="video_text_to">Ends here</string>
     <string name="layer_cutout_needs_model">Cutting out needs the background model: download it from the AI tab (Remove background).</string>
     <string name="layer_cutout_failed">Nothing could be cut out of that photo.</string>
     <string name="blend_normal">Normal</string>

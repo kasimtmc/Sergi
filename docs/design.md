@@ -249,10 +249,13 @@ be split, deleted and trimmed by their yellow handles, each with its own speed a
 muted, and adjusted and filtered like a photo (the per-pixel tools only, as one 33³ 3D LUT: an mpv shader in the
 preview, KompozR's `SingleColorLut` in the export). It can be cropped, freely or to the photo editor's ratios, with
 the same frame and corner handles (`ui/video_crop.rs`): the crop is kept as a part of the picture as shown, turns
-along with it, is mpv's `video-crop` in the preview and KompozR's `Crop` in the export.
+along with it, is mpv's `video-crop` in the preview and KompozR's `Crop` in the export. Texts go over it
+(`ui/video_text.rs`): each placed by its centre and sized as a fraction of the picture, with a colour, bold and a
+plate, shown from one time of the edit to another; KompozR's text drawn over the preview, its `OverlayEffect` of
+`TextOverlay`s over the whole composition in the export.
 Undo and redo work as in the photo editor. Saving writes a copy next to the video:
 
-- only cut, turned or muted (not cropped): no re-encoding (`MediaExtractor` + `MediaMuxer`), seconds, no quality
+- only cut, turned or muted (not cropped, no texts): no re-encoding (`MediaExtractor` + `MediaMuxer`), seconds, no quality
   lost; the start snaps to the keyframe before it;
 - anything else: re-encoded to HEVC by KompozR's transformer (`video_export.rs`: the edit as a composition of the
   source's parts, each at its speed and volume, all turned, muted and coloured alike), with a progress percentage.
@@ -469,7 +472,7 @@ there is no MediaStore to ask.
 - Linux's remaining pieces, listed under [Linux](#linux), most of them in KompozR's stage 19.
 
 **Next**
-- The video editor's next stages on KompozR's transformer: text, several clips and music.
+- The video editor's next stages on KompozR's transformer: several clips and music.
 - Maybe AirLink's local API (one JSON line per request, the same on Android, Linux and Windows): sending from Linux
   too, and looking through another device's pictures.
 - Later: people albums, text recognition, duplicate cleanup, sky replacement, portrait blur, a locked album, and heavy
