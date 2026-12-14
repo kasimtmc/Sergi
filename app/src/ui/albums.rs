@@ -288,6 +288,19 @@ fn SectionTitle(text: String) {
     );
 }
 
+/// Dark frosted glass: what passes under a card blurred, darkened by a veil.
+pub(crate) trait Glass {
+    fn glass(self, corner: Dp) -> Modifier;
+}
+
+impl Glass for Modifier {
+    fn glass(self, corner: Dp) -> Modifier {
+        self.clip(RoundedCornerShape(corner))
+            .blur_spec_with(BlurRadiusSpec::uniform(20.dp()), kompoz::ui::draw::modifiers::BlurredEdgeTreatment::Rectangle, 1.0, kompoz::ui::draw::BlurType::Morph)
+            .background(Color::new(0.0, 0.0, 0.0, 0.35))
+    }
+}
+
 /// A shortcut: its cover in a rounded square, its name, its icon and count.
 #[kompozable]
 fn ShortcutCard(card: Card, on_album: OnAlbum) {
@@ -296,8 +309,7 @@ fn ShortcutCard(card: Card, on_album: OnAlbum) {
     Row(
         modifier = Modifier
             .fill_max_width()
-            .clip(RoundedCornerShape(18.dp()))
-            .background(colors.surface_container_high)
+            .glass(18.dp())
             .combined_clickable(
                 on_long_click = if let Filter::Album(b) = filter
                     && crate::pins::pinned().contains(&b)
@@ -312,7 +324,7 @@ fn ShortcutCard(card: Card, on_album: OnAlbum) {
         vertical_alignment = Alignment::CenterVertically,
         content = move || {
             Box(
-                modifier = Modifier.size(56.dp()).clip(RoundedCornerShape(12.dp())).background(colors.surface_container_highest),
+                modifier = Modifier.size(56.dp()).clip(RoundedCornerShape(12.dp())).background(Color::White.copy(alpha = 0.08)),
                 content = {
                     let cover = card.cover.clone();
                     move || {
@@ -357,8 +369,7 @@ pub(crate) fn ListRow(icon: ImageVector, label: String, count: Option<usize>, on
         modifier = Modifier
             .fill_max_width()
             .padding_hv(16.dp(), 0.dp())
-            .clip(RoundedCornerShape(18.dp()))
-            .background(colors.surface_container_high)
+            .glass(18.dp())
             .clickable(on_click = move || on_click())
             .padding_hv(16.dp(), 18.dp()),
         vertical_alignment = Alignment::CenterVertically,
