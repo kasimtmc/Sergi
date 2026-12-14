@@ -313,6 +313,15 @@
     <string name="ai_portrait_light">Hafif</string>
     <string name="ai_portrait_medium">Orta</string>
     <string name="ai_portrait_strong">Güçlü</string>
+    <string name="ai_sky">Gökyüzü</string>
+    <string name="ai_sky_hint">Gökyüzünü değiştirir; gerisi onun ışığından biraz alır.</string>
+    <string name="ai_no_sky">Bu fotoğrafta gökyüzü bulunamadı.</string>
+    <string name="sky_clear">Açık</string>
+    <string name="sky_clouds">Bulutlu</string>
+    <string name="sky_golden">Altın saat</string>
+    <string name="sky_sunset">Gün batımı</string>
+    <string name="sky_dusk">Alacakaranlık</string>
+    <string name="sky_night">Gece</string>
     <string name="duplicates_none">Kopya bulunamadı.</string>
     <string name="duplicates_note">Her grupta en iyi kopya (ilki) kalır. Gidip gitmeyeceğini değiştirmek için resme dokun.</string>
     <string name="duplicates_looking">Bakılıyor: %1$d / %2$d</string>

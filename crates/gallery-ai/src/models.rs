@@ -38,6 +38,9 @@ pub enum Model {
     SearchText,
     /// Search: the text model's tokenizer (Gemma's, tokenizer.json).
     SearchTokenizer,
+    /// The sky found (U²-Net trained for skies, xiongzhu666/Sky-Segmentation-and-Post-processing's, the ONNX export
+    /// JianyuanWang/skyseg; MIT): 320 × 320.
+    SkySeg,
 }
 
 /// The art styles (fast neural style's five).
@@ -55,7 +58,7 @@ impl Style {
 }
 
 impl Model {
-    pub const ALL: [Model; 17] = [
+    pub const ALL: [Model; 18] = [
         Model::BiRefNetLite,
         Model::SamEncoder,
         Model::SamDecoder,
@@ -73,6 +76,7 @@ impl Model {
         Model::SearchImage,
         Model::SearchText,
         Model::SearchTokenizer,
+        Model::SkySeg,
     ];
 
     /// Big in memory once loaded (hundreds of MB): only one of these is kept at a time.
@@ -99,6 +103,7 @@ impl Model {
             Model::SearchImage => "siglip2_vision_int8.onnx",
             Model::SearchText => "siglip2_text_int8.onnx",
             Model::SearchTokenizer => "siglip2_tokenizer.json",
+            Model::SkySeg => "skyseg.onnx",
         }
     }
 
@@ -117,6 +122,7 @@ impl Model {
             Model::SearchImage => 95_915_855,
             Model::SearchText => 283_438_275,
             Model::SearchTokenizer => 34_363_039,
+            Model::SkySeg => 175_997_079,
         }
     }
 
@@ -139,6 +145,7 @@ impl Model {
             Model::SearchImage => "2e0aa5748e1a018696f6e088753dbda1c5e596687d9b4193d18e32cb9e08b518",
             Model::SearchText => "a65f51ba64196b88b58566de1ac8dcc09437701c02094606da70fad27723fbb7",
             Model::SearchTokenizer => "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322",
+            Model::SkySeg => "ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39",
         }
     }
 }
@@ -223,10 +230,12 @@ pub enum Feature {
     /// Finding faces only (the beautifying tools').
     Beauty,
     Search,
+    /// Sky replacement.
+    Sky,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 10] = [
+    pub const ALL: [Feature; 11] = [
         Feature::Background,
         Feature::Select,
         Feature::Erase,
@@ -237,6 +246,7 @@ impl Feature {
         Feature::Faces,
         Feature::Beauty,
         Feature::Search,
+        Feature::Sky,
     ];
 
     pub fn models(self) -> &'static [Model] {
@@ -257,6 +267,7 @@ impl Feature {
             Feature::Faces => &[Model::FaceDetect, Model::FaceRestore],
             Feature::Beauty => &[Model::FaceDetect],
             Feature::Search => &[Model::SearchImage, Model::SearchText, Model::SearchTokenizer],
+            Feature::Sky => &[Model::SkySeg],
         }
     }
 

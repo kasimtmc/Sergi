@@ -11,6 +11,7 @@ mod models;
 mod planes;
 pub mod search;
 pub mod select;
+pub mod sky;
 pub mod style;
 
 pub use models::{Feature, Model, Models, Style};

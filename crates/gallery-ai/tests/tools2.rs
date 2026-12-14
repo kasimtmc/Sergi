@@ -128,3 +128,18 @@ fn restore_faces_without_a_face_is_an_error() {
     assert!(gallery_ai::face::detect(&m, &img).unwrap().is_empty());
     assert!(gallery_ai::face::restore_faces(&m, &img).is_err());
 }
+
+#[test]
+fn the_sky_is_found_above_the_ground() {
+    let Some(m) = models(&[Model::SkySeg]) else { return };
+    let img = scene(480, 320);
+    let mask = gallery_ai::sky::mask(&m, &img).unwrap();
+    assert_eq!(mask.dimensions(), (480, 320));
+    let mean = |y0: u32, y1: u32| {
+        let v: Vec<f32> = mask.enumerate_pixels().filter(|(_, y, _)| (y0..y1).contains(y)).map(|(_, _, p)| p[0] as f32).collect();
+        v.iter().sum::<f32>() / v.len() as f32
+    };
+    // the sky (the top 60 %, the sun in it) against the ground
+    assert!(mean(10, 150) > 150.0, "sky {}", mean(10, 150));
+    assert!(mean(220, 320) < 60.0, "ground {}", mean(220, 320));
+}

@@ -367,6 +367,7 @@ and crop still apply and undo goes back past it.
 |---|---|---|
 | Background removal, cut-outs | BiRefNet lite 512 | The 1024 export reached 7.3 GB on the phone and got the app killed at 6 GB; the 512 one peaks under 2 GB |
 | Portrait blur (light, medium, strong) | BiRefNet lite 512 | The subject's matte keeps it sharp; behind it is blurred at a quarter size, weighted by the background alone (so the subject doesn't glow into it), radius up to 3 % of the longer side (`gallery-edit`'s `portrait`) |
+| Sky replacement (six painted skies) | U²-Net for skies (skyseg) | The sky's mask at 320 px; the painted sky (gradients, a sun's glow, noise clouds, stars: no picture files) covers the picture down to the lowest sky, and the rest takes a quarter of the change between the old sky's light and the new one's near the horizon (`gallery-edit`'s `sky`). Less than 2 % sky: "no sky found" |
 | Tap to select (keep or remove) | MobileSAM | The picture is encoded once (the slow part); each tap only runs the decoder |
 | Object removal by brush | big-lama | Run on the region round the mask, scaled so the hole is about 200 px in the model (longer side 384–1024); at 1024 a big hole came out as grey haze. Fine grain lost by scaling is put back from around the hole; on a plain ground the fill's tone is taken from the ground |
 | Enhance | Real-ESRGAN general x4v3 | ×2 up to 1024 px; bigger photos are cleaned at half size (at most 1536) and come back at their own size; 256 px tiles with 16 px overlap |
@@ -484,7 +485,7 @@ there is no MediaStore to ask.
 **Next**
 - Maybe AirLink's local API (one JSON line per request, the same on Android, Linux and Windows): sending from Linux
   too, and looking through another device's pictures.
-- Later: people albums, text recognition, sky replacement, a locked album, and heavy
+- Later: people albums, text recognition, a locked album, and heavy
   AI work sent to the user's own computer.
 
 **From the code review**

@@ -22,6 +22,7 @@ pub enum Mode {
     Brush,
     Styles,
     Portrait,
+    Sky,
 }
 
 /// Portrait blur's strengths (light, medium, strong).
@@ -72,6 +73,9 @@ pub enum Action {
     /// Portrait blur: its mode, and one of [`PORTRAIT`]'s strengths (by index).
     Portraits,
     Portrait(usize),
+    /// Sky replacement: its mode, and a painted sky.
+    Skies,
+    Sky(gallery_edit::sky::Sky),
     Enhance,
     Upscale,
     Colorize,
@@ -96,6 +100,7 @@ impl Action {
             Action::Styles | Action::Style(_) => &[Feature::Styles],
             Action::Enhance | Action::Upscale => &[Feature::Enhance],
             Action::Colorize => &[Feature::Colorize],
+            Action::Skies | Action::Sky(_) => &[Feature::Sky],
             Action::Sketch => &[Feature::Sketch],
             Action::Faces => &[Feature::Faces],
         }
@@ -183,6 +188,7 @@ struct Tools {
     ai: MutableState<AiState>,
     selection_old: String,
     no_face: String,
+    no_sky: String,
 }
 
 impl Tools {
@@ -194,6 +200,7 @@ impl Tools {
             Action::Brush => Some(Mode::Brush),
             Action::Styles => Some(Mode::Styles),
             Action::Portraits => Some(Mode::Portrait),
+            Action::Skies => Some(Mode::Sky),
             _ => None,
         };
         if let Some(mode) = mode
@@ -238,6 +245,20 @@ impl Tools {
             Action::Brush => self.set_mode(Mode::Brush),
             Action::Styles => self.set_mode(Mode::Styles),
             Action::Portraits => self.set_mode(Mode::Portrait),
+            Action::Skies => self.set_mode(Mode::Sky),
+            Action::Sky(sky) => {
+                let no_sky = self.no_sky.clone();
+                run(sc, h, b, a, move |m, base, _| {
+                    let mask = gallery_ai::sky::mask(m, &base)?;
+                    // (too little sky to replace: say so)
+                    let seen = mask.pixels().filter(|p| p[0] > 128).count();
+                    if seen < (base.width() * base.height()) as usize / 50 {
+                        return Err(no_sky.into());
+                    }
+                    let painted = gallery_edit::sky::paint(sky, base.width(), base.height());
+                    Ok(gallery_edit::sky::replace(&base, &mask, &painted))
+                })
+            }
             Action::Portrait(n) => run(sc, h, b, a, move |m, base, _| {
                 let matte = background::matte(m, &base)?;
                 Ok(gallery_edit::portrait::blur_behind(&base, &matte, PORTRAIT[n]))
@@ -306,6 +327,7 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
         ai: ai.clone(),
         selection_old: string_resource(Res::string::ai_selection_old()),
         no_face: string_resource(Res::string::ai_no_face()),
+        no_sky: string_resource(Res::string::ai_no_sky()),
     };
     let st = ai.get();
     let downloads = crate::downloads::downloads();
@@ -445,6 +467,29 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
                         }
                     }));
                 }
+                Mode::Sky => {
+                    Text(string_resource(Res::string::ai_sky_hint()), color = Color::White);
+                    let t = tools.clone();
+                    super::tiles::TileRow(Rc::new(move |this: &mut LazyListScope| {
+                        use super::tiles::tint;
+                        use gallery_edit::sky::Sky;
+                        for sky in Sky::ALL {
+                            let t = t.clone();
+                            let (icon, label, color): (fn() -> ImageVector, _, _) = match sky {
+                                Sky::Clear => (|| Icons::Filled::WbSunny(), Res::string::sky_clear(), tint::BLUE),
+                                Sky::Clouds => (|| Icons::Filled::FilterDrama(), Res::string::sky_clouds(), tint::TEAL),
+                                Sky::Golden => (|| Icons::Filled::WbTwilight(), Res::string::sky_golden(), tint::YELLOW),
+                                Sky::Sunset => (|| Icons::Filled::WbTwilight(), Res::string::sky_sunset(), tint::ORANGE),
+                                Sky::Dusk => (|| Icons::Filled::Bedtime(), Res::string::sky_dusk(), tint::PURPLE),
+                                Sky::Night => (|| Icons::Filled::NightsStay(), Res::string::sky_night(), tint::GREY),
+                            };
+                            this.item(content = move || {
+                                let t = t.clone();
+                                super::tiles::ToolTile(icon(), string_resource(label.clone()), color, Rc::new(move || t.request(Action::Sky(sky))), enabled = !busy);
+                            });
+                        }
+                    }));
+                }
                 Mode::None => {}
             }
             // every tool, its models here or not (not: asked for when it is pressed)
@@ -452,9 +497,10 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
             let t = tools.clone();
             super::tiles::TileRow(Rc::new(move |this: &mut LazyListScope| {
                 use super::tiles::tint;
-                let chips: [Chip; 11] = [
+                let chips: [Chip; 12] = [
                     (Action::Background, Res::string::ai_remove_background(), || Icons::Filled::PersonRemove(), None, tint::CYAN),
                     (Action::Portraits, Res::string::ai_portrait(), || Icons::Filled::BlurOn(), Some(Mode::Portrait), tint::BLUE),
+                    (Action::Skies, Res::string::ai_sky(), || Icons::Filled::Landscape(), Some(Mode::Sky), tint::TEAL),
                     (Action::Select, Res::string::ai_select(), || Icons::Filled::TouchApp(), Some(Mode::Select), tint::GREEN),
                     (Action::Brush, Res::string::ai_brush(), || Icons::Filled::Brush(), Some(Mode::Brush), tint::RED),
                     (Action::Enhance, Res::string::ai_enhance(), || Icons::Filled::AutoFixHigh(), None, tint::TEAL),
@@ -470,7 +516,7 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
                     this.item(content = move || {
                         let t = t.clone();
                         let text = string_resource(label.clone());
-                        if i == 10 {
+                        if i == 11 {
                             // the models' screen (to see and delete them)
                             super::tiles::ToolTile(icon(), text, color, Rc::new(crate::ui::models::open));
                         } else {

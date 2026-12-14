@@ -314,6 +314,15 @@
     <string name="ai_portrait_light">Light</string>
     <string name="ai_portrait_medium">Medium</string>
     <string name="ai_portrait_strong">Strong</string>
+    <string name="ai_sky">Sky</string>
+    <string name="ai_sky_hint">Replaces the sky; the rest takes a little of its light.</string>
+    <string name="ai_no_sky">No sky found in this photo.</string>
+    <string name="sky_clear">Clear</string>
+    <string name="sky_clouds">Clouds</string>
+    <string name="sky_golden">Golden hour</string>
+    <string name="sky_sunset">Sunset</string>
+    <string name="sky_dusk">Dusk</string>
+    <string name="sky_night">Night</string>
     <string name="duplicates_none">No duplicates found.</string>
     <string name="duplicates_note">In each group the best copy stays (the first). Tap a picture to change whether it goes.</string>
     <string name="duplicates_looking">Looking: %1$d of %2$d</string>

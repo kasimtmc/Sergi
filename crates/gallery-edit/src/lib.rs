@@ -15,6 +15,7 @@ pub mod dupes;
 pub mod layers;
 pub mod markup;
 pub mod portrait;
+pub mod sky;
 mod stack;
 pub mod video;
 pub mod warp;
