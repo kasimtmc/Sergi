@@ -6,6 +6,7 @@
 pub mod downloads;
 pub mod duplicates;
 pub mod gfonts;
+pub mod airlink;
 pub mod collage;
 pub mod layers;
 pub mod lock;
@@ -16,6 +17,7 @@ pub mod people;
 pub mod perf;
 pub mod pins;
 pub mod places;
+pub mod remote;
 pub mod platform;
 pub mod player;
 pub mod safe;

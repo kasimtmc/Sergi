@@ -86,6 +86,24 @@ pub fn Root() {
         });
         on_dispose(|| {})
     });
+    // (on Linux a send through AirLink's API: its row read until it ends)
+    let sent = crate::airlink::sent().get();
+    let following = transfer.clone();
+    LaunchedEffect(sent.clone(), async move {
+        let Some(id) = sent else { return };
+        loop {
+            let i = id.clone();
+            let t = with_context_background(Dispatchers::IO, move || async move { bridge().airlink_transfer(&i) }).await;
+            let done = t.as_ref().is_some_and(|t| t.is_finished());
+            if t.is_some() {
+                following.set(t);
+            }
+            if done {
+                break;
+            }
+            delay(300).await;
+        }
+    });
     let viewing = remember(|| mutable_state_of(None::<(Arc<[i64]>, usize)>));
     // A video playing in Gallery's player: its source (a path or fd://N) and its name.
     let playing = remember(|| mutable_state_of(None::<(String, String)>));
@@ -237,6 +255,10 @@ pub fn Root() {
                 })),
             );
         }
+    }
+    // another device's photos (from the albums); the player opens over it
+    if let Some((device, name)) = crate::ui::remote::opened() {
+        Over(Rc::new(move || crate::ui::remote::RemoteScreen(device.clone(), name.clone())));
     }
     if let Some((source, title)) = playing.get() {
         let close = playing.clone();

@@ -653,6 +653,12 @@ object GalleryBridge {
     }
 
     /** AirLink's status and computers as rows (gallery-index's airlink.rs reads them); empty if AirLink isn't there. */
+    /** One line of AirLink's local API (API 5) and its answer; empty when AirLink can't be asked. On a worker thread. */
+    fun airlinkCall(line: ByteArray): ByteArray = try {
+        activity.contentResolver.call(Uri.parse("content://com.plyg.airlink.api"), "request", String(line), null)
+            ?.getString("response")?.toByteArray() ?: ByteArray(0)
+    } catch (e: Exception) { ByteArray(0) }
+
     fun airlinkStatus(): ByteArray {
         val out = StringBuilder()
         try {

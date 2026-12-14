@@ -11,6 +11,7 @@ pub mod people;
 pub mod photos;
 pub mod privacy;
 pub mod rail;
+pub mod remote;
 pub mod root;
 pub mod search;
 pub mod send;

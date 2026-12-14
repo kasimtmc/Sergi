@@ -134,6 +134,10 @@ pub trait Bridge: Send + Sync {
     fn send_to_device(&self, items: &[MediaItem], device: Option<&str>);
     /// A send's progress (contract §3a), or `None` if AirLink has no row for it.
     fn airlink_transfer(&self, id: &str) -> Option<gallery_index::airlink::Transfer>;
+    /// One line of AirLink's local API (API 5) and its answer; `None` when AirLink isn't there.
+    fn airlink_call(&self, _line: &str) -> Option<String> {
+        None
+    }
     fn cancel_transfer(&self, id: &str);
     /// What Gallery shows now (AirLink's fling asks for it).
     fn set_shown(&self, shown: &[Shown]);

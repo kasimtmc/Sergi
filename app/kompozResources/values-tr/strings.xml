@@ -582,4 +582,12 @@
     <string name="locked_album">Kilitli</string>
     <string name="locked_move">Kilitli albüme taşı</string>
     <string name="locked_take_out">Kilitli albümden çıkar</string>
+    <string name="remote_devices">Cihazlarında</string>
+    <string name="remote_not_shared">Bu bilgisayar dosyalarını paylaşmıyor. Oradaki AirLink'te “Dosyalarımı eşleşmiş cihazlarla paylaş”ı aç.</string>
+    <string name="remote_no_permission">O telefondaki AirLink'in tüm dosyalara erişim izni olmalı.</string>
+    <string name="remote_offline">Cihaza şu an ulaşılamıyor.</string>
+    <string name="remote_failed">Cihazdan okunamadı.</string>
+    <string name="remote_empty">Orada fotoğraf ya da video yok.</string>
+    <string name="remote_save">Buraya kaydet</string>
+    <string name="remote_saving">Pictures/Sergi klasörüne kaydediliyor…</string>
 </resources>

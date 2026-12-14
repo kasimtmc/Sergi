@@ -1,0 +1,267 @@
+//! Another device's photos and videos, through AirLink: a grid of them, newest first, a photo opened whole, a video
+//! played from AirLink's stream, and "Save here" (into Pictures/Sergi).
+
+use crate::Res;
+use crate::airlink::RemoteItem;
+use kompoz::prelude::*;
+use std::rc::Rc;
+
+/// The device looked through: its id and name.
+fn open_state() -> &'static MutableState<Option<(String, String)>> {
+    static OPEN: std::sync::OnceLock<MutableState<Option<(String, String)>>> = std::sync::OnceLock::new();
+    OPEN.get_or_init(|| mutable_state_of(None))
+}
+
+pub fn open(device: String, name: String) {
+    open_state().set(Some((device, name)));
+}
+
+pub fn opened() -> Option<(String, String)> {
+    open_state().get()
+}
+
+fn close() {
+    open_state().set(None);
+}
+
+/// What an error code tells the user.
+fn why(code: &str) -> StringResource {
+    match code {
+        "not_shared" => Res::string::remote_not_shared(),
+        "no_permission" => Res::string::remote_no_permission(),
+        "device_offline" | "no_device" | "not_paired" | "timeout" => Res::string::remote_offline(),
+        _ => Res::string::remote_failed(),
+    }
+}
+
+#[derive(Clone, PartialEq)]
+struct Loaded {
+    items: Vec<RemoteItem>,
+    next: Option<usize>,
+    error: Option<String>,
+    loading: bool,
+}
+
+#[kompozable]
+pub fn RemoteScreen(device: String, name: String) {
+    let viewing = remember(|| mutable_state_of(None::<usize>));
+    let v = viewing.clone();
+    BackHandler(on_back = move || if v.get().is_some() { v.set(None) } else { close() });
+    let loaded = remember_keyed(device.clone(), || mutable_state_of(Loaded { items: Vec::new(), next: Some(0), error: None, loading: false }));
+    // the next page, when asked for (the first at once)
+    let want = remember_keyed(device.clone(), || mutable_state_of(0usize));
+    let (dev, l) = (device.clone(), loaded.clone());
+    let wanted = want.get();
+    LaunchedEffect((device.clone(), wanted), async move {
+        let now = l.get();
+        let Some(offset) = now.next.filter(|o| *o == wanted) else { return };
+        l.set(Loaded { loading: true, ..now });
+        let d = dev.clone();
+        let page = with_context_background(Dispatchers::IO, move || async move { crate::remote::page(&d, offset) }).await;
+        let mut now = l.get();
+        now.loading = false;
+        match page {
+            Ok(p) => {
+                now.next = crate::airlink::next_offset(&p);
+                now.items.extend(p.items);
+            }
+            Err(code) => now.error = Some(code),
+        }
+        l.set(now);
+    });
+    let state = loaded.get();
+    Scaffold(
+        top_bar = {
+            let name = name.clone();
+            move || {
+                TopAppBar(
+                    title = {
+                        let name = name.clone();
+                        move || Text(name.clone(), max_lines = 1)
+                    },
+                    navigation_icon = || {
+                        IconButton(on_click = close, content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back()))));
+                    },
+                );
+            }
+        },
+        content = {
+            let (device, state, want, viewing) = (device.clone(), state.clone(), want.clone(), viewing.clone());
+            move |padding: PaddingValues| {
+                let (device, state, want, viewing) = (device.clone(), state.clone(), want.clone(), viewing.clone());
+                Box(
+                    modifier = Modifier.padding_values(padding).fill_max_size(),
+                    content_alignment = Alignment::Center,
+                    content = move || {
+                        if let Some(code) = state.error.clone().filter(|_| state.items.is_empty()) {
+                            Text(
+                                string_resource(why(&code)),
+                                style = MaterialTheme::typography().body_large,
+                                color = MaterialTheme::color_scheme().on_surface_variant,
+                                text_align = TextAlign::Center,
+                                modifier = Modifier.padding(32.dp()),
+                            );
+                            return;
+                        }
+                        if state.items.is_empty() {
+                            if state.loading || state.next.is_some() {
+                                IndeterminateCircularProgressIndicator();
+                            } else {
+                                Text(string_resource(Res::string::remote_empty()), color = MaterialTheme::color_scheme().on_surface_variant);
+                            }
+                            return;
+                        }
+                        let items = Rc::new(state.items.clone());
+                        let next = state.next;
+                        let (device, want, viewing) = (device.clone(), want.clone(), viewing.clone());
+                        LazyVerticalGrid(
+                            columns = GridCells::Adaptive(96.dp()),
+                            modifier = Modifier.fill_max_size(),
+                            horizontal_arrangement = Arrangement::spaced_by(2.dp()),
+                            vertical_arrangement = Some(Arrangement::spaced_by(2.dp())),
+                            content = move |this: &mut LazyGridScope| {
+                                let (items, device, want, viewing) = (items.clone(), device.clone(), want.clone(), viewing.clone());
+                                let count = items.len() as i32;
+                                this.items(
+                                    count,
+                                    item_content = move |i: i32| {
+                                        let i = i as usize;
+                                        // (near the end: the next page)
+                                        if let Some(n) = next
+                                            && i + 24 >= items.len()
+                                            && want.get() != n
+                                        {
+                                            want.set(n);
+                                        }
+                                        let v = viewing.clone();
+                                        Box(
+                                            modifier = Modifier.aspect_ratio(1.0).background(Color::White.copy(alpha = 0.06)).clickable(on_click = move || v.set(Some(i))),
+                                            content = {
+                                                let (device, item) = (device.clone(), items[i].clone());
+                                                move || Thumb(device.clone(), item.clone())
+                                            },
+                                        );
+                                    },
+                                );
+                            },
+                        );
+                    },
+                );
+            }
+        },
+    );
+    if let Some(i) = viewing.get()
+        && let Some(item) = state.items.get(i).cloned()
+    {
+        let v = viewing.clone();
+        RemoteViewer(device.clone(), item, Rc::new(move || v.set(None)));
+    }
+}
+
+/// A cell's picture, fetched into the cache.
+#[kompozable]
+fn Thumb(device: String, item: RemoteItem) {
+    let path = remember_keyed(item.key(), || mutable_state_of(None::<Option<String>>));
+    let (p, d, it) = (path.clone(), device.clone(), item.clone());
+    LaunchedEffect(item.key(), async move {
+        if p.get().is_some() {
+            return;
+        }
+        let got = with_context_background(Dispatchers::IO, move || async move { crate::remote::thumb(&d, &it, 256) }).await;
+        p.set(Some(got.map(|f| f.to_string_lossy().to_string())));
+    });
+    match path.get() {
+        Some(Some(file)) => AsyncImage(file, None, modifier = Modifier.fill_max_size(), content_scale = ContentScale::Crop),
+        Some(None) if item.video => {}
+        Some(None) => VectorIcon(Icons::Filled::BrokenImage(), None, tint = MaterialTheme::color_scheme().on_surface_variant),
+        None => {}
+    }
+    if item.video {
+        Box(
+            modifier = Modifier.fill_max_size().padding(6.dp()),
+            content_alignment = Alignment::BottomEnd,
+            content = || VectorIcon(Icons::Filled::PlayCircle(), None, tint = Color::White, modifier = Modifier.size(20.dp())),
+        );
+    }
+}
+
+/// One item, over the grid: a photo read whole, a video handed to the player.
+#[kompozable]
+fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
+    let file = remember_keyed(item.key(), || mutable_state_of(None::<Option<String>>));
+    let share = remember_keyed(item.key(), || mutable_state_of(0.0f32));
+    let note = remember_keyed(item.key(), || mutable_state_of(None::<String>));
+    let (f, s, n) = (file.clone(), share.clone(), note.clone());
+    let (d, it, done) = (device.clone(), item.clone(), on_close.clone());
+    LaunchedEffect(item.key(), async move {
+        if it.video {
+            let (d2, i2) = (d.clone(), it.clone());
+            match with_context_background(Dispatchers::IO, move || async move { crate::remote::stream(&d2, &i2) }).await {
+                Ok(url) => {
+                    crate::platform::open_requested(crate::platform::OpenRequest::Video { source: url, title: it.name.clone() });
+                    done();
+                }
+                Err(code) => n.set(Some(string_resource(why(&code)))),
+            }
+            return;
+        }
+        let s2 = s.clone();
+        let got = with_context_background(Dispatchers::IO, move || async move { crate::remote::whole(&d, &it, &move |x| s2.set(x)) }).await;
+        f.set(Some(got.map(|p| p.to_string_lossy().to_string())));
+    });
+    Box(
+        modifier = Modifier.fill_max_size().background(Color::Black).pointer_input((), |s: kompoz::ui::input::PointerInputScope| async move { s.detect_tap_gestures().await }),
+        content_alignment = Alignment::Center,
+        content = {
+            let (device, item, on_close) = (device.clone(), item.clone(), on_close.clone());
+            move || {
+                match file.get() {
+                    Some(Some(path)) => AsyncImage(path, None, modifier = Modifier.fill_max_size(), content_scale = ContentScale::Fit),
+                    Some(None) => Text(string_resource(Res::string::remote_failed()), color = Color::White),
+                    None => {
+                        // (the small picture while the whole one comes)
+                        Box(modifier = Modifier.fill_max_size(), content_alignment = Alignment::Center, content = {
+                            let (device, item) = (device.clone(), item.clone());
+                            move || Thumb(device.clone(), item.clone())
+                        });
+                        if !item.video {
+                            let s = share.clone();
+                            LinearProgressIndicator(progress = move || s.get(), modifier = Modifier.fill_max_width().padding(32.dp()));
+                        }
+                    }
+                }
+                if let Some(text) = note.get() {
+                    Text(text, color = Color::White, text_align = TextAlign::Center, modifier = Modifier.padding(32.dp()));
+                }
+                // its bar: back, its name, save here
+                let (device, item, on_close, note) = (device.clone(), item.clone(), on_close.clone(), note.clone());
+                Box(modifier = Modifier.fill_max_size(), content_alignment = Alignment::TopCenter, content = move || {
+                    let (device, item, on_close, note) = (device.clone(), item.clone(), on_close.clone(), note.clone());
+                    Row(
+                        modifier = Modifier.fill_max_width().background(Color::Black.copy(alpha = 0.4)).window_insets_padding(WindowInsets::status_bars()).padding_hv(4.dp(), 4.dp()),
+                        vertical_alignment = Alignment::CenterVertically,
+                        content = move || {
+                            let close = on_close.clone();
+                            IconButton(on_click = move || close(), content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White));
+                            Text(item.name.clone(), color = Color::White, max_lines = 1, modifier = Modifier.weight(1.0));
+                            let (device, item, note) = (device.clone(), item.clone(), note.clone());
+                            let saving = string_resource(Res::string::remote_saving());
+                            IconButton(
+                                on_click = move || {
+                                    let (d, i, n, saving) = (device.clone(), item.clone(), note.clone(), saving.clone());
+                                    std::thread::spawn(move || {
+                                        n.set(Some(match crate::remote::save_here(&d, &[i]) {
+                                            Ok(()) => saving,
+                                            Err(_) => String::new(),
+                                        }).filter(|t| !t.is_empty()));
+                                    });
+                                },
+                                content = || VectorIcon(Icons::Filled::Download(), Some(string_resource(Res::string::remote_save())), tint = Color::White),
+                            );
+                        },
+                    );
+                });
+            }
+        },
+    );
+}

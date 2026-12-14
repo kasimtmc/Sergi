@@ -27,7 +27,8 @@ computer: fling a photo to the computer, send a selection, open what arrives.
   what was cropped or blurred. It keeps the photo's colour profile: the camera's photos are in Display P3, and
   without it other apps would show the edit pale.
 - **AirLink's behaviour with other apps doesn't change.** Sergi talks to AirLink through a small contract
-  ([airlink-contract.md](airlink-contract.md)), never by AirLink reading the screen.
+  ([airlink-contract.md](airlink-contract.md)) and AirLink's local API (API 5, one JSON line a request), never by
+  AirLink reading the screen.
 - **The grid stays smooth.** 20 000 items open in under a second and scroll at 120 Hz without late frames
   ([perf.md](perf.md)).
 - **No cloud AI, no accounts, no cloud backup, no social feed.**
@@ -137,6 +138,12 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
   frosted too.
 - **Selection:** a long press starts it, a drag after it selects the run under the finger. The bar shares,
   favourites, trashes, restores, sends with AirLink and makes a collage (2–9 photos).
+- **Another device's pictures** (AirLink API 5, `airlink.rs`, `remote.rs`, `ui/remote.rs`): the paired devices
+  online now are listed in Albums, each opening a grid of its photos and videos, newest first, 120 at a time. Their
+  thumbnails and a photo opened whole are kept in `cache/remote/`; a video plays from AirLink's stream on 127.0.0.1
+  (Android allows plain HTTP to that address only), without being downloaded. "Save here" has AirLink bring the
+  file into Pictures/Sergi, its progress shown as a send's. A computer shows its pictures only with "Share my files"
+  on in its AirLink, a phone only with AirLink's access to all files; each says so.
 - **Viewer:** one page per item; pinch and double-tap zoom; a drag down closes it (past a fifth of the height). A picture grows out of
   its cell in the grid and goes back into it on closing (`ui/flight.rs`); its thumbnail shows until the photo is decoded. If the
   library changes under it, it stays on the same item, or the next one, and closes when none is left.
@@ -456,8 +463,10 @@ there is no MediaStore to ask.
   pointer.
 - **The editor** on a wide window puts its tools in a column on the right of the picture.
 - **What Linux has.** The screens ask the platform what it has (`platform::Feature`) instead of showing everything:
-  sharing, AirLink, the recent apps' blur, the phone's lock, "use as" and the video editor aren't offered on Linux
-  for now, and a settings file from the phone is read as what Linux has.
+  sharing, AirLink's fling, the recent apps' blur, the phone's lock, "use as" and the video editor aren't offered on
+  Linux for now, and a settings file from the phone is read as what Linux has.
+- **AirLink** through its local API's socket (`$XDG_RUNTIME_DIR/airlink-api.sock`), while AirLink runs: "Send to
+  device" with its progress, the device chosen in the settings, and another device's pictures.
 - **Videos** play in the window on KompozR's own engine (GStreamer). What only mpv could play says so, with a button
   that hands it to the desktop's player; a sound KompozR's engine can't decode is left out, with a note.
 - **Hidden albums** are locked by Sergi's own PIN (typed on the keyboard or the pad). Encrypting their files waits for
@@ -491,7 +500,8 @@ there is no MediaStore to ask.
   adjustments and filters, export).
 - The photo editor with every tab above, the collage, full-size saving through KompozR.
 - AI tools and their downloads.
-- AirLink: fling and "send to device" (computers and, since AirLink API 4, phones), with progress.
+- AirLink: fling and "send to device" (computers and, since AirLink API 4, phones), with progress; on Linux too, and
+  another device's pictures looked through (API 5).
 - Settings: theme and system colours; columns and memories; hidden albums and a locked album with a lock, their files encrypted if wanted; saving quality and what Save does; the
   player's engine, gestures and subtitles; the device AirLink sends to. The app's own slider, centred tool cards, the app icon
   ([design/icon.svg](design/icon.svg)).
@@ -503,8 +513,6 @@ there is no MediaStore to ask.
 - Linux's remaining pieces, listed under [Linux](#linux), most of them in KompozR's stage 19.
 
 **Next**
-- Maybe AirLink's local API (one JSON line per request, the same on Android, Linux and Windows): sending from Linux
-  too, and looking through another device's pictures.
 - Later: heavy AI work sent to the user's own computer.
 
 **From the code review**

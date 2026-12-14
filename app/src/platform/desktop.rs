@@ -152,15 +152,25 @@ impl Bridge for Desktop {
     }
     fn share_opened(&self) {}
     fn airlink_status(&self) -> Option<gallery_index::airlink::AirLinkStatus> {
-        None
+        crate::airlink::read_status()
     }
-    fn send_to_device(&self, _: &[MediaItem], _: Option<&str>) {}
+    fn send_to_device(&self, items: &[MediaItem], device: Option<&str>) {
+        crate::airlink::send(items.iter().map(|i| i.path.clone()).collect(), device.map(String::from));
+    }
+    fn airlink_call(&self, line: &str) -> Option<String> {
+        crate::airlink::socket_call(line)
+    }
     fn set_shown(&self, _: &[super::Shown]) {}
     // Encryption waits for the system's keyring (Secret Service, through KompozR): nothing new is sealed. A vault a
     // development run left (its key kept as it was, sealed by nothing) is still read, so its files can be taken out.
     // `$GALLERY_DEV_VAULT` turns that development vault on, for the tests of the encrypted files (`tests/safe.rs`).
     fn has(&self, f: super::Feature) -> bool {
-        f == super::Feature::Encryption && dev_vault()
+        match f {
+            super::Feature::Encryption => dev_vault(),
+            // (while AirLink runs: its socket is there)
+            super::Feature::AirLink => crate::airlink::socket_path().exists(),
+            _ => false,
+        }
     }
     fn vault_dir(&self) -> Option<PathBuf> {
         let dir = self.data_dir().join("vault");
@@ -205,10 +215,13 @@ impl Bridge for Desktop {
         std::io::Seek::rewind(&mut f).ok()?;
         Some(f.into())
     }
-    fn airlink_transfer(&self, _: &str) -> Option<gallery_index::airlink::Transfer> {
-        None
+    fn airlink_transfer(&self, id: &str) -> Option<gallery_index::airlink::Transfer> {
+        crate::airlink::read_transfer(id)
     }
-    fn cancel_transfer(&self, _: &str) {}
+    fn cancel_transfer(&self, id: &str) {
+        let id = id.to_string();
+        std::thread::spawn(move || crate::airlink::call("cancel", serde_json::json!({ "transfer_id": id })));
+    }
     fn save_copy(&self, src: &MediaItem, temp: &Path, name: &str) -> Option<i64> {
         let out = Path::new(&src.path).with_file_name(name);
         std::fs::copy(temp, &out).ok()?;
@@ -275,9 +288,11 @@ mod tests {
     fn linux_has_none_of_the_phone_features() {
         use super::super::Feature;
         let (_lock, _base) = super::super::test_env();
-        for f in Feature::ALL {
+        for f in Feature::ALL.into_iter().filter(|f| *f != Feature::AirLink) {
             assert!(!Desktop.has(f), "{f:?}");
         }
+        // (AirLink: while it runs, through its socket)
+        assert_eq!(Desktop.has(Feature::AirLink), crate::airlink::socket_path().exists());
     }
 
     #[test]

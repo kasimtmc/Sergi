@@ -194,6 +194,23 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
                     );
                 });
             }
+            // another device's photos and videos, through AirLink (API 5): those online now
+            let devices: Vec<gallery_index::airlink::Device> = library
+                .airlink
+                .as_ref()
+                .filter(|a| a.api_version >= crate::airlink::API_VERSION)
+                .map(|a| a.devices.iter().filter(|d| d.online).cloned().collect())
+                .unwrap_or_default();
+            if !devices.is_empty() {
+                this.item(content = || SectionTitle(string_resource(Res::string::remote_devices())));
+                for d in devices {
+                    this.item(content = move || {
+                        let (id, name) = (d.id.clone(), d.name.clone());
+                        let icon = if d.is_phone() { Icons::Filled::PhoneAndroid() } else { Icons::Filled::Computer() };
+                        ListRow(icon, d.name.clone(), None, Rc::new(move || crate::ui::remote::open(id.clone(), name.clone())));
+                    });
+                }
+            }
             // (the way to the hidden albums, if there are any; nothing of them told, not even how many)
             let hidden = { let s = crate::settings::get(); !s.hidden.is_empty() || !s.locked.is_empty() } || crate::safe::state().on;
             this.item(content = move || {

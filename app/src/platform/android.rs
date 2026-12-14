@@ -186,6 +186,14 @@ impl Bridge for Android {
         gallery_index::airlink::parse_transfer(&text)
     }
 
+    fn airlink_call(&self, line: &str) -> Option<String> {
+        let back = self.call(c"airlinkCall", c"([B)[B", |env, obj, m| {
+            let l = env.new_bytes(line.as_bytes())?;
+            env.utf8(env.call_object(obj, m, &[jvalue::from(l.object())])?.object())
+        })?;
+        (!back.is_empty()).then_some(back)
+    }
+
     fn cancel_transfer(&self, id: &str) {
         self.call(c"cancelTransfer", c"([B)V", |env, obj, m| {
             let i = env.new_bytes(id.as_bytes())?;
