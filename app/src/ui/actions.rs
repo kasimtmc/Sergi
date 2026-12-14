@@ -9,14 +9,14 @@ use kompoz::ui::draw::BlurType;
 use std::rc::Rc;
 
 #[kompozable]
-fn Action(icon: ImageVector, label: String, on_click: Rc<dyn Fn()>, #[default(Color::Unspecified)] tint: Color) {
+fn Action(icon: ImageVector, label: String, on_click: Rc<dyn Fn()>, #[default(Color::Unspecified)] tint: Color, #[default(Modifier)] modifier: Modifier) {
     let tint = if tint == Color::Unspecified { LocalContentColor.current() } else { tint };
     Column(
-        modifier = Modifier.clickable(on_click = move || on_click()).padding_hv(12.dp(), 6.dp()),
+        modifier = modifier.clickable(on_click = move || on_click()).padding_hv(4.dp(), 6.dp()),
         horizontal_alignment = Alignment::CenterHorizontally,
         content = move || {
             VectorIcon(icon.clone(), None, tint = tint);
-            Text(label.clone(), style = MaterialTheme::typography().label_small, color = tint);
+            Text(label.clone(), style = MaterialTheme::typography().label_small, color = tint, text_align = TextAlign::Center, max_lines = 3);
         },
     );
 }
@@ -44,12 +44,16 @@ pub fn SelectionBar(
     let items = Rc::new(items);
     let deleting = remember(|| mutable_state_of(false));
     DeleteSealed(items.clone(), deleting.clone(), on_done.clone());
+    // frosted, as the viewer's bar: the grid passes blurred under it
+    let veil = MaterialTheme::color_scheme().surface_container;
     Surface(
-        modifier = modifier.fill_max_width(),
-        tonal_elevation = 3.dp(),
+        modifier = modifier.fill_max_width().blur_spec(BlurRadiusSpec::uniform(16.dp()), blur_type = BlurType::Morph),
+        color = veil.copy(alpha = 0.6),
         content = move || {
+            // how many on a line of its own, so the actions have the whole width under it
+            Column(modifier = Modifier.fill_max_width().padding_hv(8.dp(), 4.dp()), content = || {
             Row(
-                modifier = Modifier.fill_max_width().padding_hv(8.dp(), 4.dp()),
+                modifier = Modifier.fill_max_width(),
                 vertical_alignment = Alignment::CenterVertically,
                 content = || {
                     let done = on_done.clone();
@@ -59,15 +63,23 @@ pub fn SelectionBar(
                     );
                     Text(
                         plural_string_resource_formatted(Res::plurals::selected_count(), n, &[&n]),
+                        max_lines = 1,
                         modifier = Modifier.weight(1.0),
                     );
+                },
+            );
+            Row(
+                modifier = Modifier.fill_max_width(),
+                horizontal_arrangement = Arrangement::SpaceEvenly,
+                vertical_alignment = Alignment::Top,
+                content = || {
                     let (a, b, c, d) = (items.clone(), items.clone(), items.clone(), on_done.clone());
                     if items.iter().any(crate::safe::is_sealed) {
                         let (d2, sealed) = (d.clone(), deleting.clone());
-                        Action(Icons::Filled::LockOpen(), string_resource(Res::string::safe_take_out()), Rc::new(move || if crate::safe::take_out(&a) { d2() }));
+                        Action(Icons::Filled::LockOpen(), string_resource(Res::string::safe_take_out()), Rc::new(move || if crate::safe::take_out(&a) { d2() }), modifier = Modifier.weight(1.0));
                         // (not for a selection with other files in it: those would stay)
                         if items.iter().all(crate::safe::is_sealed) {
-                            Action(Icons::Filled::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || sealed.set(true)));
+                            Action(Icons::Filled::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || sealed.set(true)), modifier = Modifier.weight(1.0));
                         }
                     } else if in_trash {
                         let d2 = d.clone();
@@ -75,32 +87,32 @@ pub fn SelectionBar(
                             bridge().trash(&a, false);
                             let d = d.clone();
                             crate::platform::after_confirmation(move |ok| if ok { d() });
-                        }));
+                        }), modifier = Modifier.weight(1.0));
                         Action(Icons::Filled::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || {
                             bridge().delete_forever(&b);
                             let d2 = d2.clone();
                             crate::platform::after_confirmation(move |ok| if ok { d2() });
-                        }));
+                        }), modifier = Modifier.weight(1.0));
                     } else {
                         let all_favorite = items.iter().all(|i| i.favorite);
                         let (d2, d3) = (d.clone(), d.clone());
                         if bridge().has(crate::platform::Feature::Share) {
                             let a = a.clone();
-                            Action(Icons::Filled::Share(), string_resource(Res::string::share()), Rc::new(move || bridge().share(&a)));
+                            Action(Icons::Filled::Share(), string_resource(Res::string::share()), Rc::new(move || bridge().share(&a)), modifier = Modifier.weight(1.0));
                         }
                         if crate::ui::collage::can_make(&items) {
                             let (it, d) = (items.clone(), d.clone());
                             Action(Icons::Filled::AutoAwesomeMosaic(), string_resource(Res::string::collage()), Rc::new(move || {
                                 crate::ui::collage::open(it.as_ref().clone());
                                 d();
-                            }));
+                            }), modifier = Modifier.weight(1.0));
                         }
                         if crate::ui::send::can_send(&airlink) {
                             let (it, st, p) = (items.clone(), airlink.clone(), picking.clone());
                             Action(Icons::AutoMirrored::Filled::Send(), string_resource(Res::string::send_to_device()), Rc::new(move || {
                                 let p = p.clone();
                                 crate::ui::send::send(&st, &it, &move || p.set(true));
-                            }));
+                            }), modifier = Modifier.weight(1.0));
                         }
                         Action(
                             if all_favorite { Icons::Filled::Favorite() } else { Icons::Outlined::FavoriteBorder() },
@@ -109,31 +121,31 @@ pub fn SelectionBar(
                                 bridge().set_favorite(&b, !all_favorite);
                                 let d2 = d2.clone();
                                 crate::platform::after_confirmation(move |ok| if ok { d2() });
-                            }),
-                        );
+                            }), modifier = Modifier.weight(1.0));
                         // (into the locked album, or out of it when all of them are in it)
                         let (it, d4) = (items.clone(), d.clone());
                         if items.iter().all(crate::locked::is_locked) {
                             Action(Icons::Filled::LockOpen(), string_resource(Res::string::locked_take_out()), Rc::new(move || {
                                 crate::locked::unlock(&it);
                                 d4();
-                            }));
+                            }), modifier = Modifier.weight(1.0));
                         } else {
                             let name = string_resource(Res::string::locked_album());
                             Action(Icons::Filled::Lock(), string_resource(Res::string::locked_move()), Rc::new(move || {
                                 crate::locked::lock(&it, &name);
                                 d4();
-                            }));
+                            }), modifier = Modifier.weight(1.0));
                         }
                         Action(Icons::Outlined::Delete(), string_resource(Res::string::delete()), Rc::new(move || {
                             bridge().trash(&c, true);
                             let d3 = d3.clone();
                             crate::platform::after_confirmation(move |ok| if ok { d3() });
-                        }));
+                        }), modifier = Modifier.weight(1.0));
                         let _ = d;
                     }
                 },
             );
+            });
         },
     );
 }
