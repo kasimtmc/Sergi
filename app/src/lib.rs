@@ -4,6 +4,7 @@
 #![allow(non_snake_case)]
 
 pub mod downloads;
+pub mod duplicates;
 pub mod gfonts;
 pub mod collage;
 pub mod layers;

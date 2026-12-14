@@ -69,6 +69,7 @@ pub fn Root() {
         .await;
         let items: Arc<[gallery_index::MediaItem]> = Arc::from(items);
         crate::search::update(items.clone());
+        crate::duplicates::update(items.clone());
         crate::places::update(items.clone());
         crate::moving::update(items.clone());
         library.set(Library { items, permission, loaded: true, airlink });
@@ -275,6 +276,11 @@ pub fn Root() {
     // Sergi's own question before a change it can't take back (Linux: where Android's system asks)
     if platform::asked().is_some() {
         crate::ui::confirm::ConfirmDialog();
+    }
+    // the duplicates' screen (from the albums)
+    if crate::ui::duplicates::is_open() {
+        let lib = shown.clone();
+        Over(Rc::new(move || crate::ui::duplicates::DuplicatesScreen(lib.clone())));
     }
     // the AI models' screen, over everything (the editor's AI tab and search open it)
     if crate::ui::models::is_open() {

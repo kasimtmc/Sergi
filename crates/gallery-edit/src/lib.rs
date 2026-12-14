@@ -11,6 +11,7 @@ mod geometry;
 pub mod grade;
 mod history;
 pub mod collage;
+pub mod dupes;
 pub mod layers;
 pub mod markup;
 mod stack;

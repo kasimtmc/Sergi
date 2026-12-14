@@ -154,6 +154,11 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
   `cache/search/<id>_<modified>.vec` (3 KB each, about 61 MB in memory for 20 000 items). A query matches in Turkish
   or English; "İSTANBUL" and "istanbul" are the same. I picked SigLIP 2 for speed: mSigLIP B/16 is better in Turkish
   but four to five times slower, nllb-clip is non-commercial.
+- **Duplicates** (`duplicates.rs`, Albums → More): every photo's 64-bit difference hash (a 9 × 8 grey copy, each pixel
+  lighter than its right neighbour or not), made in the background from the same 256 px thumbnail and kept in
+  `cache/dupes.tsv`. Hashes at most 6 bits apart are the same photo (saved again, sent back by a messenger, resized,
+  recompressed). In each group the copy with the most pixels stays, then the biggest file, then the oldest; the
+  others come marked, a tap changes that, and one button moves the marked ones to the trash. No model is needed.
 - **Opening from other apps:** `ACTION_VIEW` for `image/*` and `video/*`. A photo found in MediaStore opens in the
   normal viewer, otherwise in a single viewer; a video opens in Sergi's player.
 - **Settings:** theme (automatic, light, dark) and system colours, which KompozR makes from the wallpaper's main colours (not Android's own palette). The editor, the
@@ -478,7 +483,7 @@ there is no MediaStore to ask.
 **Next**
 - Maybe AirLink's local API (one JSON line per request, the same on Android, Linux and Windows): sending from Linux
   too, and looking through another device's pictures.
-- Later: people albums, text recognition, duplicate cleanup, sky replacement, portrait blur, a locked album, and heavy
+- Later: people albums, text recognition, sky replacement, portrait blur, a locked album, and heavy
   AI work sent to the user's own computer.
 
 **From the code review**

@@ -206,6 +206,10 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
                     },
                 );
             });
+            let dupes = crate::duplicates::groups().len();
+            this.item(content = move || {
+                ListRow(Icons::Filled::ContentCopy(), string_resource(Res::string::duplicates()), Some(dupes), Rc::new(crate::ui::duplicates::open));
+            });
             let (on, trash) = (on_album.clone(), trash.clone());
             this.item(content = move || {
                 let (on, t) = (on.clone(), trash.clone());

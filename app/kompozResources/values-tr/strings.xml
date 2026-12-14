@@ -307,6 +307,11 @@
     <string name="video_music">Müzik</string>
     <string name="video_music_pick">Müzik seç</string>
     <string name="video_music_remove">Müziği kaldır</string>
+    <string name="duplicates">Kopyalar</string>
+    <string name="duplicates_none">Kopya bulunamadı.</string>
+    <string name="duplicates_note">Her grupta en iyi kopya (ilki) kalır. Gidip gitmeyeceğini değiştirmek için resme dokun.</string>
+    <string name="duplicates_looking">Bakılıyor: %1$d / %2$d</string>
+    <string name="duplicates_trash">%1$d tanesini çöpe at</string>
     <string name="layer_cutout_needs_model">Kesip eklemek için arka plan modeli gerekiyor: Yapay zekâ bölümünden (Arka planı kaldır) indir.</string>
     <string name="layer_cutout_failed">Bu fotoğraftan kesilecek bir şey bulunamadı.</string>
     <string name="blend_normal">Normal</string>
