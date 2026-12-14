@@ -368,7 +368,8 @@ pub(crate) fn ListRow(icon: ImageVector, label: String, count: Option<usize>, on
     Row(
         modifier = Modifier
             .fill_max_width()
-            .padding_hv(16.dp(), 0.dp())
+            // (8 dp between two rows)
+            .padding_hv(16.dp(), 4.dp())
             .glass(18.dp())
             .clickable(on_click = move || on_click())
             .padding_hv(16.dp(), 18.dp()),
