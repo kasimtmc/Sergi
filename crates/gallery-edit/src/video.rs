@@ -25,7 +25,7 @@ impl Segment {
 pub const SHORTEST: f32 = 300.0;
 pub const SPEEDS: [f32; 7] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0];
 
-use crate::{Adjust, Filter};
+use crate::{Adjust, Filter, Rect01};
 
 /// The colour table's side (33³ entries, as `.cube` files often are).
 pub const LUT_SIZE: usize = 33;
@@ -42,6 +42,8 @@ pub struct VideoEdit {
     pub adjust: Adjust,
     pub filter: Option<Filter>,
     pub filter_strength: f32,
+    /// The part of the picture kept, as fractions of the picture as shown (turned); none: all of it.
+    pub crop: Option<Rect01>,
 }
 
 impl VideoEdit {
@@ -55,6 +57,7 @@ impl VideoEdit {
             adjust: Adjust::default(),
             filter: None,
             filter_strength: 1.0,
+            crop: None,
         }
     }
 
@@ -187,15 +190,98 @@ impl VideoEdit {
         s.source_out = source.clamp(s.source_in + SHORTEST, max);
     }
 
+    /// A quarter turn clockwise more, the crop turned with the picture (the same part of it kept).
+    pub fn turn(&mut self) {
+        self.quarter_turns = (self.quarter_turns + 1).rem_euclid(4);
+        self.crop = self.crop.map(|Rect01 { x, y, w, h }| Rect01 { x: 1.0 - (y + h), y: x, w: h, h: w });
+    }
+
+    /// The crop, if it keeps less than the whole picture.
+    pub fn shown_crop(&self) -> Option<Rect01> {
+        self.crop.filter(|r| r.x > 1e-4 || r.y > 1e-4 || r.w < 1.0 - 1e-4 || r.h < 1.0 - 1e-4)
+    }
+
+    /// The crop as fractions of the picture as stored, before it is turned (what a player crops), if any. `file_turns`:
+    /// the quarter turns clockwise the file itself asks for (a phone's portrait video: 1).
+    pub fn source_crop(&self, file_turns: i32) -> Option<Rect01> {
+        let Rect01 { x: u, y: v, w, h } = self.shown_crop()?;
+        Some(match (file_turns + self.quarter_turns).rem_euclid(4) {
+            0 => Rect01 { x: u, y: v, w, h },
+            // (a quarter clockwise: the source's (x, y) is shown at (1 − y, x))
+            1 => Rect01 { x: v, y: 1.0 - (u + w), w: h, h: w },
+            2 => Rect01 { x: 1.0 - (u + w), y: 1.0 - (v + h), w, h },
+            _ => Rect01 { x: 1.0 - (v + h), y: u, w: h, h: w },
+        })
+    }
+
     /// Nothing but cutting, turning and muting of one part: written without re-encoding.
     pub fn is_lossless(&self) -> bool {
-        self.segments.len() == 1 && self.segments[0].speed == 1.0 && self.segments[0].volume == 1.0 && !self.has_color()
+        self.segments.len() == 1
+            && self.segments[0].speed == 1.0
+            && self.segments[0].volume == 1.0
+            && !self.has_color()
+            && self.shown_crop().is_none()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn near(a: Rect01, b: Rect01) -> bool {
+        [(a.x, b.x), (a.y, b.y), (a.w, b.w), (a.h, b.h)].iter().all(|(p, q)| (p - q).abs() < 1e-6)
+    }
+
+    #[test]
+    fn the_crop_is_the_shown_pictures_and_mapped_back_to_the_source() {
+        let mut e = VideoEdit::new(10_000.0);
+        assert_eq!(e.source_crop(0), None);
+        // the left half's top quarter, as shown
+        e.crop = Some(Rect01 { x: 0.0, y: 0.0, w: 0.5, h: 0.25 });
+        assert!(near(e.source_crop(0).unwrap(), Rect01 { x: 0.0, y: 0.0, w: 0.5, h: 0.25 }));
+        // turned a quarter clockwise: the shown top left is the source's bottom left
+        e.quarter_turns = 1;
+        assert!(near(e.source_crop(0).unwrap(), Rect01 { x: 0.0, y: 0.5, w: 0.25, h: 0.5 }));
+        // half a turn: the shown top left is the source's bottom right
+        e.quarter_turns = 2;
+        assert!(near(e.source_crop(0).unwrap(), Rect01 { x: 0.5, y: 0.75, w: 0.5, h: 0.25 }));
+        // three quarters: the shown top left is the source's top right
+        e.quarter_turns = 3;
+        assert!(near(e.source_crop(0).unwrap(), Rect01 { x: 0.75, y: 0.0, w: 0.25, h: 0.5 }));
+        // a file stored on its side counts as a turn too
+        e.quarter_turns = 0;
+        assert!(near(e.source_crop(1).unwrap(), Rect01 { x: 0.0, y: 0.5, w: 0.25, h: 0.5 }));
+    }
+
+    #[test]
+    fn a_turn_takes_the_crop_along() {
+        let mut e = VideoEdit::new(10_000.0);
+        // the shown picture's top left quarter-by-half
+        e.crop = Some(Rect01 { x: 0.0, y: 0.0, w: 0.25, h: 0.5 });
+        e.turn();
+        assert_eq!(e.quarter_turns, 1);
+        // turned a quarter clockwise, the top left goes to the top right
+        assert!(near(e.crop.unwrap(), Rect01 { x: 0.5, y: 0.0, w: 0.5, h: 0.25 }));
+        // the same part of the stored picture either way
+        let before = VideoEdit { quarter_turns: 0, crop: Some(Rect01 { x: 0.0, y: 0.0, w: 0.25, h: 0.5 }), ..e.clone() };
+        assert!(near(e.source_crop(0).unwrap(), before.source_crop(0).unwrap()));
+        for _ in 0..3 {
+            e.turn();
+        }
+        assert_eq!(e.quarter_turns, 0);
+        assert!(near(e.crop.unwrap(), Rect01 { x: 0.0, y: 0.0, w: 0.25, h: 0.5 }));
+    }
+
+    #[test]
+    fn a_crop_is_re_encoded() {
+        let mut e = VideoEdit::new(10_000.0);
+        assert!(e.is_lossless());
+        e.crop = Some(Rect01 { x: 0.1, y: 0.1, w: 0.8, h: 0.8 });
+        assert!(!e.is_lossless());
+        // (the whole picture is no crop)
+        e.crop = Some(Rect01 { x: 0.0, y: 0.0, w: 1.0, h: 1.0 });
+        assert!(e.is_lossless() && e.source_crop(0).is_none());
+    }
 
     #[test]
     fn split_and_delete() {

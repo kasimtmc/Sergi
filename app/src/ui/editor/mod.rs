@@ -4,7 +4,7 @@
 pub(crate) mod adjust;
 mod ai;
 mod beauty;
-mod crop;
+pub(crate) mod crop;
 pub(crate) mod filters;
 mod font_picker;
 mod grade;

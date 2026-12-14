@@ -7,6 +7,7 @@ use kompoz::prelude::*;
 use crate::ui::slider::ValueSlider;
 use kompoz::ui::draw::DrawScope;
 use kompoz::ui::input::{PointerInputChange, PointerInputScope};
+use std::rc::Rc;
 
 /// The ratios offered: none (free), the picture's own, the screen's (upright or lying), and fixed ones.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -133,7 +134,7 @@ const WHOLE: Rect01 = Rect01 { x: 0.0, y: 0.0, w: 1.0, h: 1.0 };
 
 /// What a finger on the frame moves.
 #[derive(Clone, Copy)]
-enum Held {
+pub(crate) enum Held {
     Corner(Corner),
     All,
 }
@@ -147,7 +148,7 @@ fn edit(history: &MutableState<History>, f: impl FnOnce(&mut EditStack)) {
 }
 
 /// Where the picture (`w` × `h` pixels) sits, fitted in a box of `bw` × `bh` with 16 dp (`pad` px) around it.
-pub(super) fn fitted(w: f32, h: f32, bw: f32, bh: f32, pad: f32) -> (f32, f32, f32, f32) {
+pub(crate) fn fitted(w: f32, h: f32, bw: f32, bh: f32, pad: f32) -> (f32, f32, f32, f32) {
     let (aw, ah) = ((bw - 2.0 * pad).max(1.0), (bh - 2.0 * pad).max(1.0));
     let s = (aw / w).min(ah / h);
     let (dw, dh) = (w * s, h * s);
@@ -185,19 +186,8 @@ pub fn CropFrame(history: MutableState<History>, ui: CropUi, w: u32, h: u32) {
                 h1.set(hs);
             })
             .on_drag_start(move |at: Offset| {
-                // the corner nearest the finger, else the frame itself from inside it
                 let (bw, bh) = sz2.get();
-                let (x0, y0, dw, dh) = fitted(w, h, bw, bh, pad);
-                let r = h2.get().shown().crop.unwrap_or(WHOLE);
-                let (l, t, rr, b) = (x0 + r.x * dw, y0 + r.y * dh, x0 + (r.x + r.w) * dw, y0 + (r.y + r.h) * dh);
-                let corners = [(Corner::TopLeft, l, t), (Corner::TopRight, rr, t), (Corner::BottomLeft, l, b), (Corner::BottomRight, rr, b)];
-                let near = corners
-                    .iter()
-                    .map(|(c, x, y)| (*c, ((at.x - x).powi(2) + (at.y - y).powi(2)).sqrt()))
-                    .filter(|(_, d)| *d < 96.0)
-                    .min_by(|a, b| a.1.total_cmp(&b.1));
-                let inside = (l..=rr).contains(&at.x) && (t..=b).contains(&at.y);
-                c2.set(near.map(|(c, _)| Held::Corner(c)).or(inside.then_some(Held::All)));
+                c2.set(grab(at, h2.get().shown().crop.unwrap_or(WHOLE), fitted(w, h, bw, bh, pad)));
             })
             .on_drag_end(move || {
                 let mut hs = h3.get();
@@ -215,28 +205,46 @@ pub fn CropFrame(history: MutableState<History>, ui: CropUi, w: u32, h: u32) {
             .pointer_input((w as i32, h as i32), drag),
         on_draw = move |scope: &mut DrawScope| {
             let (bw, bh) = (scope.size().width, scope.size().height);
-            let (x0, y0, dw, dh) = fitted(w, h, bw, bh, pad);
-            let (l, t, r, b) = (x0 + crop.x * dw, y0 + crop.y * dh, x0 + (crop.x + crop.w) * dw, y0 + (crop.y + crop.h) * dh);
-            let dim = Color::Black.copy(alpha = 0.55);
-            for (x, y, ww, hh) in [(x0, y0, dw, t - y0), (x0, b, dw, y0 + dh - b), (x0, t, l - x0, b - t), (r, t, x0 + dw - r, b - t)] {
-                kompoz::named_args!(scope.draw_rect(dim, top_left = Offset::new(x, y), size = Size::new(ww.max(0.0), hh.max(0.0))));
-            }
-            let line = 1.5;
-            for (x, y, ww, hh) in [(l, t, r - l, line), (l, b - line, r - l, line), (l, t, line, b - t), (r - line, t, line, b - t)] {
-                kompoz::named_args!(scope.draw_rect(Color::White, top_left = Offset::new(x, y), size = Size::new(ww, hh)));
-            }
-            // the corner handles: thick L's along the frame's corners
-            let (k, th) = (28.0, 6.0);
-            for (x, y, sx, sy) in [(l, t, 1.0, 1.0), (r, t, -1.0, 1.0), (l, b, 1.0, -1.0), (r, b, -1.0, -1.0)] {
-                let hx = if sx > 0.0 { x } else { x - k };
-                let hy = if sy > 0.0 { y } else { y - th };
-                kompoz::named_args!(scope.draw_rect(Color::White, top_left = Offset::new(hx, hy), size = Size::new(k, th)));
-                let vx = if sx > 0.0 { x } else { x - th };
-                let vy = if sy > 0.0 { y } else { y - k };
-                kompoz::named_args!(scope.draw_rect(Color::White, top_left = Offset::new(vx, vy), size = Size::new(th, k)));
-            }
+            draw_frame(scope, crop, fitted(w, h, bw, bh, pad));
         },
     );
+}
+
+/// What a drag starting `at` holds: the corner nearest the finger, else the frame itself from inside it. `picture`:
+/// where the picture sits ([`fitted`]).
+pub(crate) fn grab(at: Offset, r: Rect01, (x0, y0, dw, dh): (f32, f32, f32, f32)) -> Option<Held> {
+    let (l, t, rr, b) = (x0 + r.x * dw, y0 + r.y * dh, x0 + (r.x + r.w) * dw, y0 + (r.y + r.h) * dh);
+    let corners = [(Corner::TopLeft, l, t), (Corner::TopRight, rr, t), (Corner::BottomLeft, l, b), (Corner::BottomRight, rr, b)];
+    let near = corners
+        .iter()
+        .map(|(c, x, y)| (*c, ((at.x - x).powi(2) + (at.y - y).powi(2)).sqrt()))
+        .filter(|(_, d)| *d < 96.0)
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    let inside = (l..=rr).contains(&at.x) && (t..=b).contains(&at.y);
+    near.map(|(c, _)| Held::Corner(c)).or(inside.then_some(Held::All))
+}
+
+/// The crop's frame over the picture (where [`fitted`] put it): darker outside, white edges, the corners' handles.
+pub(crate) fn draw_frame(scope: &mut DrawScope, crop: Rect01, (x0, y0, dw, dh): (f32, f32, f32, f32)) {
+    let (l, t, r, b) = (x0 + crop.x * dw, y0 + crop.y * dh, x0 + (crop.x + crop.w) * dw, y0 + (crop.y + crop.h) * dh);
+    let dim = kompoz::named_args!(Color::Black.copy(alpha = 0.55));
+    for (x, y, ww, hh) in [(x0, y0, dw, t - y0), (x0, b, dw, y0 + dh - b), (x0, t, l - x0, b - t), (r, t, x0 + dw - r, b - t)] {
+        kompoz::named_args!(scope.draw_rect(dim, top_left = Offset::new(x, y), size = Size::new(ww.max(0.0), hh.max(0.0))));
+    }
+    let line = 1.5;
+    for (x, y, ww, hh) in [(l, t, r - l, line), (l, b - line, r - l, line), (l, t, line, b - t), (r - line, t, line, b - t)] {
+        kompoz::named_args!(scope.draw_rect(Color::White, top_left = Offset::new(x, y), size = Size::new(ww, hh)));
+    }
+    // the corner handles: thick L's along the frame's corners
+    let (k, th) = (28.0, 6.0);
+    for (x, y, sx, sy) in [(l, t, 1.0, 1.0), (r, t, -1.0, 1.0), (l, b, 1.0, -1.0), (r, b, -1.0, -1.0)] {
+        let hx = if sx > 0.0 { x } else { x - k };
+        let hy = if sy > 0.0 { y } else { y - th };
+        kompoz::named_args!(scope.draw_rect(Color::White, top_left = Offset::new(hx, hy), size = Size::new(k, th)));
+        let vx = if sx > 0.0 { x } else { x - th };
+        let vy = if sy > 0.0 { y } else { y - k };
+        kompoz::named_args!(scope.draw_rect(Color::White, top_left = Offset::new(vx, vy), size = Size::new(th, k)));
+    }
 }
 
 /// Over [`warp::whole`]'s picture (`w` × `h`, as the photo itself): the photo's corners and the middles of its edges to drag, what will be kept lighter.
@@ -449,6 +457,23 @@ fn ToolSlider(history: MutableState<History>, tool: CropTool, value: f32, end: f
 
 #[kompozable]
 fn Ratios(history: MutableState<History>, ui: CropUi, pw: f32, ph: f32) {
+    let u = ui.clone();
+    RatioChips(
+        ui.ratio.get(),
+        pw,
+        ph,
+        Rc::new(move |r: Ratio, kept: Option<f32>| {
+            u.ratio.set(r);
+            u.kept.set(kept);
+            edit(&history, |st| st.crop = kept.filter(|_| r != Ratio::Original).map(|k| centered_crop(k, pw, ph)))
+        }),
+    );
+}
+
+/// The ratios as chips, `selected` marked; `pick` is told the one tapped and the width / height it keeps (none: free)
+/// for a `pw` × `ph` picture.
+#[kompozable]
+pub(crate) fn RatioChips(selected: Ratio, pw: f32, ph: f32, pick: Rc<dyn Fn(Ratio, Option<f32>)>) {
     let screen = LocalWindowInfo.current().container_size();
     let (short, long) = (screen.width.min(screen.height).max(1) as f32, screen.width.max(screen.height).max(1) as f32);
     LazyRow(
@@ -456,7 +481,7 @@ fn Ratios(history: MutableState<History>, ui: CropUi, pw: f32, ph: f32) {
         horizontal_arrangement = Arrangement::spaced_by(8.dp()),
         content = move |this: &mut LazyListScope| {
             for r in RATIOS {
-                let (history, ui) = (history.clone(), ui.clone());
+                let pick = pick.clone();
                 this.item(content = move || {
                     let text = match r {
                         Ratio::Free => string_resource(Res::string::ratio_free()),
@@ -474,14 +499,10 @@ fn Ratios(history: MutableState<History>, ui: CropUi, pw: f32, ph: f32) {
                         Ratio::Cinema => Some(2.39),
                         Ratio::Fixed(k, _) => Some(k),
                     };
-                    let (h, u) = (history.clone(), ui.clone());
+                    let pick = pick.clone();
                     FilterChip(
-                        selected = ui.ratio.get() == r,
-                        on_click = move || {
-                            u.ratio.set(r);
-                            u.kept.set(kept);
-                            edit(&h, |st| st.crop = kept.filter(|_| r != Ratio::Original).map(|k| centered_crop(k, pw, ph)))
-                        },
+                        selected = selected == r,
+                        on_click = move || pick(r, kept),
                         label = move || Text(text.clone()),
                     );
                 });

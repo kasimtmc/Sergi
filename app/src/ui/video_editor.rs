@@ -42,6 +42,7 @@ enum Bar {
     Volume,
     Adjust(gallery_edit::Tool),
     Filters,
+    Crop,
 }
 
 /// The light and colour tools a video takes (per pixel: not sharpness, not vignette).
@@ -137,10 +138,12 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
     let scrubbing = remember(|| mutable_state_of(false));
     let selected = remember(|| mutable_state_of(None::<usize>));
     let bar = remember(|| mutable_state_of(Bar::Main));
+    let kept = remember(|| mutable_state_of::<crate::ui::video_crop::Kept>((crate::ui::editor::crop::Ratio::Free, None)));
+    let shown = crate::ui::video_crop::shown_size(state.video_size, state.rotation, &edit);
     let saving = remember(|| mutable_state_of(Saving::No));
     let progress = remember(|| mutable_state_of(0.0f32));
     // the preview follows the edit: the part under the playhead, its speed and volume; past its end, the next
-    let (p, e, ph, sc) = (player.clone(), edit.clone(), playhead.clone(), scrubbing.clone());
+    let (p, e, ph, sc, cropping) = (player.clone(), edit.clone(), playhead.clone(), scrubbing.clone(), bar.get() == Bar::Crop);
     let position = state.position_ms as f32;
     let paused = state.paused;
     SideEffect(move || {
@@ -167,6 +170,8 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
         p.set_speed(seg.speed);
         p.set_volume(if e.mute { 0.0 } else { (seg.volume / 1.3).min(1.0) });
         p.set_rotation(e.quarter_turns * 90);
+        // (the whole picture while the crop's frame is over it)
+        p.set_crop(if cropping { None } else { e.source_crop(p.state.get().rotation as i32 / 90) });
     });
     // the look (the colour table) on the preview, as the edit's colours change
     let look_key = (edit.adjust, edit.filter, edit.filter_strength.to_bits());
@@ -298,6 +303,7 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
                     // the picture
                     let p = player.clone();
                     let pr = progress.get();
+                    let (cropping_now, crop_edit, crop_kept, crop_change) = (bar.get() == Bar::Crop, edit.clone(), kept.clone(), change.clone());
                     Box(
                         modifier = Modifier.fill_max_width().weight(1.0),
                         content_alignment = Alignment::Center,
@@ -307,6 +313,16 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
                                 return;
                             };
                             VideoSurface(p.clone(), Modifier.fill_max_size().padding_hv(24.dp(), 8.dp()));
+                            if cropping_now {
+                                crate::ui::video_crop::CropFrame(
+                                    crop_edit.clone(),
+                                    crop_kept.clone(),
+                                    shown.0,
+                                    shown.1,
+                                    Modifier.padding_hv(24.dp(), 8.dp()),
+                                    crop_change.clone(),
+                                );
+                            }
                             if busy {
                                 Column(
                                     horizontal_alignment = Alignment::CenterHorizontally,
@@ -378,7 +394,7 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
                         },
                     );
                     Timeline(edit.clone(), looked.get(), playhead.clone(), scrubbing.clone(), selected.clone(), player.clone(), change.clone());
-                    Tools(edit.clone(), bar.clone(), selected.clone(), playhead.clone(), change.clone());
+                    Tools(edit.clone(), bar.clone(), selected.clone(), playhead.clone(), change.clone(), kept.clone(), shown);
                 },
             );
         },
@@ -559,7 +575,15 @@ fn Part(index: usize, seg: Segment, source_len: f32, frames: Vec<Option<PathBuf>
 /// The tool bar under the timeline: the main tools (editor, turn, sound); the editor's (back, split, speed, volume,
 /// delete) acting on the selected part, else the one under the playhead.
 #[kompozable]
-fn Tools(edit: VideoEdit, bar: MutableState<Bar>, selected: MutableState<Option<usize>>, playhead: MutableState<f32>, change: Rc<dyn Fn(VideoEdit)>) {
+fn Tools(
+    edit: VideoEdit,
+    bar: MutableState<Bar>,
+    selected: MutableState<Option<usize>>,
+    playhead: MutableState<f32>,
+    change: Rc<dyn Fn(VideoEdit)>,
+    kept: MutableState<crate::ui::video_crop::Kept>,
+    shown: (f32, f32),
+) {
     let target = selected.get().unwrap_or_else(|| edit.locate(playhead.get()).0).min(edit.segments.len() - 1);
     let seg: Segment = edit.segments[target];
     let mode = bar.get();
@@ -627,6 +651,15 @@ fn Tools(edit: VideoEdit, bar: MutableState<Bar>, selected: MutableState<Option<
                     modifier = Modifier.padding_hv(24.dp(), 0.dp()),
                 );
             }
+            if mode == Bar::Crop {
+                Box(
+                    modifier = Modifier.padding_hv(16.dp(), 4.dp()),
+                    content = {
+                        let (e, k, c) = (edit.clone(), kept.clone(), change.clone());
+                        move || crate::ui::video_crop::CropRatios(e.clone(), k.clone(), shown.0, shown.1, c.clone())
+                    },
+                );
+            }
             if mode == Bar::Filters && edit.filter.is_some() {
                 let (e, c) = (edit.clone(), change.clone());
                 let live = remember_keyed(edit.filter_strength.to_bits(), || mutable_state_of(edit.filter_strength));
@@ -666,6 +699,29 @@ fn Tools(edit: VideoEdit, bar: MutableState<Bar>, selected: MutableState<Option<
                             );
                         });
                     }
+                    return;
+                }
+                // the crop: its ratios are above
+                if mode == Bar::Crop {
+                    let b0 = b.clone();
+                    this.item(content = move || {
+                        let b = b0.clone();
+                        ToolTile(Icons::AutoMirrored::Filled::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
+                    });
+                    let (e0, c0) = (e.clone(), c.clone());
+                    this.item(content = move || {
+                        let (e, c) = (e0.clone(), c0.clone());
+                        ToolTile(
+                            Icons::Filled::Refresh(),
+                            string_resource(Res::string::reset()),
+                            Color::White,
+                            Rc::new(move || {
+                                let mut n = e.clone();
+                                n.crop = None;
+                                c(n);
+                            }),
+                        );
+                    });
                     return;
                 }
                 // the filters
@@ -726,9 +782,20 @@ fn Tools(edit: VideoEdit, bar: MutableState<Bar>, selected: MutableState<Option<
                             marked = ef.filter.is_some(),
                         );
                     });
-                    let (e1, c1) = (e.clone(), c.clone());
+                    let (bc, ec) = (b.clone(), e.clone());
                     this.item(content = move || {
-                        let (e, c) = (e1.clone(), c1.clone());
+                        let b = bc.clone();
+                        ToolTile(
+                            Icons::Filled::Crop(),
+                            string_resource(Res::string::tab_crop()),
+                            Color::White,
+                            Rc::new(move || b.set(Bar::Crop)),
+                            marked = ec.shown_crop().is_some(),
+                        );
+                    });
+                    let (e1, c1, k1) = (e.clone(), c.clone(), kept.clone());
+                    this.item(content = move || {
+                        let (e, c, k) = (e1.clone(), c1.clone(), k1.clone());
                         let turned = e.quarter_turns != 0;
                         ToolTile(
                             Icons::Filled::Rotate90DegreesCcw(),
@@ -736,7 +803,9 @@ fn Tools(edit: VideoEdit, bar: MutableState<Bar>, selected: MutableState<Option<
                             Color::White,
                             Rc::new(move || {
                                 let mut n = e.clone();
-                                n.quarter_turns = (n.quarter_turns + 1) % 4;
+                                n.turn();
+                                // (a ratio kept would be the other way round now)
+                                k.set((crate::ui::editor::crop::Ratio::Free, None));
                                 c(n);
                             }),
                             marked = turned,

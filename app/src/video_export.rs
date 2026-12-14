@@ -4,7 +4,7 @@
 use crate::platform::bridge;
 use gallery_edit::video::VideoEdit;
 use gallery_index::MediaItem as Item;
-use kompoz::media_transformer::effect::{Effect, ScaleAndRotateTransformation, SingleColorLut};
+use kompoz::media_transformer::effect::{Crop, Effect, ScaleAndRotateTransformation, SingleColorLut};
 use kompoz::media_transformer::{
     ChannelMixingAudioProcessor, ChannelMixingMatrix, ClippingConfiguration, Composition, ConstantSpeedProvider,
     EditedMediaItem, EditedMediaItemSequence, Effects, ListenerFns, MediaItem, ProgressHolder, ProgressState,
@@ -62,6 +62,10 @@ pub fn composition(edit: &VideoEdit, source: &str) -> Result<Composition, String
     if turn != 0 {
         // (Media3 turns counter-clockwise)
         video.push(ScaleAndRotateTransformation::Builder().set_rotation_degrees(((360 - turn) % 360) as f32).build().into());
+    }
+    if let Some(r) = edit.shown_crop() {
+        // (normalized device coordinates: −1..1, y up)
+        video.push(Crop::new(2.0 * r.x - 1.0, 2.0 * (r.x + r.w) - 1.0, 1.0 - 2.0 * (r.y + r.h), 1.0 - 2.0 * r.y).into());
     }
     if edit.has_color() {
         video.push(SingleColorLut::create_from_cube_text(&edit.color_cube())?.into());
@@ -137,6 +141,22 @@ mod tests {
                 [Effect::ScaleAndRotate(t), Effect::Lut(_)] => assert_eq!(t.rotation_degrees, 270.0),
                 other => panic!("{other:?}"),
             }
+        }
+    }
+
+    #[test]
+    fn a_crop_is_cut_from_the_turned_picture() {
+        let mut e = edit();
+        e.quarter_turns = 1;
+        // the shown picture's right half, its middle half from top to bottom
+        e.crop = Some(gallery_edit::Rect01 { x: 0.5, y: 0.25, w: 0.5, h: 0.5 });
+        let c = composition(&e, "a.mp4").unwrap();
+        match c.sequences[0].edited_media_items[0].effects.video_effects.as_slice() {
+            // (in normalized device coordinates, y up; after the turn)
+            [Effect::ScaleAndRotate(_), Effect::Crop(k)] => {
+                assert_eq!((k.left, k.right, k.bottom, k.top), (0.0, 1.0, -0.5, 0.5));
+            }
+            other => panic!("{other:?}"),
         }
     }
 }

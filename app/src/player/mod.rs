@@ -130,6 +130,19 @@ impl Player {
         let _ = self.mpv.set_property("video-rotate", &degrees.rem_euclid(360).to_string());
     }
 
+    /// Only `part` of the picture shown (fractions of the picture as stored, before any turn), or all of it.
+    pub fn set_crop(&self, part: Option<gallery_edit::Rect01>) {
+        let (w, h) = self.state.get().video_size;
+        let crop = match part {
+            Some(r) if w > 0 && h > 0 => {
+                let (w, h) = (w as f32, h as f32);
+                format!("{}x{}+{}+{}", (r.w * w).round(), (r.h * h).round(), (r.x * w).round(), (r.y * h).round())
+            }
+            _ => String::new(),
+        };
+        let _ = self.mpv.set_property("video-crop", &crop);
+    }
+
     /// A colour table (`.cube` file) over the picture, or none.
     /// A look (an mpv user shader: the colour table on the GPU) over the picture, or none. (Shaders don't reach
     /// frames decoded straight to the screen: with one the decoder hands its frames to mpv's renderer.)
