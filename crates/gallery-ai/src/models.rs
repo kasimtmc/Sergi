@@ -328,10 +328,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_model_is_in_one_feature() {
+    fn every_model_is_in_a_feature() {
+        // A model may serve several features (the face finder serves three); none may serve none.
         for m in Model::ALL {
-            let n = Feature::ALL.iter().filter(|f| f.models().contains(&m)).count();
-            assert_eq!(n, 1, "{m:?}");
+            assert!(Feature::ALL.iter().any(|f| f.models().contains(&m)), "{m:?}");
         }
     }
 }
