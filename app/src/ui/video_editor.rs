@@ -73,25 +73,6 @@ fn write_shader(e: &VideoEdit) -> Option<String> {
     Some(path.to_string_lossy().into_owned())
 }
 
-/// The edit's colour table as a `.cube` file for the exporter, or none.
-fn write_look(e: &VideoEdit) -> Option<String> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static N: AtomicU64 = AtomicU64::new(0);
-    if !e.has_color() {
-        return None;
-    }
-    let dir = bridge().cache_dir().join("looks");
-    let _ = std::fs::create_dir_all(&dir);
-    let n = N.fetch_add(1, Ordering::Relaxed);
-    // (the one before goes)
-    if n > 0 {
-        let _ = std::fs::remove_file(dir.join(format!("look-{}.cube", n - 1)));
-    }
-    let path = dir.join(format!("look-{n}.cube"));
-    std::fs::write(&path, e.color_cube()).ok()?;
-    Some(path.to_string_lossy().into_owned())
-}
-
 /// The edits made, for undo and redo.
 #[derive(Clone, Debug, PartialEq)]
 struct Edits {
@@ -250,18 +231,10 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
         .await;
         lf.set(out);
     });
-    // saving: the export's progress while it runs
-    let (pr, sv) = (progress.clone(), saving.clone());
-    LaunchedEffect(saving.get(), async move {
-        while sv.get() == Saving::Busy {
-            let v = with_context_background(Dispatchers::IO, || async { bridge().export_progress() }).await;
-            pr.set(v);
-            delay(300).await;
-        }
-    });
     let scope = remember_coroutine_scope();
     let save: Rc<dyn Fn()> = {
         let (item, saving, close, edits, scope) = (item.clone(), saving.clone(), on_close.clone(), edits.clone(), scope.clone());
+        let progress = progress.clone();
         Rc::new(move || {
             let Some(h) = edits.get() else { return };
             let e = h.current().clone();
@@ -270,17 +243,16 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
             let stem = item.path.rsplit('/').next().unwrap_or("video").rsplit_once('.').map_or("video".to_string(), |(s, _)| s.to_string());
             let name = format!("{stem}_{}.mp4", chrono::Local::now().format("%Y%m%d_%H%M%S"));
             scope.launch(async move {
-                let it = item.clone();
-                let done = with_context_background(Dispatchers::IO, move || async move {
-                    if e.is_lossless() && lossless_format(&it) {
-                        let s = e.segments[0];
+                let done = if e.is_lossless() && lossless_format(&item) {
+                    let (it, s) = (item.clone(), e.segments[0]);
+                    with_context_background(Dispatchers::IO, move || async move {
                         bridge().edit_video(&it, s.source_in as i64, s.source_out as i64, e.quarter_turns * 90, e.mute, &name)
-                    } else {
-                        let cube = write_look(&e);
-                        bridge().export_video(&e.to_json(it.id, cube.as_deref()), &name)
-                    }
-                })
-                .await;
+                    })
+                    .await
+                } else {
+                    progress.set(0.0);
+                    crate::video_export::export(&e, &item, &name, progress).await
+                };
                 if done.is_some() { close() } else { saving.set(Saving::Failed) }
             });
         })

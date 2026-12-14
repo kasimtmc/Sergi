@@ -37,9 +37,8 @@ computer: fling a photo to the computer, send a selection, open what arrives.
 - **Rust on [KompozR](https://github.com/kasimtmc/KompozR).** Everything the app draws, encodes or lays out goes
   through KompozR: the screens, the editor's off-screen drawing, text, JPEG encoding. When KompozR lacks something, I
   add it to KompozR rather than pull in another library (no tiny-skia, ab_glyph or the like for things KompozR can
-  do). Kotlin is kept to Android-only glue (`GalleryBridge.kt`). I avoid Google and AndroidX libraries; Media3
-  Transformer in the video editor is a stopgap until KompozR's transformer, and the player runs on KompozR's own
-  Android engine, not ExoPlayer.
+  do). Kotlin is kept to Android-only glue (`GalleryBridge.kt`). I avoid Google and AndroidX libraries: the video
+  editor exports with KompozR's transformer, and the player runs on KompozR's own Android engine, not ExoPlayer.
 - **Android 11+ (minSdk 30), targetSdk 36, arm64-v8a only.** API 30 is the first with the trash and the system's
   delete and write confirmations.
 - **GPL-3.0-or-later.** mpv and FFmpeg are built GPL, so every dependency must be GPLv3-compatible (KompozR is
@@ -248,17 +247,17 @@ the user leaves while it plays. ASS subtitles get Roboto so Turkish letters show
 A timeline of frames (KompozR's frame decoder, mpv for what it can't read) scrolls under a fixed playhead. Parts can
 be split, deleted and trimmed by their yellow handles, each with its own speed and volume; the whole can be turned and
 muted, and adjusted and filtered like a photo (the per-pixel tools only, as one 33³ 3D LUT: an mpv shader in the
-preview, Media3's `SingleColorLut` in the export).
+preview, KompozR's `SingleColorLut` in the export).
 Undo and redo work as in the photo editor. Saving writes a copy next to the video:
 
 - only cut, turned or muted: no re-encoding (`MediaExtractor` + `MediaMuxer`), seconds, no quality lost; the start
   snaps to the keyframe before it;
-- anything else: re-encoded with Media3 Transformer, with a progress percentage.
+- anything else: re-encoded to HEVC by KompozR's transformer (`video_export.rs`: the edit as a composition of the
+  source's parts, each at its speed and volume, all turned, muted and coloured alike), with a progress percentage.
+  Android's MediaStore insertion stays in `GalleryBridge.kt`.
 
-Things to know: MediaMuxer only writes MP4/3GP, so MKV, AVI and WMV can't be cut without re-encoding. The phone's
-Dolby Vision videos can't be written as Dolby Vision by Media3's MP4 writer, so they are exported as HEVC (the
-HDR10/HLG base is kept when colours aren't touched). Colour-adjusted HDR is tone-mapped to SDR because Media3 doesn't
-apply a LUT in HDR; KompozR's transformer will keep HDR.
+Things to know: MediaMuxer only writes MP4/3GP, so MKV, AVI and WMV can't be cut without re-encoding. HDR stays HDR
+(HEVC Main 10, PQ or HLG), colour table included; a phone's Dolby Vision video is written as its HDR10/HLG base.
 
 ## Photo editor
 
@@ -465,11 +464,10 @@ there is no MediaStore to ask.
   Sergi's own PIN, and the AppImage. What's left of Linux waits on KompozR (the list under [Linux](#linux)).
 
 **Waiting on KompozR**
-- KompozR's transformer, to replace Media3 Transformer and to do the video editor's next stages: text, aspect ratio
-  and crop, several clips and music. I'm not writing those on Media3 only to rewrite them later.
 - Linux's remaining pieces, listed under [Linux](#linux), most of them in KompozR's stage 19.
 
 **Next**
+- The video editor's next stages on KompozR's transformer: text, aspect ratio and crop, several clips and music.
 - Maybe AirLink's local API (one JSON line per request, the same on Android, Linux and Windows): sending from Linux
   too, and looking through another device's pictures.
 - Later: people albums, text recognition, duplicate cleanup, sky replacement, portrait blur, a locked album, and heavy

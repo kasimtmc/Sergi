@@ -245,16 +245,13 @@ impl Bridge for Android {
         .filter(|&id| id >= 0)
     }
 
-    fn export_video(&self, spec: &str, name: &str) -> Option<i64> {
-        self.call(c"exportVideo", c"([B[B)J", |env, obj, m| {
-            let (s, n) = (env.new_bytes(spec.as_bytes())?, env.new_bytes(name.as_bytes())?);
-            env.call_long(obj, m, &[jvalue::from(s.object()), jvalue::from(n.object())])
+    fn insert_video(&self, file: &Path, source: &MediaItem, name: &str) -> Option<i64> {
+        self.call(c"insertVideoFile", c"([BJ[B)J", |env, obj, m| {
+            let f = env.new_bytes(file.to_string_lossy().as_bytes())?;
+            let n = env.new_bytes(name.as_bytes())?;
+            env.call_long(obj, m, &[jvalue::from(f.object()), jvalue::from(source.id), jvalue::from(n.object())])
         })
         .filter(|&id| id >= 0)
-    }
-
-    fn export_progress(&self) -> f32 {
-        self.call(c"exportProgress", c"()F", |env, obj, m| env.call_float(obj, m, &[])).unwrap_or(0.0)
     }
 
     fn video_location(&self, path: &str) -> Option<(f64, f64)> {

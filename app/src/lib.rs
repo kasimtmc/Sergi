@@ -22,6 +22,7 @@ pub mod state;
 pub mod stickers;
 pub mod thumbs;
 pub mod ui;
+pub mod video_export;
 pub mod vault;
 pub mod watermark;
 

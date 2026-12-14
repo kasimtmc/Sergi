@@ -1,0 +1,142 @@
+//! A video's edit exported by KompozR's transformer (Media3 Transformer's API, re-encoded to HEVC; HDR kept, the
+//! colour table applied in it too): the edit as a composition, and its run.
+
+use crate::platform::bridge;
+use gallery_edit::video::VideoEdit;
+use gallery_index::MediaItem as Item;
+use kompoz::media_transformer::effect::{Effect, ScaleAndRotateTransformation, SingleColorLut};
+use kompoz::media_transformer::{
+    ChannelMixingAudioProcessor, ChannelMixingMatrix, ClippingConfiguration, Composition, ConstantSpeedProvider,
+    EditedMediaItem, EditedMediaItemSequence, Effects, ListenerFns, MediaItem, ProgressHolder, ProgressState,
+    Transformer, VIDEO_H265,
+};
+use kompoz::prelude::*;
+use std::cell::Cell;
+use std::rc::Rc;
+
+/// On the UI thread: the edit of `item` exported and put next to it under `name`, `progress` (0..1) told as it goes.
+/// The new video's id, or none.
+pub async fn export(edit: &VideoEdit, item: &Item, name: &str, progress: MutableState<f32>) -> Option<i64> {
+    let composition = composition(edit, &crate::player::own::uri_of(&item.path))
+        .inspect_err(|e| crate::platform::log(&format!("export: {e}")))
+        .ok()?;
+    let out = bridge().cache_dir().join("exported-video.mp4");
+    let _ = std::fs::remove_file(&out);
+    let finished: Rc<Cell<Option<bool>>> = Rc::default();
+    let (ok, failed) = (finished.clone(), finished.clone());
+    // (always HEVC: HDR10 and HLG are kept in it)
+    let transformer = Transformer::Builder()
+        .set_video_mime_type(VIDEO_H265)
+        .add_listener(Rc::new(ListenerFns {
+            on_completed: Some(Box::new(move |_, _| ok.set(Some(true)))),
+            on_error: Some(Box::new(move |_, _, e| {
+                crate::platform::log(&format!("export failed: {} {}", e.get_error_code_name(), e.message));
+                failed.set(Some(false));
+            })),
+            ..Default::default()
+        }))
+        .build();
+    transformer.start(composition, out.to_string_lossy().into_owned());
+    let mut holder = ProgressHolder::default();
+    while finished.get().is_none() {
+        if transformer.get_progress(&mut holder) == ProgressState::Available {
+            progress.set(holder.progress as f32 / 100.0);
+        }
+        delay(250).await;
+    }
+    let (item, name, file) = (item.clone(), name.to_string(), out.clone());
+    let id = match finished.get() {
+        Some(true) => with_context_background(Dispatchers::IO, move || async move { bridge().insert_video(&file, &item, &name) }).await,
+        _ => None,
+    };
+    let _ = std::fs::remove_file(&out);
+    id
+}
+
+/// The edit of the video at `source` (a path) as KompozR's composition: its parts one after another, each a clip of
+/// the source at its speed and volume, all turned, muted and coloured alike. HDR stays HDR. An error: the colour
+/// table couldn't be made.
+pub fn composition(edit: &VideoEdit, source: &str) -> Result<Composition, String> {
+    let mut video: Vec<Effect> = Vec::new();
+    let turn = edit.quarter_turns.rem_euclid(4) * 90;
+    if turn != 0 {
+        // (Media3 turns counter-clockwise)
+        video.push(ScaleAndRotateTransformation::Builder().set_rotation_degrees(((360 - turn) % 360) as f32).build().into());
+    }
+    if edit.has_color() {
+        video.push(SingleColorLut::create_from_cube_text(&edit.color_cube())?.into());
+    }
+    let items = edit
+        .segments
+        .iter()
+        .map(|s| {
+            let clip = ClippingConfiguration::Builder()
+                .set_start_position_ms(s.source_in.round() as i64)
+                .set_end_position_ms(s.source_out.round() as i64)
+                .build();
+            let mut audio = Vec::new();
+            if !edit.mute && s.volume != 1.0 {
+                let mut mixer = ChannelMixingAudioProcessor::new();
+                for channels in 1..=8 {
+                    mixer.put_channel_mixing_matrix(ChannelMixingMatrix::create(channels, channels).scale_by(s.volume));
+                }
+                audio.push(Effects::processor(mixer));
+            }
+            let item = EditedMediaItem::Builder(MediaItem::Builder().set_uri(source).set_clipping_configuration(clip).build())
+                .set_remove_audio(edit.mute)
+                .set_effects(Effects::new(audio, video.clone()));
+            if s.speed != 1.0 { item.set_speed(ConstantSpeedProvider(s.speed)) } else { item }.build()
+        })
+        .collect();
+    Ok(Composition::Builder(vec![EditedMediaItemSequence::new(items, false)]).build())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kompoz::media_transformer::HdrMode;
+
+    fn edit() -> VideoEdit {
+        let mut e = VideoEdit::new(10_000.0);
+        e.split_at(4_000.0).unwrap();
+        e.segments[1].speed = 2.0;
+        e.segments[1].volume = 0.5;
+        e.set_in(0, 1_000.0);
+        e
+    }
+
+    #[test]
+    fn each_part_is_a_clip_of_the_source_at_its_speed_and_volume() {
+        let c = composition(&edit(), "/storage/emulated/0/DCIM/a.mp4").unwrap();
+        assert_eq!(c.hdr_mode, HdrMode::KeepHdr);
+        assert_eq!(c.sequences.len(), 1);
+        let items = &c.sequences[0].edited_media_items;
+        assert_eq!(items.len(), 2);
+        let clip = |i: usize| &items[i].media_item.clipping_configuration;
+        assert_eq!((clip(0).start_position_ms, clip(0).end_position_ms), (1_000, 4_000));
+        assert_eq!((clip(1).start_position_ms, clip(1).end_position_ms), (4_000, 10_000));
+        assert!(items.iter().all(|i| i.media_item.uri == "/storage/emulated/0/DCIM/a.mp4" && !i.remove_audio));
+        // (speed 1 and full volume: nothing to do)
+        assert!(items[0].speed_provider.is_none() && items[0].effects.audio_processors.is_empty());
+        assert_eq!(items[1].speed_provider.as_ref().unwrap().get_speed(0), 2.0);
+        assert_eq!(items[1].effects.audio_processors.len(), 1);
+        assert!(items.iter().all(|i| i.effects.video_effects.is_empty()));
+    }
+
+    #[test]
+    fn the_turn_mute_and_colours_go_to_every_part() {
+        let mut e = edit();
+        e.quarter_turns = 1;
+        e.mute = true;
+        e.adjust.saturation = 0.5;
+        let c = composition(&e, "a.mp4").unwrap();
+        for item in &c.sequences[0].edited_media_items {
+            assert!(item.remove_audio && item.effects.audio_processors.is_empty());
+            match item.effects.video_effects.as_slice() {
+                // (a quarter turn clockwise: Media3 turns counter-clockwise)
+                [Effect::ScaleAndRotate(t), Effect::Lut(_)] => assert_eq!(t.rotation_degrees, 270.0),
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+}

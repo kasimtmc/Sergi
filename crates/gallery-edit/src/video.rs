@@ -191,31 +191,6 @@ impl VideoEdit {
     pub fn is_lossless(&self) -> bool {
         self.segments.len() == 1 && self.segments[0].speed == 1.0 && self.segments[0].volume == 1.0 && !self.has_color()
     }
-
-    /// The edit as the platform's exporter reads it (JSON): the source's id, the parts, the turn, mute, and the colour
-    /// table's `.cube` file (`lut`) when its colours change.
-    pub fn to_json(&self, source_id: i64, lut: Option<&str>) -> String {
-        let parts: Vec<String> = self
-            .segments
-            .iter()
-            .map(|s| {
-                format!(
-                    "{{\"in\":{},\"out\":{},\"speed\":{},\"volume\":{}}}",
-                    s.source_in.round() as i64,
-                    s.source_out.round() as i64,
-                    s.speed,
-                    s.volume
-                )
-            })
-            .collect();
-        let lut = lut.map_or(String::new(), |p| format!(",\"lut\":\"{}\"", p.replace('\\', "\\\\").replace('"', "\\\"")));
-        format!(
-            "{{\"id\":{source_id},\"parts\":[{}],\"rotation\":{},\"mute\":{}{lut}}}",
-            parts.join(","),
-            self.quarter_turns.rem_euclid(4) * 90,
-            self.mute
-        )
-    }
 }
 
 #[cfg(test)]
@@ -261,14 +236,6 @@ mod tests {
         assert!(e.is_lossless());
         e.segments[0].volume = 0.5;
         assert!(!e.is_lossless());
-    }
-
-    #[test]
-    fn json_for_the_exporter() {
-        let mut e = VideoEdit::new(2_000.0);
-        e.quarter_turns = 1;
-        assert_eq!(e.to_json(7, None), r#"{"id":7,"parts":[{"in":0,"out":2000,"speed":1,"volume":1}],"rotation":90,"mute":false}"#);
-        assert!(e.to_json(7, Some("/c/a.cube")).ends_with(r#","lut":"/c/a.cube"}"#));
     }
 
     #[test]

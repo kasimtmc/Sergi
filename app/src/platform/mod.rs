@@ -145,14 +145,10 @@ pub trait Bridge: Send + Sync {
     fn edit_video(&self, _item: &MediaItem, _start_ms: i64, _end_ms: i64, _rotation: i32, _mute: bool, _name: &str) -> Option<i64> {
         None
     }
-    /// A video's edit (gallery-edit's VideoEdit as JSON) exported re-encoded, next to its source under `name`: its
-    /// id, or none. Blocks: call it on a worker.
-    fn export_video(&self, _spec: &str, _name: &str) -> Option<i64> {
+    /// An exported video `file` put in the library next to `source` (its folder, its date taken) under `name`: its id,
+    /// or none. Blocks: call it on a worker.
+    fn insert_video(&self, _file: &std::path::Path, _source: &MediaItem, _name: &str) -> Option<i64> {
         None
-    }
-    /// How far the running export is, 0..1.
-    fn export_progress(&self) -> f32 {
-        0.0
     }
     /// A video's place (latitude, longitude) as its container says, if it says.
     fn video_location(&self, _path: &str) -> Option<(f64, f64)> {
