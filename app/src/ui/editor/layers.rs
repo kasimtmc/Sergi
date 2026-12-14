@@ -726,8 +726,14 @@ fn PageBody(history: MutableState<History>, ui: LayerUi, items: Arc<[MediaItem]>
 /// The library's photos, newest first, to pick one.
 #[kompozable]
 pub(crate) fn PhotoGrid(items: Arc<[MediaItem]>, on_pick: Rc<dyn Fn(MediaItem)>) {
-    let photos: Rc<Vec<MediaItem>> = remember_keyed(Arc::as_ptr(&items) as *const u8 as usize, || {
-        let mut v: Vec<MediaItem> = items.iter().filter(|i| !i.trashed && i.kind == MediaKind::Image).cloned().collect();
+    MediaGrid(items, MediaKind::Image, on_pick);
+}
+
+/// The library's photos or videos (`kind`), newest first, to pick one.
+#[kompozable]
+pub(crate) fn MediaGrid(items: Arc<[MediaItem]>, kind: MediaKind, on_pick: Rc<dyn Fn(MediaItem)>) {
+    let photos: Rc<Vec<MediaItem>> = remember_keyed((Arc::as_ptr(&items) as *const u8 as usize, kind), || {
+        let mut v: Vec<MediaItem> = items.iter().filter(|i| !i.trashed && !i.offline && i.kind == kind).cloned().collect();
         v.sort_by_key(|i| std::cmp::Reverse(i.sort_time_ms()));
         Rc::new(v)
     });

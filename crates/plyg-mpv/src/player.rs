@@ -35,6 +35,8 @@ pub struct PlayerState {
     pub error: Option<String>,
     pub ended: bool,
     pub loaded: bool,
+    /// The file being played (mpv's `path`), if any.
+    pub path: Option<String>,
 }
 
 impl Default for PlayerState {
@@ -51,13 +53,14 @@ impl Default for PlayerState {
             error: None,
             ended: false,
             loaded: false,
+            path: None,
         }
     }
 }
 
 /// The names [`PlayerState::apply`] reads: observe these.
 pub const OBSERVED: &[&str] =
-    &["time-pos", "duration", "pause", "paused-for-cache", "speed", "eof-reached", "track-list", "video-params"];
+    &["time-pos", "duration", "pause", "paused-for-cache", "speed", "eof-reached", "track-list", "video-params", "path"];
 
 fn ms(v: &PropValue) -> Option<i64> {
     if let PropValue::Double(s) = v { Some((s * 1000.0).round() as i64) } else { None }
@@ -86,6 +89,14 @@ impl PlayerState {
             Event::EndFile { error: Some(e) } => self.error = Some(e.clone()),
             Event::PropertyChanged { name, value } => match name.as_str() {
                 "time-pos" => self.position_ms = ms(value).unwrap_or(self.position_ms),
+                "path" => {
+                    let path = if let PropValue::Str(p) = value { Some(p.clone()) } else { None };
+                    // (another file: where it is, not known until it says)
+                    if path.is_some() && path != self.path {
+                        self.position_ms = -1;
+                    }
+                    self.path = path;
+                }
                 "duration" => self.duration_ms = ms(value).unwrap_or(0),
                 "pause" => self.paused = matches!(value, PropValue::Flag(true)),
                 "paused-for-cache" => self.buffering = matches!(value, PropValue::Flag(true)),

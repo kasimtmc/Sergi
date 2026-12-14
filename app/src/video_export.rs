@@ -5,7 +5,7 @@ use crate::platform::bridge;
 use gallery_edit::video::VideoEdit;
 use gallery_index::MediaItem as Item;
 use kompoz::media_transformer::effect::{
-    Crop, Effect, OverlayEffect, ScaleAndRotateTransformation, SingleColorLut, StaticOverlaySettings, TextOverlay, TextureOverlay,
+    Crop, Effect, OverlayEffect, Presentation, ScaleAndRotateTransformation, SingleColorLut, StaticOverlaySettings, TextOverlay, TextureOverlay,
 };
 use kompoz::media_transformer::{
     ChannelMixingAudioProcessor, ChannelMixingMatrix, ClippingConfiguration, Composition, ConstantSpeedProvider,
@@ -71,6 +71,12 @@ pub fn composition(edit: &VideoEdit, source: &str, frame: (f32, f32)) -> Result<
         // (normalized device coordinates: −1..1, y up)
         video.push(Crop::new(2.0 * r.x - 1.0, 2.0 * (r.x + r.w) - 1.0, 1.0 - 2.0 * (r.y + r.h), 1.0 - 2.0 * r.y).into());
     }
+    if edit.segments.iter().any(|s| s.clip != 0) {
+        // (clips of other sizes fitted into the frame of the video edited, as it comes out)
+        let r = edit.shown_crop().unwrap_or(gallery_edit::Rect01 { x: 0.0, y: 0.0, w: 1.0, h: 1.0 });
+        let even = |v: f32| ((v.round() as i32) & !1).max(2);
+        video.push(Presentation::create_for_width_and_height(even(frame.0 * r.w), even(frame.1 * r.h), Presentation::LAYOUT_SCALE_TO_FIT).into());
+    }
     if edit.has_color() {
         video.push(SingleColorLut::create_from_cube_text(&edit.color_cube())?.into());
     }
@@ -84,24 +90,43 @@ pub fn composition(edit: &VideoEdit, source: &str, frame: (f32, f32)) -> Result<
                 .build();
             let mut audio = Vec::new();
             if !edit.mute && s.volume != 1.0 {
-                let mut mixer = ChannelMixingAudioProcessor::new();
-                for channels in 1..=8 {
-                    mixer.put_channel_mixing_matrix(ChannelMixingMatrix::create(channels, channels).scale_by(s.volume));
-                }
-                audio.push(Effects::processor(mixer));
+                audio.push(volume(s.volume));
             }
-            let item = EditedMediaItem::Builder(MediaItem::Builder().set_uri(source).set_clipping_configuration(clip).build())
+            let uri = match s.clip {
+                0 => source.to_string(),
+                c => crate::player::own::uri_of(&edit.clips[c - 1].path),
+            };
+            let item = EditedMediaItem::Builder(MediaItem::Builder().set_uri(uri).set_clipping_configuration(clip).build())
                 .set_remove_audio(edit.mute)
                 .set_effects(Effects::new(audio, video.clone()));
             if s.speed != 1.0 { item.set_speed(ConstantSpeedProvider(s.speed)) } else { item }.build()
         })
         .collect();
+    let mut sequences = vec![EditedMediaItemSequence::new(items, false)];
+    if let Some(m) = &edit.music {
+        // (looped under the whole while it is shorter, cut at its end)
+        let audio = if m.volume != 1.0 { vec![volume(m.volume)] } else { Vec::new() };
+        let song = EditedMediaItem::Builder(MediaItem::Builder().set_uri(crate::player::own::uri_of(&m.path)).build())
+            .set_remove_video(true)
+            .set_effects(Effects::new(audio, Vec::new()))
+            .build();
+        sequences.push(EditedMediaItemSequence::new(vec![song], true));
+    }
     let mut whole = Vec::new();
     let overlays = texts(edit, frame);
     if !overlays.is_empty() {
         whole.push(OverlayEffect::new(overlays).into());
     }
-    Ok(Composition::Builder(vec![EditedMediaItemSequence::new(items, false)]).set_effects(Effects::new(Vec::new(), whole)).build())
+    Ok(Composition::Builder(sequences).set_effects(Effects::new(Vec::new(), whole)).build())
+}
+
+/// The sound scaled by `v` (0..2), whatever its channels.
+fn volume(v: f32) -> std::sync::Arc<std::sync::Mutex<dyn kompoz::media_transformer::AudioProcessor>> {
+    let mut mixer = ChannelMixingAudioProcessor::new();
+    for channels in 1..=8 {
+        mixer.put_channel_mixing_matrix(ChannelMixingMatrix::create(channels, channels).scale_by(v));
+    }
+    Effects::processor(mixer)
 }
 
 /// The texts as overlays of the picture as it comes out (`frame`, cropped), each at its time and place.
@@ -196,6 +221,45 @@ mod tests {
         assert_eq!(text.style.font_size.value(), 96.0);
         // nothing over the picture without texts
         assert!(composition(&edit(), "a.mp4", (1080.0, 1920.0)).unwrap().effects.video_effects.is_empty());
+    }
+
+    #[test]
+    fn parts_of_other_clips_read_their_own_files_all_fitted_to_one_frame() {
+        let mut e = VideoEdit::new(10_000.0);
+        e.crop = Some(gallery_edit::Rect01 { x: 0.0, y: 0.0, w: 0.5, h: 1.0 });
+        e.add_clip("/b.mp4".into(), 4_000.0);
+        let c = composition(&e, "a.mp4", (1920.0, 1080.0)).unwrap();
+        let items = &c.sequences[0].edited_media_items;
+        assert_eq!(items[0].media_item.uri, "a.mp4");
+        assert_eq!(items[1].media_item.uri, "/b.mp4");
+        for item in items {
+            match item.effects.video_effects.as_slice() {
+                // (the cropped picture of the video edited: 960 × 1080)
+                [Effect::Crop(_), Effect::Presentation(p)] => assert_eq!((p.width, p.height), (Some(960), Some(1080))),
+                other => panic!("{other:?}"),
+            }
+        }
+        // one video alone: its own size
+        let c = composition(&edit(), "a.mp4", (1920.0, 1080.0)).unwrap();
+        assert!(!c.sequences[0].edited_media_items[0].effects.video_effects.iter().any(|x| matches!(x, Effect::Presentation(_))));
+    }
+
+    #[test]
+    fn music_is_a_second_looping_sequence_of_its_sound() {
+        let mut e = VideoEdit::new(10_000.0);
+        e.music = Some(gallery_edit::video::Music { path: "/song.m4a".into(), volume: 0.5 });
+        let c = composition(&e, "a.mp4", (1920.0, 1080.0)).unwrap();
+        assert_eq!(c.sequences.len(), 2);
+        let music = &c.sequences[1];
+        assert!(music.is_looping);
+        let item = &music.edited_media_items[0];
+        assert_eq!(item.media_item.uri, "/song.m4a");
+        assert!(item.remove_video && !item.remove_audio);
+        assert_eq!(item.effects.audio_processors.len(), 1);
+        // full volume: as it is
+        e.music.as_mut().unwrap().volume = 1.0;
+        let c = composition(&e, "a.mp4", (1920.0, 1080.0)).unwrap();
+        assert!(c.sequences[1].edited_media_items[0].effects.audio_processors.is_empty());
     }
 
     #[test]

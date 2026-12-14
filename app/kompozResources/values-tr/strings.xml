@@ -301,6 +301,12 @@
     <string name="layer_text_hint">Bir şey yaz</string>
     <string name="video_text_from">Burada başlar</string>
     <string name="video_text_to">Burada biter</string>
+    <string name="video_add_clip">Video ekle</string>
+    <string name="video_earlier">Öne</string>
+    <string name="video_later">Arkaya</string>
+    <string name="video_music">Müzik</string>
+    <string name="video_music_pick">Müzik seç</string>
+    <string name="video_music_remove">Müziği kaldır</string>
     <string name="layer_cutout_needs_model">Kesip eklemek için arka plan modeli gerekiyor: Yapay zekâ bölümünden (Arka planı kaldır) indir.</string>
     <string name="layer_cutout_failed">Bu fotoğraftan kesilecek bir şey bulunamadı.</string>
     <string name="blend_normal">Normal</string>

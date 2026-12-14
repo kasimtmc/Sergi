@@ -100,3 +100,16 @@ fn speeds_and_next_speed() {
     assert_eq!(next_speed(1.0), 1.25);
     assert_eq!(next_speed(4.0), 0.25);
 }
+
+#[test]
+fn another_file_forgets_the_last_ones_position() {
+    let mut s = PlayerState::default();
+    s.apply(&changed("path", PropValue::Str("/a.mp4".into())));
+    s.apply(&changed("time-pos", PropValue::Double(8.0)));
+    assert_eq!((s.path.as_deref(), s.position_ms), (Some("/a.mp4"), 8_000));
+    // (its position is not known until the new file says it)
+    s.apply(&changed("path", PropValue::Str("/b.mp4".into())));
+    assert_eq!((s.path.as_deref(), s.position_ms), (Some("/b.mp4"), -1));
+    s.apply(&changed("time-pos", PropValue::Double(2.0)));
+    assert_eq!(s.position_ms, 2_000);
+}

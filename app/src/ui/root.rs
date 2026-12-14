@@ -256,7 +256,7 @@ pub fn Root() {
             });
             // (a video: its own editor)
             if item.kind == gallery_index::MediaKind::Video {
-                crate::ui::video_editor::VideoEditor(item.clone(), on_close);
+                crate::ui::video_editor::VideoEditor(item.clone(), items.clone(), on_close);
             } else {
                 MaterialTheme(color_scheme = crate::settings::dark_scheme(), content = || Editor(item.clone(), items.clone(), on_close.clone()));
             }

@@ -181,6 +181,7 @@ impl Engine for Kompoz {
             error: p.error().map(|e| e.message()),
             ended: self.ended.get(),
             loaded: p.has_media(),
+            path: None,
         }
     }
 

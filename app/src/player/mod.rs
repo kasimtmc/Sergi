@@ -53,6 +53,8 @@ fn options() -> Vec<(&'static str, String)> {
 pub struct Player {
     mpv: Mpv,
     pub state: MutableState<PlayerState>,
+    /// The file last asked for (it may not be playing yet).
+    opened: std::cell::RefCell<Option<String>>,
 }
 
 impl Player {
@@ -75,20 +77,41 @@ impl Player {
         for name in OBSERVED {
             mpv.observe(name);
         }
-        Ok(Player { mpv, state })
+        Ok(Player { mpv, state, opened: Default::default() })
     }
 
     /// A file path, or `fd://N` (a file another app gave).
     pub fn open(&self, source: &str) {
+        *self.opened.borrow_mut() = Some(source.to_string());
         let _ = self.mpv.command(&["loadfile", source]);
+    }
+
+    /// The file last asked for, and whether it is the one playing now (its position is its own).
+    pub fn opened(&self) -> (Option<String>, bool) {
+        let asked = self.opened.borrow().clone();
+        let playing = asked.is_some() && self.state.get().path == asked;
+        (asked, playing)
+    }
+
+    /// `source` at `ms` in: a seek when it is the file asked for last, else that file opened there.
+    pub fn go_to(&self, source: &str, ms: i64) {
+        if self.opened.borrow().as_deref() == Some(source) {
+            self.seek_to(ms);
+        } else {
+            self.open_at(source, ms);
+        }
     }
 
     /// A file path or `fd://N`, from `ms` in.
     pub fn open_at(&self, source: &str, ms: i64) {
-        if ms > 0 {
-            let _ = self.mpv.set_property("start", &format!("{:.3}", ms as f64 / 1000.0));
-        }
+        // (set every time: mpv keeps it for the files after)
+        let _ = self.mpv.set_property("start", &format!("{:.3}", ms.max(0) as f64 / 1000.0));
         self.open(source);
+    }
+
+    /// Only the sound: no picture, not even a song's cover.
+    pub fn sound_only(&self) {
+        let _ = self.mpv.set_property("vid", "no");
     }
 
     /// Stops playing and unloads the file (the screen closing: nothing plays on, whoever still holds the player).

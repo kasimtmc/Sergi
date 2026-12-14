@@ -12,6 +12,8 @@ pub struct Segment {
     pub speed: f32,
     /// 0 (silent) to 2.
     pub volume: f32,
+    /// Which video it is of: 0 the one edited, else [`VideoEdit::clips`]' one before it.
+    pub clip: usize,
 }
 
 impl Segment {
@@ -46,6 +48,21 @@ pub struct VideoText {
     pub to: f32,
 }
 
+/// Another video whose parts are in the edit.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Clip {
+    pub path: String,
+    /// ms
+    pub length: f32,
+}
+
+/// A sound under the whole video (looped while it is shorter), at a volume (0..1).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Music {
+    pub path: String,
+    pub volume: f32,
+}
+
 /// How long a text added shows (ms).
 pub const TEXT_LENGTH: f32 = 3_000.0;
 
@@ -67,13 +84,16 @@ pub struct VideoEdit {
     /// The part of the picture kept, as fractions of the picture as shown (turned); none: all of it.
     pub crop: Option<Rect01>,
     pub texts: Vec<VideoText>,
+    /// The other videos parts are of (a part's `clip` 1 is the first).
+    pub clips: Vec<Clip>,
+    pub music: Option<Music>,
 }
 
 impl VideoEdit {
     /// The whole video, unchanged.
     pub fn new(source_length: f32) -> VideoEdit {
         VideoEdit {
-            segments: vec![Segment { source_in: 0.0, source_out: source_length, speed: 1.0, volume: 1.0 }],
+            segments: vec![Segment { source_in: 0.0, source_out: source_length, speed: 1.0, volume: 1.0, clip: 0 }],
             quarter_turns: 0,
             mute: false,
             source_length,
@@ -82,6 +102,8 @@ impl VideoEdit {
             filter_strength: 1.0,
             crop: None,
             texts: Vec::new(),
+            clips: Vec::new(),
+            music: None,
         }
     }
 
@@ -207,11 +229,34 @@ impl VideoEdit {
         s.source_in = source.clamp(0.0, s.source_out - SHORTEST);
     }
 
-    /// Moves part `i`'s end (source ms), within the source and its start.
+    /// Moves part `i`'s end (source ms), within its video and its start.
     pub fn set_out(&mut self, i: usize, source: f32) {
-        let max = self.source_length;
+        let max = self.clip_length(self.segments[i].clip);
         let s = &mut self.segments[i];
         s.source_out = source.clamp(s.source_in + SHORTEST, max);
+    }
+
+    /// How long video `clip` is (ms): 0 the one edited.
+    pub fn clip_length(&self, clip: usize) -> f32 {
+        if clip == 0 { self.source_length } else { self.clips.get(clip - 1).map_or(0.0, |c| c.length) }
+    }
+
+    /// Another video (`length` ms) added whole at the end: its part's index.
+    pub fn add_clip(&mut self, path: String, length: f32) -> usize {
+        self.clips.push(Clip { path, length });
+        self.segments.push(Segment { source_in: 0.0, source_out: length, speed: 1.0, volume: 1.0, clip: self.clips.len() });
+        self.segments.len() - 1
+    }
+
+    /// Part `i` moved `by` places (−1: before the one before it); whether it could be.
+    pub fn move_part(&mut self, i: usize, by: isize) -> bool {
+        let j = i as isize + by;
+        if i >= self.segments.len() || j < 0 || j as usize >= self.segments.len() {
+            return false;
+        }
+        let s = self.segments.remove(i);
+        self.segments.insert(j as usize, s);
+        true
     }
 
     /// A text added in the middle of the picture, white and bold, shown from `at` (ms of the edit) for
@@ -262,6 +307,8 @@ impl VideoEdit {
     /// Nothing but cutting, turning and muting of one part: written without re-encoding.
     pub fn is_lossless(&self) -> bool {
         self.segments.len() == 1
+            && self.segments[0].clip == 0
+            && self.music.is_none()
             && self.segments[0].speed == 1.0
             && self.segments[0].volume == 1.0
             && !self.has_color()
@@ -346,6 +393,47 @@ mod tests {
         e.set_out(0, 2_000.0);
         let shown: Vec<_> = e.shown_texts().map(|t| (t.from, t.to)).collect();
         assert_eq!(shown, vec![(1_000.0, 2_000.0)]);
+    }
+
+    #[test]
+    fn another_clip_is_added_whole_at_the_end_and_trimmed_within_itself() {
+        let mut e = VideoEdit::new(10_000.0);
+        let i = e.add_clip("/b.mp4".into(), 4_000.0);
+        assert_eq!(i, 1);
+        assert_eq!(e.clips, vec![Clip { path: "/b.mp4".into(), length: 4_000.0 }]);
+        assert_eq!((e.segments[1].clip, e.segments[1].source_in, e.segments[1].source_out), (1, 0.0, 4_000.0));
+        assert_eq!(e.length(), 14_000.0);
+        assert_eq!(e.clip_length(0), 10_000.0);
+        assert_eq!(e.clip_length(1), 4_000.0);
+        // (its end can't go past its own length, the source's longer)
+        e.set_out(1, 9_000.0);
+        assert_eq!(e.segments[1].source_out, 4_000.0);
+        // a split keeps the clip
+        let j = e.split_at(12_000.0).unwrap();
+        assert_eq!(e.segments[j].clip, 1);
+        assert!(!e.is_lossless());
+    }
+
+    #[test]
+    fn a_part_moves_before_or_after_its_neighbour() {
+        let mut e = VideoEdit::new(10_000.0);
+        e.add_clip("/b.mp4".into(), 4_000.0);
+        assert!(e.move_part(1, -1));
+        assert_eq!((e.segments[0].clip, e.segments[1].clip), (1, 0));
+        assert!(!e.move_part(0, -1));
+        assert!(!e.move_part(1, 1));
+        // a lone part of another clip is not lossless either
+        let mut f = VideoEdit::new(10_000.0);
+        f.add_clip("/b.mp4".into(), 4_000.0);
+        f.delete(0);
+        assert!(!f.is_lossless());
+    }
+
+    #[test]
+    fn music_plays_under_the_video() {
+        let mut e = VideoEdit::new(10_000.0);
+        e.music = Some(Music { path: "/song.m4a".into(), volume: 0.8 });
+        assert!(!e.is_lossless());
     }
 
     #[test]
