@@ -1,5 +1,6 @@
-//! The search screen: a text ("kedi", "deniz kenarı", "a birthday cake"), the photos and videos closest to it best
-//! first (the index's: `crate::search`), how far the index has come while it is still making its vectors.
+//! The search screen: a text ("kedi", "deniz kenarı", "a birthday cake"), the photos with its words in them first
+//! (`crate::texts`), then the photos and videos closest to it best first (the index's: `crate::search`), how far the
+//! index has come while it is still making its vectors.
 
 use crate::Res;
 use crate::state::Library;
@@ -23,7 +24,7 @@ pub fn SearchScreen(library: Library, columns: MutableState<u32>, on_open: OnOpe
     });
     // (searched a moment after the typing stops)
     let text = query.get();
-    let (fd, er) = (found.clone(), error.clone());
+    let (fd, er, all) = (found.clone(), error.clone(), library.items.clone());
     LaunchedEffect(text.clone(), async move {
         let t = text.trim().to_string();
         if t.is_empty() {
@@ -31,12 +32,23 @@ pub fn SearchScreen(library: Library, columns: MutableState<u32>, on_open: OnOpe
             return;
         }
         delay(350).await;
-        let q = t.clone();
-        let result = with_context_background(Dispatchers::Default, move || async move { crate::search::find(&q) }).await;
+        let (q, all) = (t.clone(), all.clone());
+        let result = with_context_background(Dispatchers::Default, move || async move {
+            // the photos with the words in them first (in the library's order), then what looks like it
+            let at: HashMap<i64, usize> = all.iter().enumerate().map(|(i, m)| (m.id, i)).collect();
+            let mut ids = crate::texts::find(&q);
+            ids.sort_by_key(|id| at.get(id).copied().unwrap_or(usize::MAX));
+            if crate::search::available() {
+                let seen: std::collections::HashSet<i64> = ids.iter().copied().collect();
+                ids.extend(crate::search::find(&q)?.into_iter().map(|(id, _)| id).filter(|id| !seen.contains(id)));
+            }
+            Ok::<_, String>(ids)
+        })
+        .await;
         match result {
-            Ok(r) => {
+            Ok(ids) => {
                 er.set(None);
-                fd.set((t, r.into_iter().map(|(id, _)| id).collect()));
+                fd.set((t, ids));
             }
             Err(e) => er.set(Some(e)),
         }
@@ -111,7 +123,10 @@ pub fn SearchScreen(library: Library, columns: MutableState<u32>, on_open: OnOpe
                                 }
                             },
                         );
-                        return;
+                        // (the photos found by their words still shown)
+                        if entries.is_empty() {
+                            return;
+                        }
                     }
                     if progress.total > 0 && progress.done < progress.total {
                         Text(

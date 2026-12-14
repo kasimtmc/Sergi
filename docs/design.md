@@ -154,6 +154,11 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
   `cache/search/<id>_<modified>.vec` (3 KB each, about 61 MB in memory for 20 000 items). A query matches in Turkish
   or English; "İSTANBUL" and "istanbul" are the same. I picked SigLIP 2 for speed: mSigLIP B/16 is better in Turkish
   but four to five times slower, nllb-clip is non-commercial.
+- **Text in photos** (`texts.rs`; the viewer's More → Read text): once its models are on the phone, every photo's
+  text is read in the background from a 1280 px copy made for it (not kept), newest first, and kept in
+  `cache/texts.tsv`. Search shows the photos with all of the query's words in them first, then SigLIP's; case and
+  Turkish letters don't matter ("seker" finds "Şeker"). The viewer reads the photo itself, at full size, and the text
+  can be selected or copied whole.
 - **Duplicates** (`duplicates.rs`, Albums → More): every photo's 64-bit difference hash (a 9 × 8 grey copy, each pixel
   lighter than its right neighbour or not), made in the background from the same 256 px thumbnail and kept in
   `cache/dupes.tsv`. Hashes at most 6 bits apart are the same photo (saved again, sent back by a messenger, resized,
@@ -377,6 +382,7 @@ and crop still apply and undo goes back past it.
 | Face restoration | YuNet + GFPGAN 1.4 | Each face aligned on FFHQ's 512 template by its five points, restored, put back with feathered edges |
 | Beautify's face points | YuNet | |
 | Content search | SigLIP 2 (int8) | See browsing |
+| Text recognition | PP-OCRv5 mobile det + Latin mobile rec | Text found at most 960 px on the longer side (DBNet's map, boxes over 0.3 joined, kept over a 0.6 mean, grown by area × 1.5 / perimeter); each box read at 48 px high (CTC), lines under a 0.5 score dropped. Upright text only. The Latin reader has Turkish letters |
 
 Only one of the big models (BiRefNet, big-lama, DDColor) stays loaded at a time, and ONNX Runtime's CPU arena is off
 so memory goes back after each run: the phone kills the app around 6 GB. Every tool keeps the picture's alpha.
@@ -485,7 +491,7 @@ there is no MediaStore to ask.
 **Next**
 - Maybe AirLink's local API (one JSON line per request, the same on Android, Linux and Windows): sending from Linux
   too, and looking through another device's pictures.
-- Later: people albums, text recognition, a locked album, and heavy
+- Later: people albums, a locked album, and heavy
   AI work sent to the user's own computer.
 
 **From the code review**

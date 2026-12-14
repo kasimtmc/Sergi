@@ -143,3 +143,15 @@ fn the_sky_is_found_above_the_ground() {
     assert!(mean(10, 150) > 150.0, "sky {}", mean(10, 150));
     assert!(mean(220, 320) < 60.0, "ground {}", mean(220, 320));
 }
+
+#[test]
+fn text_is_read_with_turkish_letters() {
+    let Some(m) = models(&[Model::TextDetect, Model::TextRead, Model::TextDict]) else { return };
+    let img = image::open(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/text.png")).unwrap().to_rgba8();
+    let lines = gallery_ai::text::read(&m, &img).unwrap();
+    let all = gallery_ai::text::joined(&lines);
+    assert_eq!(lines.len(), 2, "{all}");
+    assert!(lines[0].rect.y < lines[1].rect.y);
+    assert_eq!(lines[0].text.trim(), "Merhaba dünya", "{all}");
+    assert_eq!(lines[1].text.trim(), "Şeker 42 TL", "{all}");
+}

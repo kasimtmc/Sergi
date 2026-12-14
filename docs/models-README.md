@@ -29,6 +29,8 @@ size and SHA-256 after download (`SHA256SUMS`).
 | `face_detection_yunet_2023mar.onnx` | face finding | [opencv/opencv_zoo](https://github.com/opencv/opencv_zoo) `models/face_detection_yunet/` (YuNet) | MIT |
 | `gfpgan_v1.4.onnx` | face restoration | [neurobytemind/GFPGANv1.4.onnx](https://huggingface.co/neurobytemind/GFPGANv1.4.onnx) (GFPGAN, TencentARC) | Apache-2.0 |
 | `siglip2_vision_int8.onnx`, `siglip2_text_int8.onnx`, `siglip2_tokenizer.json` | content search | [onnx-community/siglip2-base-patch32-256-ONNX](https://huggingface.co/onnx-community/siglip2-base-patch32-256-ONNX) `onnx/vision_model_int8.onnx`, `onnx/text_model_int8.onnx`, `tokenizer.json` (SigLIP 2, Google) | Apache-2.0 |
+| `ppocrv5_mobile_det.onnx` | text recognition (where) | [ilaylow/PP_OCRv5_mobile_onnx](https://huggingface.co/ilaylow/PP_OCRv5_mobile_onnx) `ppocrv5_det.onnx` (PP-OCRv5 mobile det, PaddlePaddle) | Apache-2.0 |
+| `ppocrv5_latin_rec.onnx`, `ppocrv5_latin_dict.txt` | text recognition (reading) | [monkt/paddleocr-onnx](https://huggingface.co/monkt/paddleocr-onnx) `languages/latin/rec.onnx`, `languages/latin/dict.txt` (PP-OCRv5 Latin mobile rec, PaddlePaddle) | Apache-2.0 |
 | `skyseg.onnx` | sky replacement | [JianyuanWang/skyseg](https://huggingface.co/JianyuanWang/skyseg) (U²-Net trained for skies, [xiongzhu666/Sky-Segmentation-and-Post-processing](https://github.com/xiongzhu666/Sky-Segmentation-and-Post-processing)) | MIT |
 
 **Changed:** the style models declared their input as 224 × 224 only, though their layers take any size. Their graph

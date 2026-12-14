@@ -12,6 +12,7 @@ mod planes;
 pub mod search;
 pub mod select;
 pub mod sky;
+pub mod text;
 pub mod style;
 
 pub use models::{Feature, Model, Models, Style};

@@ -16,6 +16,7 @@ pub mod send;
 pub mod settings;
 pub mod shell;
 pub mod slider;
+pub mod text_sheet;
 pub mod collage;
 pub mod confirm;
 pub mod duplicates;

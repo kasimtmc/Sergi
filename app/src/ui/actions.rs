@@ -155,8 +155,8 @@ fn DeleteSealed(items: Rc<Vec<MediaItem>>, asking: MutableState<bool>, on_done: 
     );
 }
 
-/// The viewer's bar for the item on screen: share, edit, favorite, delete and more (details, AirLink, set as, open
-/// with); in the trash: restore, delete forever.
+/// The viewer's bar for the item on screen: share, edit, favorite, delete and more (details, AirLink, read text, set
+/// as, open with); in the trash: restore, delete forever.
 #[kompozable]
 pub fn ViewerBar(
     item: MediaItem,
@@ -169,7 +169,12 @@ pub fn ViewerBar(
     let picking = remember(|| mutable_state_of(false));
     let menu = remember(|| mutable_state_of(false));
     let deleting = remember(|| mutable_state_of(false));
+    let reading = remember(|| mutable_state_of(false));
     DeleteSealed(one.clone(), deleting.clone(), Rc::new(|| {}));
+    if reading.get() {
+        let r = reading.clone();
+        crate::ui::text_sheet::TextSheet(item.clone(), Rc::new(move || r.set(false)));
+    }
     if picking.get()
         && let Some(status) = airlink.clone()
     {
@@ -216,12 +221,13 @@ pub fn ViewerBar(
             );
             Action(Icons::Outlined::Delete(), string_resource(Res::string::delete()), Rc::new(move || bridge().trash(&c, true)), tint = Color::White);
             // more: details, AirLink, set as, open with
-            let (m, info, it, st, p) = (menu.clone(), on_info.clone(), item.clone(), airlink.clone(), picking.clone());
+            let (m, info, it, st, p, rd) = (menu.clone(), on_info.clone(), item.clone(), airlink.clone(), picking.clone(), reading.clone());
             Box(content = move || {
                 let m1 = m.clone();
                 Action(Icons::Filled::MoreHoriz(), string_resource(Res::string::more_actions()), Rc::new(move || m1.set(true)), tint = Color::White);
                 let (m2, m3, m4, m5, m6) = (m.clone(), m.clone(), m.clone(), m.clone(), m.clone());
-                let (info, it, st, p) = (info.clone(), it.clone(), st.clone(), p.clone());
+                let (info, it, st, p, rd) = (info.clone(), it.clone(), st.clone(), p.clone(), rd.clone());
+                let m7 = m.clone();
                 DropdownMenu(
                     expanded = m.get(),
                     on_dismiss_request = move || m2.set(false),
@@ -245,6 +251,17 @@ pub fn ViewerBar(
                                     m4.set(false);
                                     let p = p.clone();
                                     crate::ui::send::send(&st, std::slice::from_ref(&it), &move || p.set(true));
+                                },
+                            );
+                        }
+                        if it.kind == gallery_index::MediaKind::Image {
+                            let (rd, m7) = (rd.clone(), m7.clone());
+                            DropdownMenuItem(
+                                text = || Text(string_resource(Res::string::text_read())),
+                                leading_icon = Some(Rc::new(|| VectorIcon(Icons::Filled::DocumentScanner(), None)) as Rc<dyn Fn()>),
+                                on_click = move || {
+                                    m7.set(false);
+                                    rd.set(true);
                                 },
                             );
                         }

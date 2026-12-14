@@ -323,6 +323,12 @@
     <string name="sky_sunset">Sunset</string>
     <string name="sky_dusk">Dusk</string>
     <string name="sky_night">Night</string>
+    <string name="text_recognition">Text recognition</string>
+    <string name="text_read">Read text</string>
+    <string name="text_reading">Reading the text…</string>
+    <string name="text_none">No text found in this photo.</string>
+    <string name="text_copy">Copy</string>
+    <string name="text_needs_models">Reading text needs its models (%1$s), downloaded once. Searching finds photos by their words after that.</string>
     <string name="duplicates_none">No duplicates found.</string>
     <string name="duplicates_note">In each group the best copy stays (the first). Tap a picture to change whether it goes.</string>
     <string name="duplicates_looking">Looking: %1$d of %2$d</string>

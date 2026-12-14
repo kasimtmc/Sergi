@@ -41,6 +41,12 @@ pub enum Model {
     /// The sky found (U²-Net trained for skies, xiongzhu666/Sky-Segmentation-and-Post-processing's, the ONNX export
     /// JianyuanWang/skyseg; MIT): 320 × 320.
     SkySeg,
+    /// Text recognition: where the text is (PP-OCRv5 mobile det, DBNet; Apache-2.0).
+    TextDetect,
+    /// Text recognition: the line read (PP-OCRv5 Latin mobile rec, CTC; Apache-2.0).
+    TextRead,
+    /// Text recognition: the reader's characters, one a line.
+    TextDict,
 }
 
 /// The art styles (fast neural style's five).
@@ -58,7 +64,7 @@ impl Style {
 }
 
 impl Model {
-    pub const ALL: [Model; 18] = [
+    pub const ALL: [Model; 21] = [
         Model::BiRefNetLite,
         Model::SamEncoder,
         Model::SamDecoder,
@@ -77,6 +83,9 @@ impl Model {
         Model::SearchText,
         Model::SearchTokenizer,
         Model::SkySeg,
+        Model::TextDetect,
+        Model::TextRead,
+        Model::TextDict,
     ];
 
     /// Big in memory once loaded (hundreds of MB): only one of these is kept at a time.
@@ -104,6 +113,9 @@ impl Model {
             Model::SearchText => "siglip2_text_int8.onnx",
             Model::SearchTokenizer => "siglip2_tokenizer.json",
             Model::SkySeg => "skyseg.onnx",
+            Model::TextDetect => "ppocrv5_mobile_det.onnx",
+            Model::TextRead => "ppocrv5_latin_rec.onnx",
+            Model::TextDict => "ppocrv5_latin_dict.txt",
         }
     }
 
@@ -123,6 +135,9 @@ impl Model {
             Model::SearchText => 283_438_275,
             Model::SearchTokenizer => 34_363_039,
             Model::SkySeg => 175_997_079,
+            Model::TextDetect => 4_826_518,
+            Model::TextRead => 7_862_832,
+            Model::TextDict => 1_634,
         }
     }
 
@@ -146,6 +161,9 @@ impl Model {
             Model::SearchText => "a65f51ba64196b88b58566de1ac8dcc09437701c02094606da70fad27723fbb7",
             Model::SearchTokenizer => "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322",
             Model::SkySeg => "ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39",
+            Model::TextDetect => "1eb7b4f7ab657ebd1c66d5f79bca7497f29768a2e3c15e52daecbba1a8e4a039",
+            Model::TextRead => "614ffc2d6d3902d360fad7f1b0dd455ee45e877069d14c4e51a99dc4ef144409",
+            Model::TextDict => "3c0a8a79b612653c25f765271714f71281e4e955962c153e272b7b8c1d2b13ff",
         }
     }
 }
@@ -232,10 +250,12 @@ pub enum Feature {
     Search,
     /// Sky replacement.
     Sky,
+    /// Text recognition.
+    Text,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 11] = [
+    pub const ALL: [Feature; 12] = [
         Feature::Background,
         Feature::Select,
         Feature::Erase,
@@ -247,6 +267,7 @@ impl Feature {
         Feature::Beauty,
         Feature::Search,
         Feature::Sky,
+        Feature::Text,
     ];
 
     pub fn models(self) -> &'static [Model] {
@@ -268,6 +289,7 @@ impl Feature {
             Feature::Beauty => &[Model::FaceDetect],
             Feature::Search => &[Model::SearchImage, Model::SearchText, Model::SearchTokenizer],
             Feature::Sky => &[Model::SkySeg],
+            Feature::Text => &[Model::TextDetect, Model::TextRead, Model::TextDict],
         }
     }
 

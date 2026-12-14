@@ -322,6 +322,12 @@
     <string name="sky_sunset">Gün batımı</string>
     <string name="sky_dusk">Alacakaranlık</string>
     <string name="sky_night">Gece</string>
+    <string name="text_recognition">Metin tanıma</string>
+    <string name="text_read">Metni oku</string>
+    <string name="text_reading">Metin okunuyor…</string>
+    <string name="text_none">Bu fotoğrafta metin bulunamadı.</string>
+    <string name="text_copy">Kopyala</string>
+    <string name="text_needs_models">Metin okumak için modelleri (%1$s) bir kez indirilir. Sonra arama fotoğrafları içlerindeki yazılarla da bulur.</string>
     <string name="duplicates_none">Kopya bulunamadı.</string>
     <string name="duplicates_note">Her grupta en iyi kopya (ilki) kalır. Gidip gitmeyeceğini değiştirmek için resme dokun.</string>
     <string name="duplicates_looking">Bakılıyor: %1$d / %2$d</string>
