@@ -21,7 +21,11 @@ pub enum Mode {
     Select,
     Brush,
     Styles,
+    Portrait,
 }
+
+/// Portrait blur's strengths (light, medium, strong).
+const PORTRAIT: [f32; 3] = [0.35, 0.65, 1.0];
 
 /// A style's name.
 fn style_name(s: Style) -> String {
@@ -65,6 +69,9 @@ pub enum Action {
     Brush,
     Styles,
     Style(Style),
+    /// Portrait blur: its mode, and one of [`PORTRAIT`]'s strengths (by index).
+    Portraits,
+    Portrait(usize),
     Enhance,
     Upscale,
     Colorize,
@@ -82,7 +89,7 @@ impl Action {
     /// The models it needs (Select brings the eraser's too: its "remove" is what it is mostly for).
     fn features(self) -> &'static [Feature] {
         match self {
-            Action::Background => &[Feature::Background],
+            Action::Background | Action::Portraits | Action::Portrait(_) => &[Feature::Background],
             Action::Select | Action::EraseSelection => &[Feature::Select, Feature::Erase],
             Action::Cut => &[Feature::Select],
             Action::Brush | Action::ApplyBrush => &[Feature::Erase],
@@ -186,6 +193,7 @@ impl Tools {
             Action::Select => Some(Mode::Select),
             Action::Brush => Some(Mode::Brush),
             Action::Styles => Some(Mode::Styles),
+            Action::Portraits => Some(Mode::Portrait),
             _ => None,
         };
         if let Some(mode) = mode
@@ -229,6 +237,11 @@ impl Tools {
             Action::Select => self.set_mode(Mode::Select),
             Action::Brush => self.set_mode(Mode::Brush),
             Action::Styles => self.set_mode(Mode::Styles),
+            Action::Portraits => self.set_mode(Mode::Portrait),
+            Action::Portrait(n) => run(sc, h, b, a, move |m, base, _| {
+                let matte = background::matte(m, &base)?;
+                Ok(gallery_edit::portrait::blur_behind(&base, &matte, PORTRAIT[n]))
+            }),
             Action::Background => run(sc, h, b, a, |m, base, _| {
                 let matte = background::matte(m, &base)?;
                 Ok(background::cut_out(&base, &matte))
@@ -411,6 +424,27 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
                         }
                     }));
                 }
+                Mode::Portrait => {
+                    Text(string_resource(Res::string::ai_portrait_hint()), color = Color::White);
+                    let t = tools.clone();
+                    super::tiles::TileRow(Rc::new(move |this: &mut LazyListScope| {
+                        use super::tiles::tint;
+                        let names = [Res::string::ai_portrait_light(), Res::string::ai_portrait_medium(), Res::string::ai_portrait_strong()];
+                        for (n, label) in names.into_iter().enumerate() {
+                            let t = t.clone();
+                            this.item(content = move || {
+                                let t = t.clone();
+                                super::tiles::ToolTile(
+                                    Icons::Filled::BlurOn(),
+                                    string_resource(label.clone()),
+                                    tint::BLUE,
+                                    Rc::new(move || t.request(Action::Portrait(n))),
+                                    enabled = !busy,
+                                );
+                            });
+                        }
+                    }));
+                }
                 Mode::None => {}
             }
             // every tool, its models here or not (not: asked for when it is pressed)
@@ -418,8 +452,9 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
             let t = tools.clone();
             super::tiles::TileRow(Rc::new(move |this: &mut LazyListScope| {
                 use super::tiles::tint;
-                let chips: [Chip; 10] = [
+                let chips: [Chip; 11] = [
                     (Action::Background, Res::string::ai_remove_background(), || Icons::Filled::PersonRemove(), None, tint::CYAN),
+                    (Action::Portraits, Res::string::ai_portrait(), || Icons::Filled::BlurOn(), Some(Mode::Portrait), tint::BLUE),
                     (Action::Select, Res::string::ai_select(), || Icons::Filled::TouchApp(), Some(Mode::Select), tint::GREEN),
                     (Action::Brush, Res::string::ai_brush(), || Icons::Filled::Brush(), Some(Mode::Brush), tint::RED),
                     (Action::Enhance, Res::string::ai_enhance(), || Icons::Filled::AutoFixHigh(), None, tint::TEAL),
@@ -435,7 +470,7 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
                     this.item(content = move || {
                         let t = t.clone();
                         let text = string_resource(label.clone());
-                        if i == 9 {
+                        if i == 10 {
                             // the models' screen (to see and delete them)
                             super::tiles::ToolTile(icon(), text, color, Rc::new(crate::ui::models::open));
                         } else {

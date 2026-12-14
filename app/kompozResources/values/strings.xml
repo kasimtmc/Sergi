@@ -309,6 +309,11 @@
     <string name="video_music_pick">Choose music</string>
     <string name="video_music_remove">Remove music</string>
     <string name="duplicates">Duplicates</string>
+    <string name="ai_portrait">Portrait</string>
+    <string name="ai_portrait_hint">Blurs what is behind the person or the subject.</string>
+    <string name="ai_portrait_light">Light</string>
+    <string name="ai_portrait_medium">Medium</string>
+    <string name="ai_portrait_strong">Strong</string>
     <string name="duplicates_none">No duplicates found.</string>
     <string name="duplicates_note">In each group the best copy stays (the first). Tap a picture to change whether it goes.</string>
     <string name="duplicates_looking">Looking: %1$d of %2$d</string>

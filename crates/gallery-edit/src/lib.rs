@@ -14,6 +14,7 @@ pub mod collage;
 pub mod dupes;
 pub mod layers;
 pub mod markup;
+pub mod portrait;
 mod stack;
 pub mod video;
 pub mod warp;
