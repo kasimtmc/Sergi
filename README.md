@@ -62,9 +62,9 @@ docs/                   design and progress, the AirLink contract, measurements,
 
 ## Building
 
-Needs Rust (stable), [KompozR](https://github.com/kasimtmc/KompozR) checked out next to this repository at the
-path `Cargo.toml` names, and for Android the SDK, NDK 29.0.14206865, `cargo-ndk` and the `aarch64-linux-android`
-target. libmpv for Android is built by `scripts/build-libmpv-android.sh` (see [docs/libmpv.md](docs/libmpv.md)).
+Needs Rust (stable; Cargo fetches [KompozR](https://github.com/kasimtmc/KompozR) at the tag `Cargo.toml` names, or a
+local copy through a `[patch]` in your own `.cargo/config.toml`), and for Android the SDK, NDK 29.0.14206865,
+`cargo-ndk` and the `aarch64-linux-android` target. libmpv for Android is built by `scripts/build-libmpv-android.sh` (see [docs/libmpv.md](docs/libmpv.md)).
 
 ```bash
 cargo test --workspace

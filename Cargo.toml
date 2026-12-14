@@ -10,8 +10,10 @@ license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]
-kompoz = { path = "../KompozR/crates/kompoz" }
-kompoz-platform = { path = "../KompozR/crates/kompoz-platform", default-features = false }
+# KompozR from its tagged release; a local KompozR is used instead through a `[patch."https://github.com/kasimtmc/KompozR"]`
+# in `.cargo/config.toml` (not in the repository).
+kompoz = { git = "https://github.com/kasimtmc/KompozR", tag = "v0.2.0" }
+kompoz-platform = { git = "https://github.com/kasimtmc/KompozR", tag = "v0.2.0", default-features = false }
 
 # Android's library (cargo-ndk's build, `android/`): optimized as a release build, its line tables kept for the
 # backtraces a panic logs.

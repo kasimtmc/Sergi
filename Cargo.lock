@@ -736,6 +736,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "heck"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
+
+[[package]]
 name = "hmac-sha256"
 version = "1.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1108,6 +1114,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4754a1731458af0443709c9667302793d3f63cc90ec4ba4c8259f2b9515478e5"
 
 [[package]]
+name = "jobserver"
+version = "0.1.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
+dependencies = [
+ "getrandom 0.4.3",
+ "libc",
+]
+
+[[package]]
 name = "js-sys"
 version = "0.3.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1129,7 +1145,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-animation-graphics",
@@ -1159,11 +1176,13 @@ dependencies = [
  "kompoz-material3-ripple",
  "kompoz-media-control",
  "kompoz-media-dash",
+ "kompoz-media-effect",
  "kompoz-media-engine",
  "kompoz-media-hls",
  "kompoz-media-player",
  "kompoz-media-session",
  "kompoz-media-smoothstreaming",
+ "kompoz-media-transformer",
  "kompoz-navigation",
  "kompoz-navigation3",
  "kompoz-navigationevent",
@@ -1181,13 +1200,15 @@ dependencies = [
  "kompoz-text",
  "kompoz-ui",
  "kompoz-unstyled",
+ "kompoz-vico",
  "kompoz-webview",
  "kompoz-zoomable",
 ]
 
 [[package]]
 name = "kompoz-animation"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-coroutines",
  "kompoz-graphics",
@@ -1198,7 +1219,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-animation-graphics"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-graphics",
@@ -1209,15 +1231,37 @@ dependencies = [
 
 [[package]]
 name = "kompoz-audio-player"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-media-engine",
  "kompoz-runtime",
 ]
 
 [[package]]
+name = "kompoz-av1"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
+dependencies = [
+ "bitflags",
+ "cc",
+ "cfg-if",
+ "kompoz-cpus",
+ "kompoz-thread",
+ "libc",
+ "nasm-rs",
+ "parking_lot",
+ "parking_lot_core",
+ "paste",
+ "static_assertions",
+ "strum",
+ "zerocopy",
+]
+
+[[package]]
 name = "kompoz-chiptextfield"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-foundation",
  "kompoz-graphics",
@@ -1230,7 +1274,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-coil"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-coroutines",
  "kompoz-foundation",
@@ -1241,7 +1286,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-colorpicker"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-coroutines",
  "kompoz-foundation",
@@ -1252,15 +1298,22 @@ dependencies = [
 
 [[package]]
 name = "kompoz-coroutines"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-runtime",
  "parking_lot",
 ]
 
 [[package]]
+name = "kompoz-cpus"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
+
+[[package]]
 name = "kompoz-datatable"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-foundation",
  "kompoz-graphics",
@@ -1272,7 +1325,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-filekit"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-coroutines",
  "kompoz-runtime",
@@ -1280,8 +1334,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kompoz-flac"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
+
+[[package]]
 name = "kompoz-fluent"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-foundation",
  "kompoz-graphics",
@@ -1294,7 +1354,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-foundation"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-coroutines",
@@ -1306,7 +1367,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-gpu"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "ash",
  "block2",
@@ -1329,16 +1391,22 @@ dependencies = [
 
 [[package]]
 name = "kompoz-graphics"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "image-webp",
+ "kompoz-av1",
+ "kompoz-cpus",
  "kompoz-runtime",
+ "kompoz-theora",
+ "kompoz-vpx",
  "png",
 ]
 
 [[package]]
 name = "kompoz-jewel"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-foundation",
@@ -1351,7 +1419,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-kotlin"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1360,7 +1429,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-kotlin-macro"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-kotlin",
  "proc-macro-crate",
@@ -1371,7 +1441,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-kotstep"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-foundation",
@@ -1385,7 +1456,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-lifecycle"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-coroutines",
  "kompoz-graphics",
@@ -1394,7 +1466,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-macros"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -1404,7 +1477,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-markdown"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-coil",
  "kompoz-foundation",
@@ -1417,7 +1491,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-material-icons-core"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-graphics",
  "kompoz-runtime",
@@ -1425,14 +1500,16 @@ dependencies = [
 
 [[package]]
 name = "kompoz-material-icons-extended"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-material-icons-core",
 ]
 
 [[package]]
 name = "kompoz-material-ripple"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-coroutines",
@@ -1444,7 +1521,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-material3"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "icu_calendar",
  "icu_datetime",
@@ -1467,7 +1545,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-material3-adaptive"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-coroutines",
@@ -1480,7 +1559,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-material3-adaptive-navigation-suite"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-coroutines",
@@ -1495,7 +1575,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-material3-ripple"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-coroutines",
@@ -1508,7 +1589,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-media-control"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-coroutines",
  "kompoz-runtime",
@@ -1516,38 +1598,63 @@ dependencies = [
 
 [[package]]
 name = "kompoz-media-dash"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-media-engine",
  "roxmltree",
 ]
 
 [[package]]
-name = "kompoz-media-engine"
-version = "0.1.0"
+name = "kompoz-media-effect"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
- "kompoz-coroutines",
- "kompoz-filekit",
  "kompoz-graphics",
  "kompoz-runtime",
+ "kompoz-text",
+ "kompoz-ui",
+]
+
+[[package]]
+name = "kompoz-media-engine"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
+dependencies = [
+ "kompoz-av1",
+ "kompoz-coroutines",
+ "kompoz-cpus",
+ "kompoz-filekit",
+ "kompoz-flac",
+ "kompoz-graphics",
+ "kompoz-mp3",
+ "kompoz-opus",
+ "kompoz-runtime",
+ "kompoz-theora",
+ "kompoz-thread",
+ "kompoz-vorbis",
+ "kompoz-vpx",
  "parking_lot",
 ]
 
 [[package]]
 name = "kompoz-media-hls"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-media-engine",
 ]
 
 [[package]]
 name = "kompoz-media-player"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-coroutines",
  "kompoz-filekit",
  "kompoz-foundation",
  "kompoz-graphics",
+ "kompoz-media-effect",
  "kompoz-media-engine",
  "kompoz-runtime",
  "kompoz-text",
@@ -1556,7 +1663,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-media-session"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-coroutines",
  "kompoz-media-control",
@@ -1566,15 +1674,37 @@ dependencies = [
 
 [[package]]
 name = "kompoz-media-smoothstreaming"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-media-engine",
  "roxmltree",
 ]
 
 [[package]]
+name = "kompoz-media-transformer"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
+dependencies = [
+ "kompoz-coroutines",
+ "kompoz-cpus",
+ "kompoz-gpu",
+ "kompoz-graphics",
+ "kompoz-media-effect",
+ "kompoz-media-engine",
+ "kompoz-runtime",
+ "kompoz-ui",
+]
+
+[[package]]
+name = "kompoz-mp3"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
+
+[[package]]
 name = "kompoz-navigation"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-coroutines",
@@ -1587,7 +1717,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-navigation3"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-coroutines",
@@ -1601,15 +1732,22 @@ dependencies = [
 
 [[package]]
 name = "kompoz-navigationevent"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-coroutines",
  "kompoz-runtime",
 ]
 
 [[package]]
+name = "kompoz-opus"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
+
+[[package]]
 name = "kompoz-placeholder"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-coroutines",
@@ -1621,7 +1759,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-platform"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "block2",
  "cc",
@@ -1660,7 +1799,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-preview"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-foundation",
  "kompoz-graphics",
@@ -1672,7 +1812,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-ratingbar"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-foundation",
  "kompoz-graphics",
@@ -1682,7 +1823,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-reorderable"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-coroutines",
@@ -1694,7 +1836,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-resources"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-coroutines",
  "kompoz-graphics",
@@ -1707,7 +1850,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-richtext"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-foundation",
  "kompoz-graphics",
@@ -1720,7 +1864,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-runtime"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "icu_calendar",
  "icu_datetime",
@@ -1736,7 +1881,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-shimmer"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-coroutines",
@@ -1747,7 +1893,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-sonner"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-coroutines",
@@ -1762,7 +1909,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-splitpane"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-foundation",
  "kompoz-graphics",
@@ -1773,7 +1921,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-text"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "fontique",
  "harfrust",
@@ -1789,8 +1938,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kompoz-theora"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
+
+[[package]]
+name = "kompoz-thread"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
+
+[[package]]
 name = "kompoz-ui"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-coroutines",
  "kompoz-graphics",
@@ -1803,7 +1963,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-unstyled"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-foundation",
@@ -1813,15 +1974,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "kompoz-vico"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
+dependencies = [
+ "kompoz-animation",
+ "kompoz-coroutines",
+ "kompoz-foundation",
+ "kompoz-graphics",
+ "kompoz-material3",
+ "kompoz-runtime",
+ "kompoz-text",
+ "kompoz-ui",
+]
+
+[[package]]
+name = "kompoz-vorbis"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
+
+[[package]]
+name = "kompoz-vpx"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
+dependencies = [
+ "kompoz-cpus",
+ "kompoz-thread",
+]
+
+[[package]]
 name = "kompoz-web"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-runtime",
 ]
 
 [[package]]
 name = "kompoz-webview"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-coroutines",
  "kompoz-foundation",
@@ -1833,7 +2025,8 @@ dependencies = [
 
 [[package]]
 name = "kompoz-zoomable"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kasimtmc/KompozR?tag=v0.2.0#c9b88d65a116a4e88c250fa668d6c29b90635295"
 dependencies = [
  "kompoz-animation",
  "kompoz-coroutines",
@@ -2018,6 +2211,16 @@ name = "mutate_once"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13d2233c9842d08cfe13f9eac96e207ca6a2ea10b80259ebe8ad0268be27d2af"
+
+[[package]]
+name = "nasm-rs"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "706bf8a5e8c8ddb99128c3291d31bd21f4bcde17f0f4c20ec678d85c74faa149"
+dependencies = [
+ "jobserver",
+ "log",
+]
 
 [[package]]
 name = "native-tls"
@@ -2833,6 +3036,28 @@ name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
+
+[[package]]
+name = "strum"
+version = "0.26.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8fec0f0aef304996cf250b31b5a10dee7980c85da9d759361292b8bca5a18f06"
+dependencies = [
+ "strum_macros",
+]
+
+[[package]]
+name = "strum_macros"
+version = "0.26.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c6bee85a5a24955dc440386795aa378cd9cf82acd5f764469152d2270e581be"
+dependencies = [
+ "heck",
+ "proc-macro2",
+ "quote",
+ "rustversion",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "subtle"

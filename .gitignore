@@ -15,3 +15,6 @@
 
 # The docs as written for the coding agents (plans, steps, checks): kept on this machine only
 /docs-local/
+
+# Each developer's own Cargo settings (a local KompozR through [patch], the kompoz alias)
+/.cargo/config.toml
