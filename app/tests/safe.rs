@@ -7,6 +7,9 @@ use gallery_index::MediaItem;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+/// A GIF of one white pixel.
+const GIF: &[u8] = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;";
+
 fn until(what: &str, f: impl Fn() -> bool) {
     let t = Instant::now();
     while !f() {
@@ -48,7 +51,7 @@ fn files_go_in_and_come_back_the_same() {
         std::fs::write(album.join("iki.mp4"), &video).unwrap();
         // a photo by its name only: it couldn't be shown from memory
         std::fs::write(album.join("değil.jpg"), b"not a photo at all").unwrap();
-        std::fs::write(album.join("hareketli.gif"), b"GIF89a").unwrap();
+        std::fs::write(album.join("hareketli.gif"), GIF).unwrap();
     };
     put();
     let vault_dir = bridge().vault_dir().unwrap();
@@ -60,14 +63,15 @@ fn files_go_in_and_come_back_the_same() {
     assert!(!safe::state().on && safe::turn_on(&code) && safe::state().on);
     assert!(!safe::turn_on(&code), "never over a key in use");
 
-    // in: the photo and the video only
+    // in: the photos and the video, not what isn't a photo
     assert!(safe::seal(all()));
     let r = finished();
-    assert_eq!((r.done, r.left, r.why), (2, 1, None));
-    assert!(!album.join("bir.png").exists() && !album.join("iki.mp4").exists());
-    assert!(album.join("değil.jpg").exists() && album.join("hareketli.gif").exists());
-    assert_eq!((files(&vault_dir, "bin"), files(&vault_dir, "pending"), files(&vault_dir, "part")), (2, 0, 0));
+    assert_eq!((r.done, r.left, r.why), (3, 1, None));
+    assert!(!album.join("bir.png").exists() && !album.join("iki.mp4").exists() && !album.join("hareketli.gif").exists());
+    assert!(album.join("değil.jpg").exists());
+    assert_eq!((files(&vault_dir, "bin"), files(&vault_dir, "pending"), files(&vault_dir, "part")), (3, 0, 0));
     assert_eq!(safe::content(&sealed("bir.png")).unwrap(), icon);
+    assert_eq!(safe::content(&sealed("hareketli.gif")).unwrap(), GIF);
     assert!(safe::thumb(&sealed("bir.png")).is_some());
     if keep.is_some() {
         println!("{code}");
@@ -78,7 +82,7 @@ fn files_go_in_and_come_back_the_same() {
     vault::leave();
     assert!(safe::state().items.is_empty());
     vault::enter();
-    until("listed again", || safe::state().items.len() == 2);
+    until("listed again", || safe::state().items.len() == 3);
 
     // cut off before the originals were deleted: the copies go, the originals stay
     let one = sealed("bir.png");
@@ -87,7 +91,7 @@ fn files_go_in_and_come_back_the_same() {
     std::fs::rename(vault_dir.join(format!("{stem}.bin")), vault_dir.join(format!("{stem}.pending"))).unwrap();
     std::fs::write(album.join("bir.png"), &icon).unwrap();
     vault::enter();
-    until("the copy is dropped", || safe::state().items.len() == 1);
+    until("the copy is dropped", || safe::state().items.len() == 2);
     assert_eq!(std::fs::read(album.join("bir.png")).unwrap(), icon);
 
     // cut off after they were deleted: the copy is the file
@@ -96,7 +100,7 @@ fn files_go_in_and_come_back_the_same() {
     vault::leave();
     std::fs::rename(vault_dir.join(format!("{stem}.bin")), vault_dir.join(format!("{stem}.pending"))).unwrap();
     vault::enter();
-    until("the copy is kept", || files(&vault_dir, "bin") == 1 && safe::state().items.len() == 1);
+    until("the copy is kept", || files(&vault_dir, "bin") == 2 && safe::state().items.len() == 2);
 
     // the phone lost its key: the code brings it back
     vault::leave();
@@ -105,13 +109,14 @@ fn files_go_in_and_come_back_the_same() {
     vault::enter();
     until("the code is asked for", || safe::state().needs_code);
     assert!(!safe::turn_off() && !safe::recover(&gallery_vault::new_code().unwrap()) && safe::is_code(&code) && safe::recover(&code));
-    until("listed with the code", || safe::state().items.len() == 1 && safe::state().job.is_none());
+    until("listed with the code", || safe::state().items.len() == 2 && safe::state().job.is_none());
 
     // out: the same bytes, and nothing left behind
     until("free", safe::turn_off);
     let r = finished();
-    assert_eq!((r.done, r.left, r.why), (1, 0, None));
+    assert_eq!((r.done, r.left, r.why), (2, 0, None));
     assert_eq!(std::fs::read(album.join("iki.mp4")).unwrap(), video);
+    assert_eq!(std::fs::read(album.join("hareketli.gif")).unwrap(), GIF);
     assert!(!safe::state().on && safe::state().items.is_empty() && !gallery_vault::holds_files(&vault_dir));
     let _ = std::fs::remove_dir_all(&root);
 }

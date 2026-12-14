@@ -200,8 +200,9 @@ apps no longer see them (`safe.rs`, `crates/gallery-vault`):
 - **Out.** Written as a pending MediaStore file in its old folder (or Pictures/Sergi, if apps can't write there),
   compared, published, and only then removed from the store.
 - **Viewing.** Photos are decoded from memory, videos played through a proxy file descriptor that decrypts as it is
-  read; nothing decrypted is written to disk. That leaves HEIC, AVIF and GIF unencrypted until KompozR decodes them from
-  memory. Editing, sharing and AirLink need the file taken out first.
+  read; nothing decrypted is written to disk. GIFs are encrypted too, and on Android HEIC and AVIF photos (KompozR
+  decodes them from memory there; animated HEIC and AVIF stay out). Editing, sharing and AirLink need the file taken
+  out first.
 
 Uninstalling the app or clearing its data loses the encrypted files; the switch says so before it turns on.
 
@@ -460,7 +461,6 @@ there is no MediaStore to ask.
   Sergi's own PIN, and the AppImage. What's left of Linux waits on KompozR (the list under [Linux](#linux)).
 
 **Waiting on KompozR**
-- HEIC, AVIF and GIF decoded from memory, so hidden albums can encrypt those too.
 - Video thumbnails and the editor's frames moving off mpv to KompozR's thumbnail loader.
 - KompozR's transformer, to replace Media3 Transformer and to do the video editor's next stages: text, aspect ratio
   and crop, several clips and music. I'm not writing those on Media3 only to rewrite them later.

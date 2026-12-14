@@ -132,12 +132,25 @@ pub fn can_seal(item: &MediaItem) -> bool {
     !item.trashed
         && !is_sealed(item)
         && (!cfg!(target_os = "android") || item.path.starts_with("/storage/emulated/"))
-        && (item.kind == MediaKind::Video || matches!(item.mime.as_str(), "image/jpeg" | "image/jpg" | "image/png" | "image/webp" | "image/bmp" | "image/x-ms-bmp"))
+        && (item.kind == MediaKind::Video
+            || matches!(item.mime.as_str(), "image/jpeg" | "image/jpg" | "image/png" | "image/webp" | "image/bmp" | "image/x-ms-bmp" | "image/gif")
+            || (HEIF_FROM_MEMORY && matches!(item.mime.as_str(), "image/heic" | "image/heif" | "image/avif")))
 }
+
+/// Whether KompozR decodes HEIC and AVIF from memory here (Android's decoders do; Linux has none for them).
+const HEIF_FROM_MEMORY: bool = cfg!(target_os = "android");
 
 /// Whether these first bytes are of a photo KompozR decodes from memory (a file's name may say otherwise).
 fn shows_from_memory(b: &[u8]) -> bool {
-    b.starts_with(&[0xFF, 0xD8, 0xFF]) || b.starts_with(b"\x89PNG\r\n\x1a\n") || b.starts_with(b"BM") || (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP"))
+    // (HEIC and AVIF: an ISO box `ftyp` whose brand is a still picture's, not a video's nor an image sequence's)
+    let heif = || b.get(4..8) == Some(b"ftyp") && matches!(b.get(8..12), Some(b"heic" | b"heix" | b"heim" | b"mif1" | b"avif"));
+    b.starts_with(&[0xFF, 0xD8, 0xFF])
+        || b.starts_with(b"\x89PNG\r\n\x1a\n")
+        || b.starts_with(b"BM")
+        || (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP"))
+        || b.starts_with(b"GIF87a")
+        || b.starts_with(b"GIF89a")
+        || (HEIF_FROM_MEMORY && heif())
 }
 
 // ---- the keys ----
@@ -673,6 +686,34 @@ mod tests {
     fn item(size: u64) -> MediaItem {
         let row = format!("7\t/storage/emulated/0/DCIM/Özel/a b.jpg\timage/jpeg\tI\t5\t6\t1\t1\t{size}\t0\t9\tÖzel\t0\t0\t0");
         media_from_rows(&row).pop().unwrap()
+    }
+
+    fn of_mime(mime: &str) -> MediaItem {
+        MediaItem { mime: mime.into(), ..item(1) }
+    }
+
+    #[test]
+    fn gifs_and_on_android_heic_and_avif_can_be_encrypted() {
+        assert!(can_seal(&of_mime("image/gif")));
+        for mime in ["image/heic", "image/heif", "image/avif"] {
+            assert_eq!(can_seal(&of_mime(mime)), cfg!(target_os = "android"), "{mime}");
+        }
+        assert!(!can_seal(&of_mime("image/tiff")));
+    }
+
+    #[test]
+    fn gif_heic_and_avif_are_known_by_their_first_bytes() {
+        assert!(shows_from_memory(b"GIF89a\x01\x00\x01\x00\x80\x00"));
+        assert!(shows_from_memory(b"GIF87a\x01\x00\x01\x00\x80\x00"));
+        for brand in [b"heic", b"heix", b"mif1", b"avif"] {
+            let mut first = *b"\x00\x00\x00\x18ftyp____";
+            first[8..].copy_from_slice(brand);
+            assert_eq!(shows_from_memory(&first), cfg!(target_os = "android"), "{}", String::from_utf8_lossy(brand));
+        }
+        // an MP4's brand is a video's, an AVIF sequence's is moving: neither is a photo shown from memory
+        assert!(!shows_from_memory(b"\x00\x00\x00\x18ftypisom"));
+        assert!(!shows_from_memory(b"\x00\x00\x00\x18ftypavis"));
+        assert!(!shows_from_memory(b"GIF8"));
     }
 
     #[test]
