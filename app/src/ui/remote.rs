@@ -74,15 +74,21 @@ pub fn RemoteScreen(device: String, name: String) {
         top_bar = {
             let name = name.clone();
             move || {
-                TopAppBar(
-                    title = {
-                        let name = name.clone();
-                        move || Text(name.clone(), max_lines = 1)
-                    },
-                    navigation_icon = || {
-                        IconButton(on_click = close, content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back()))));
-                    },
-                );
+                let name = name.clone();
+                Column(content = move || {
+                    let name = name.clone();
+                    TopAppBar(
+                        title = {
+                            let name = name.clone();
+                            move || Text(name.clone(), max_lines = 1)
+                        },
+                        navigation_icon = || {
+                            IconButton(on_click = close, content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back()))));
+                        },
+                        actions = || SaveCount(MaterialTheme::color_scheme().on_surface_variant),
+                    );
+                    SaveLine();
+                });
             }
         },
         content = {
@@ -231,37 +237,69 @@ fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
                     }
                 }
                 if let Some(text) = note.get() {
-                    Text(text, color = Color::White, text_align = TextAlign::Center, modifier = Modifier.padding(32.dp()));
+                    Text(
+                        text,
+                        color = Color::White,
+                        text_align = TextAlign::Center,
+                        modifier = Modifier.padding(32.dp()).clip(RoundedCornerShape(12.dp())).background(Color::Black.copy(alpha = 0.7)).padding_hv(16.dp(), 10.dp()),
+                    );
                 }
                 // its bar: back, its name, save here
                 let (device, item, on_close, note) = (device.clone(), item.clone(), on_close.clone(), note.clone());
                 Box(modifier = Modifier.fill_max_size(), content_alignment = Alignment::TopCenter, content = move || {
                     let (device, item, on_close, note) = (device.clone(), item.clone(), on_close.clone(), note.clone());
+                    Column(modifier = Modifier.fill_max_width().background(Color::Black.copy(alpha = 0.4)).window_insets_padding(WindowInsets::status_bars()), content = move || {
+                    let (device, item, on_close, note) = (device.clone(), item.clone(), on_close.clone(), note.clone());
                     Row(
-                        modifier = Modifier.fill_max_width().background(Color::Black.copy(alpha = 0.4)).window_insets_padding(WindowInsets::status_bars()).padding_hv(4.dp(), 4.dp()),
+                        modifier = Modifier.fill_max_width().padding_hv(4.dp(), 4.dp()),
                         vertical_alignment = Alignment::CenterVertically,
                         content = move || {
                             let close = on_close.clone();
                             IconButton(on_click = move || close(), content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White));
                             Text(item.name.clone(), color = Color::White, max_lines = 1, modifier = Modifier.weight(1.0));
+                            SaveCount(Color::White.copy(alpha = 0.8));
                             let (device, item, note) = (device.clone(), item.clone(), note.clone());
-                            let saving = string_resource(Res::string::remote_saving());
+                            // (in the background: its progress shows in the bars, the screens stay free)
+                            let failed = string_resource(Res::string::remote_failed());
                             IconButton(
                                 on_click = move || {
-                                    let (d, i, n, saving) = (device.clone(), item.clone(), note.clone(), saving.clone());
+                                    let (d, i, n, failed) = (device.clone(), item.clone(), note.clone(), failed.clone());
                                     std::thread::spawn(move || {
-                                        n.set(Some(match crate::remote::save_here(&d, &[i]) {
-                                            Ok(()) => saving,
-                                            Err(_) => String::new(),
-                                        }).filter(|t| !t.is_empty()));
+                                        if crate::remote::save_here(&d, &[i]).is_err() {
+                                            n.set(Some(failed));
+                                            std::thread::sleep(std::time::Duration::from_secs(3));
+                                            n.set(None);
+                                        }
                                     });
                                 },
                                 content = || VectorIcon(Icons::Filled::Download(), Some(string_resource(Res::string::remote_save())), tint = Color::White),
                             );
                         },
                     );
+                    SaveLine();
+                    });
                 });
             }
         },
     );
+}
+
+/// The saves under way, as "file/files" (nothing when none runs).
+#[kompozable]
+fn SaveCount(color: Color) {
+    if let Some(p) = crate::remote::summary(&crate::remote::saves().get()) {
+        Text(format!("{}/{}", p.file, p.files), color = color, style = MaterialTheme::typography().label_small, modifier = Modifier.padding_hv(8.dp(), 0.dp()));
+    }
+}
+
+/// The saves under way, as a thin line under a bar.
+#[kompozable]
+fn SaveLine() {
+    match crate::remote::summary(&crate::remote::saves().get()) {
+        Some(p) => match p.fraction {
+            Some(f) => LinearProgressIndicator(progress = move || f, modifier = Modifier.fill_max_width().height(2.dp())),
+            None => IndeterminateLinearProgressIndicator(modifier = Modifier.fill_max_width().height(2.dp())),
+        },
+        None => {}
+    }
 }

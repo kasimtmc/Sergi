@@ -142,7 +142,8 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
   online now are listed in Albums, each opening a grid of its photos and videos, newest first, 120 at a time. Their
   thumbnails and a photo opened whole are kept in `cache/remote/`; a video plays from AirLink's stream on 127.0.0.1
   (Android allows plain HTTP to that address only), without being downloaded. "Save here" has AirLink bring the
-  file into Pictures/Sergi, its progress shown as a send's. A computer shows its pictures only with "Share my files"
+  file into Pictures/Sergi in the background: the screens stay free, their bars showing a thin line and "1/3" while
+  it comes. A computer shows its pictures only with "Share my files"
   on in its AirLink, a phone only with AirLink's access to all files; each says so.
 - **Viewer:** one page per item; pinch and double-tap zoom; a drag down closes it (past a fifth of the height). A picture grows out of
   its cell in the grid and goes back into it on closing (`ui/flight.rs`); its thumbnail shows until the photo is decoded. If the

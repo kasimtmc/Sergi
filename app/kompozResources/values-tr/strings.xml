@@ -589,5 +589,4 @@
     <string name="remote_failed">Cihazdan okunamadı.</string>
     <string name="remote_empty">Orada fotoğraf ya da video yok.</string>
     <string name="remote_save">Buraya kaydet</string>
-    <string name="remote_saving">Pictures/Sergi klasörüne kaydediliyor…</string>
 </resources>

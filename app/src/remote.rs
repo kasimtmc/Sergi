@@ -3,7 +3,9 @@
 
 use crate::airlink::{self, RemoteItem};
 use serde_json::json;
+use gallery_index::airlink::{Transfer, TransferState};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The cache folder of a device's files.
 fn dir(device: &str) -> PathBuf {
@@ -73,12 +75,107 @@ fn save_dir() -> PathBuf {
     crate::platform::library_roots().first().cloned().unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Pictures")).join("Sergi")
 }
 
-/// Fetches the items into Pictures/Sergi here (AirLink brings them; its transfer shows as a send's does).
+/// Fetches the items into Pictures/Sergi here in the background (AirLink brings them); followed in [`saves`].
 pub fn save_here(device: &str, items: &[RemoteItem]) -> Result<(), String> {
     let paths: Vec<&str> = items.iter().map(|i| i.path.as_str()).collect();
     let v = airlink::call("files.get", json!({ "device": device, "paths": paths, "dest": save_dir().to_string_lossy() }))?;
-    if let Some(id) = v.get("transfer_id").and_then(|t| t.as_str()).filter(|t| !t.is_empty()) {
-        airlink::sent().set(Some(id.to_string()));
-    }
+    let id = v.get("transfer_id").and_then(|t| t.as_str()).filter(|t| !t.is_empty()).ok_or("bad_answer")?;
+    let mut list = saves().get();
+    list.push(Transfer { id: id.into(), name: String::new(), files_done: 0, files_total: items.len() as u32, bytes_done: 0, bytes_total: 0, state: TransferState::Queued, error: None });
+    saves().set(list);
+    follow();
     Ok(())
+}
+
+/// The saves here under way, and the ones ended since (until all have).
+pub fn saves() -> &'static kompoz::prelude::MutableState<Vec<Transfer>> {
+    static SAVES: std::sync::OnceLock<kompoz::prelude::MutableState<Vec<Transfer>>> = std::sync::OnceLock::new();
+    SAVES.get_or_init(|| kompoz::prelude::mutable_state_of(Vec::new()))
+}
+
+/// Reads the saves' rows from AirLink until they have all ended, then lets them go.
+fn follow() {
+    static FOLLOWING: AtomicBool = AtomicBool::new(false);
+    if FOLLOWING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(|| {
+        // (how many looks in a row each save wasn't in AirLink's list: after 25, about 10 s, it has ended)
+        let mut missing = std::collections::HashMap::<String, u32>::new();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let rows: Vec<Transfer> = airlink::call("transfers", json!({}))
+                .ok()
+                .and_then(|v| v.as_array().map(|a| a.iter().filter_map(airlink::transfer).collect()))
+                .unwrap_or_default();
+            let list: Vec<Transfer> = saves()
+                .get()
+                .into_iter()
+                .map(|t| match rows.iter().find(|r| r.id == t.id) {
+                    Some(r) => Transfer { files_total: r.files_total.max(t.files_total), ..r.clone() },
+                    None if t.is_finished() => t,
+                    None => {
+                        let n = missing.entry(t.id.clone()).or_default();
+                        *n += 1;
+                        if *n > 25 { Transfer { state: TransferState::Failed, ..t } } else { t }
+                    }
+                })
+                .collect();
+            let ended = summary(&list).is_none();
+            saves().set(if ended { Vec::new() } else { list });
+            if ended {
+                FOLLOWING.store(false, Ordering::SeqCst);
+                // (one more look, in case a save came in just now)
+                if summary(&saves().get()).is_none() || FOLLOWING.swap(true, Ordering::SeqCst) {
+                    return;
+                }
+            }
+        }
+    });
+}
+
+/// What the saves under way add up to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Progress {
+    /// 0..=1 by bytes, `None` while one's size isn't known yet.
+    pub fraction: Option<f32>,
+    /// The file being brought now, counted from 1, of `files`.
+    pub file: u32,
+    pub files: u32,
+}
+
+/// The saves together, while any of them runs.
+pub fn summary(saves: &[Transfer]) -> Option<Progress> {
+    if saves.iter().all(|t| t.is_finished()) {
+        return None;
+    }
+    let files: u32 = saves.iter().map(|t| t.files_total).sum();
+    let done: u32 = saves.iter().map(|t| if t.is_finished() { t.files_total } else { t.files_done }).sum();
+    let known = saves.iter().all(|t| t.is_finished() || t.fraction().is_some());
+    let (b, total) = saves.iter().fold((0u64, 0u64), |(b, total), t| (b + t.bytes_done, total + t.bytes_total));
+    Some(Progress { fraction: (known && total > 0).then(|| (b as f64 / total as f64) as f32), file: (done + 1).min(files.max(1)), files: files.max(1) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gallery_index::airlink::{Transfer, TransferState};
+
+    fn t(id: &str, files: (u32, u32), bytes: (u64, u64), state: TransferState) -> Transfer {
+        Transfer { id: id.into(), name: String::new(), files_done: files.0, files_total: files.1, bytes_done: bytes.0, bytes_total: bytes.1, state, error: None }
+    }
+
+    #[test]
+    fn saves_add_up_until_all_end() {
+        assert_eq!(summary(&[]), None);
+        let one = t("a", (0, 1), (50, 100), TransferState::Running);
+        let other = t("b", (1, 1), (300, 300), TransferState::Done);
+        // (the files: the next one being brought counts; the bytes of both)
+        assert_eq!(summary(&[one.clone(), other.clone()]), Some(Progress { fraction: Some(0.875), file: 2, files: 2 }));
+        // waiting for the other device: no fraction yet
+        let asked = t("c", (0, 3), (0, 0), TransferState::Queued);
+        assert_eq!(summary(&[asked]), Some(Progress { fraction: None, file: 1, files: 3 }));
+        // all ended: nothing to show
+        assert_eq!(summary(&[other]), None);
+    }
 }

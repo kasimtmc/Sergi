@@ -590,5 +590,4 @@
     <string name="remote_failed">Couldn't read it from the device.</string>
     <string name="remote_empty">No photos or videos there.</string>
     <string name="remote_save">Save here</string>
-    <string name="remote_saving">Saving into Pictures/Sergi…</string>
 </resources>
