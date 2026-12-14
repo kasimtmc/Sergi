@@ -155,3 +155,40 @@ fn text_is_read_with_turkish_letters() {
     assert_eq!(lines[0].text.trim(), "Merhaba dünya", "{all}");
     assert_eq!(lines[1].text.trim(), "Şeker 42 TL", "{all}");
 }
+
+/// A face-like picture (no real person's): an oval, two eyes, a nose, a mouth, a seed's own shading.
+fn mask_face(size: u32, seed: u32) -> (RgbaImage, gallery_ai::face::Face) {
+    let s = size as f32 / 200.0;
+    let img = RgbaImage::from_fn(size, size, |x, y| {
+        let (fx, fy) = (x as f32 / s, y as f32 / s);
+        let n = (((fx as u32 / 7) * 31 + (fy as u32 / 7) * 17 + seed * 13) % 29) as f32;
+        let inside = ((fx - 100.0) / 60.0).powi(2) + ((fy - 105.0) / 80.0).powi(2) < 1.0;
+        let eye = |cx: f32| (fx - cx).hypot(fy - 85.0) < 9.0 + seed as f32;
+        let mouth = (fy - 150.0).abs() < 4.0 + seed as f32 && (fx - 100.0).abs() < 25.0;
+        let v = if eye(75.0) || eye(125.0) || mouth { 30.0 } else if inside { 170.0 + n + seed as f32 * 20.0 } else { 60.0 + n * 3.0 };
+        Rgba([v as u8, (v * 0.85) as u8, (v * 0.7) as u8, 255])
+    });
+    let p = |x: f32, y: f32| [x * s, y * s];
+    let face = gallery_ai::face::Face {
+        rect: [40.0 * s, 25.0 * s, 120.0 * s, 160.0 * s],
+        points: [p(75.0, 85.0), p(125.0, 85.0), p(100.0, 115.0), p(80.0, 150.0), p(120.0, 150.0)],
+        score: 1.0,
+    };
+    (img, face)
+}
+
+#[test]
+fn a_face_vector_follows_the_face_not_the_photo_size() {
+    let Some(m) = models(&[Model::FaceEmbed]) else { return };
+    let (small, f1) = mask_face(200, 0);
+    let (big, f2) = mask_face(400, 0);
+    let (other, f3) = mask_face(200, 3);
+    let a = gallery_ai::face::embed(&m, &small, &f1).unwrap();
+    let b = gallery_ai::face::embed(&m, &big, &f2).unwrap();
+    let c = gallery_ai::face::embed(&m, &other, &f3).unwrap();
+    assert_eq!(a.len(), 128);
+    assert!((a.iter().map(|v| v * v).sum::<f32>() - 1.0).abs() < 1e-3);
+    let cos = |x: &[f32], y: &[f32]| x.iter().zip(y).map(|(p, q)| p * q).sum::<f32>();
+    assert!(cos(&a, &b) > 0.9, "same {}", cos(&a, &b));
+    assert!(cos(&a, &c) < cos(&a, &b) - 0.05, "other {} same {}", cos(&a, &c), cos(&a, &b));
+}

@@ -38,6 +38,7 @@ fn name(f: Feature) -> String {
         Feature::Search => Res::string::search(),
         Feature::Sky => Res::string::ai_sky(),
         Feature::Text => Res::string::text_recognition(),
+        Feature::People => Res::string::people(),
     })
 }
 

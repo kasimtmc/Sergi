@@ -71,6 +71,7 @@ pub fn Root() {
         crate::search::update(items.clone());
         crate::duplicates::update(items.clone());
         crate::texts::update(items.clone());
+        crate::people::update(items.clone());
         crate::places::update(items.clone());
         crate::moving::update(items.clone());
         library.set(Library { items, permission, loaded: true, airlink });
@@ -167,6 +168,7 @@ pub fn Root() {
         if models_version > 0 {
             crate::search::update(index_items.clone());
             crate::texts::update(index_items.clone());
+            crate::people::update(index_items.clone());
         }
     });
     // The player and the editor open over the rest, which stays as it was (the grid's place, the viewer's page).

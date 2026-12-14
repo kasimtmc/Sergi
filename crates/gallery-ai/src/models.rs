@@ -47,6 +47,8 @@ pub enum Model {
     TextRead,
     /// Text recognition: the reader's characters, one a line.
     TextDict,
+    /// People: a face's vector (OpenCV zoo's SFace, Apache-2.0): 112 × 112, aligned by its five points.
+    FaceEmbed,
 }
 
 /// The art styles (fast neural style's five).
@@ -64,7 +66,7 @@ impl Style {
 }
 
 impl Model {
-    pub const ALL: [Model; 21] = [
+    pub const ALL: [Model; 22] = [
         Model::BiRefNetLite,
         Model::SamEncoder,
         Model::SamDecoder,
@@ -86,6 +88,7 @@ impl Model {
         Model::TextDetect,
         Model::TextRead,
         Model::TextDict,
+        Model::FaceEmbed,
     ];
 
     /// Big in memory once loaded (hundreds of MB): only one of these is kept at a time.
@@ -116,6 +119,7 @@ impl Model {
             Model::TextDetect => "ppocrv5_mobile_det.onnx",
             Model::TextRead => "ppocrv5_latin_rec.onnx",
             Model::TextDict => "ppocrv5_latin_dict.txt",
+            Model::FaceEmbed => "face_recognition_sface_2021dec.onnx",
         }
     }
 
@@ -138,6 +142,7 @@ impl Model {
             Model::TextDetect => 4_826_518,
             Model::TextRead => 7_862_832,
             Model::TextDict => 1_634,
+            Model::FaceEmbed => 38_696_353,
         }
     }
 
@@ -164,6 +169,7 @@ impl Model {
             Model::TextDetect => "1eb7b4f7ab657ebd1c66d5f79bca7497f29768a2e3c15e52daecbba1a8e4a039",
             Model::TextRead => "614ffc2d6d3902d360fad7f1b0dd455ee45e877069d14c4e51a99dc4ef144409",
             Model::TextDict => "3c0a8a79b612653c25f765271714f71281e4e955962c153e272b7b8c1d2b13ff",
+            Model::FaceEmbed => "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
         }
     }
 }
@@ -252,10 +258,12 @@ pub enum Feature {
     Sky,
     /// Text recognition.
     Text,
+    /// People albums (faces found and told apart).
+    People,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 12] = [
+    pub const ALL: [Feature; 13] = [
         Feature::Background,
         Feature::Select,
         Feature::Erase,
@@ -268,6 +276,7 @@ impl Feature {
         Feature::Search,
         Feature::Sky,
         Feature::Text,
+        Feature::People,
     ];
 
     pub fn models(self) -> &'static [Model] {
@@ -290,6 +299,7 @@ impl Feature {
             Feature::Search => &[Model::SearchImage, Model::SearchText, Model::SearchTokenizer],
             Feature::Sky => &[Model::SkySeg],
             Feature::Text => &[Model::TextDetect, Model::TextRead, Model::TextDict],
+            Feature::People => &[Model::FaceDetect, Model::FaceEmbed],
         }
     }
 

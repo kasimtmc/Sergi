@@ -15,6 +15,8 @@ pub enum Filter {
     Trash,
     /// Taken from (ms, inclusive) until (ms, exclusive): a memory's days.
     Between(i64, i64),
+    /// A person's photos (`crate::people`'s key).
+    Person(i64),
 }
 
 impl Filter {
@@ -29,6 +31,7 @@ impl Filter {
             Filter::Favorites => item.favorite,
             Filter::Videos => item.kind == MediaKind::Video,
             Filter::Between(from, until) => (from..until).contains(&item.sort_time_ms()),
+            Filter::Person(key) => crate::people::has(key, item.id),
         }
     }
 }

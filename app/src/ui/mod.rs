@@ -7,6 +7,7 @@ pub mod hidden;
 pub mod info_sheet;
 pub mod labels;
 pub mod models;
+pub mod people;
 pub mod photos;
 pub mod privacy;
 pub mod rail;

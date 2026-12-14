@@ -98,7 +98,6 @@
     <string name="undo">Undo</string>
     <string name="redo">Redo</string>
     <string name="compare">Original</string>
-    <string name="save">Save</string>
     <string name="save_copy">Save as a copy</string>
     <string name="save_overwrite">Save over the original</string>
     <string name="saving">Saving…</string>
@@ -328,6 +327,13 @@
     <string name="text_reading">Reading the text…</string>
     <string name="text_none">No text found in this photo.</string>
     <string name="text_copy">Copy</string>
+    <string name="people">People</string>
+    <string name="people_needs_models">Finding people needs its models (%1$s), downloaded once. Faces are found and told apart on this phone; nothing leaves it.</string>
+    <string name="people_finding">Finding faces: %1$d of %2$d</string>
+    <string name="people_unnamed">Someone</string>
+    <string name="people_name">Name</string>
+    <string name="people_rename">Who is this?</string>
+    <string name="save">Save</string>
     <string name="text_needs_models">Reading text needs its models (%1$s), downloaded once. Searching finds photos by their words after that.</string>
     <string name="duplicates_none">No duplicates found.</string>
     <string name="duplicates_note">In each group the best copy stays (the first). Tap a picture to change whether it goes.</string>

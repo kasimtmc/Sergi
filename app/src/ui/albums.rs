@@ -1,4 +1,5 @@
-//! The albums' screen: the favorites, the videos and the trash on top, then every folder (the camera's first).
+//! The albums' screen: the favorites, the videos and the trash on top, the memories, the people, then every folder
+//! (the camera's first).
 
 use crate::Res;
 use crate::state::Library;
@@ -153,6 +154,12 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
                     );
                 });
             }
+            let people = crate::people::people();
+            if !people.is_empty() {
+                this.item(content = || SectionTitle(string_resource(Res::string::people())));
+                let on = on_album.clone();
+                this.item(content = move || crate::ui::people::PeopleRow(people.clone(), on.clone()));
+            }
             if !others.is_empty() {
                 this.item(content = || SectionTitle(string_resource(Res::string::tab_albums())));
                 let (others, library, on) = (others.clone(), library.clone(), on_album.clone());
@@ -206,6 +213,9 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
                     },
                 );
             });
+            if !crate::people::available() {
+                this.item(content = || crate::ui::people::PeopleModelsRow());
+            }
             let dupes = crate::duplicates::groups().len();
             this.item(content = move || {
                 ListRow(Icons::Filled::ContentCopy(), string_resource(Res::string::duplicates()), Some(dupes), Rc::new(crate::ui::duplicates::open));

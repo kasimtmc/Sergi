@@ -13,6 +13,7 @@ pub mod exif;
 pub mod memories;
 pub mod model;
 pub mod motion;
+pub mod people;
 pub mod places;
 pub mod probe;
 pub mod scan;

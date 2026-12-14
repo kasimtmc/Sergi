@@ -161,6 +161,43 @@ fn feather(u: f32, v: f32) -> f32 {
 }
 
 /// `img` with its faces restored (none found: it as it is).
+/// SFace's side, and ArcFace's 112 template's five points (as TEMPLATE's).
+const EMBED: u32 = 112;
+const ARCFACE: [[f32; 2]; 5] = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]];
+
+/// The face's vector (SFace's 128, of length 1): the same person's are close (cosine over about 0.36).
+pub fn embed(models: &Models, img: &RgbaImage, face: &Face) -> Result<Vec<f32>, Error> {
+    let mut pts = face.points;
+    if pts[0][0] > pts[1][0] {
+        pts.swap(0, 1);
+    }
+    if pts[3][0] > pts[4][0] {
+        pts.swap(3, 4);
+    }
+    let to_photo = Similarity::fit(&pts, &ARCFACE).inverse();
+    // RGB, 0..255 (OpenCV's own swaps its BGR to this)
+    let plane = (EMBED * EMBED) as usize;
+    let mut input = vec![0f32; 3 * plane];
+    for v in 0..EMBED {
+        for u in 0..EMBED {
+            let (x, y) = to_photo.apply(u as f32, v as f32);
+            let p = sample(img, x, y);
+            let i = (v * EMBED + u) as usize;
+            for c in 0..3 {
+                input[c * plane + i] = p[c];
+            }
+        }
+    }
+    let session = models.session(Model::FaceEmbed)?;
+    let mut sess = session.lock().unwrap();
+    let outputs = sess
+        .run(ort::inputs![Tensor::from_array(([1usize, 3, EMBED as usize, EMBED as usize], input)).map_err(ort_err)?])
+        .map_err(ort_err)?;
+    let (_, out) = outputs[0].try_extract_tensor::<f32>().map_err(ort_err)?;
+    let norm = out.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-12);
+    Ok(out.iter().map(|v| v / norm).collect())
+}
+
 pub fn restore_faces(models: &Models, img: &RgbaImage) -> Result<RgbaImage, Error> {
     let faces = detect(models, img)?;
     if faces.is_empty() {

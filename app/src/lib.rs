@@ -11,6 +11,7 @@ pub mod layers;
 pub mod lock;
 pub mod markup;
 pub mod moving;
+pub mod people;
 pub mod perf;
 pub mod pins;
 pub mod places;
