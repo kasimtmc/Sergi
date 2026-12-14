@@ -254,6 +254,43 @@ pub fn video_frame(path: &str, at: &str, size: u32, out: &std::path::Path) -> bo
     ok
 }
 
+/// KompozR's frame decoder, taken on the UI thread (its engine is the UI thread's) for the workers.
+static FRAME_DECODER: std::sync::OnceLock<Option<kompoz::media_engine::FrameDecoder>> = std::sync::OnceLock::new();
+
+/// On the UI thread, once the platform has started: keeps KompozR's frame decoder for [`kompoz_frame`].
+pub fn keep_frame_decoder() {
+    FRAME_DECODER.get_or_init(|| {
+        own::use_own_engine();
+        kompoz::media_engine::make_playback_engine(&Default::default()).frame_decoder()
+    });
+}
+
+/// A video's frame at `at_ms` as a JPEG, fitted within `size` × `size` px (never enlarged, as it is shown: wide pixels
+/// drawn wide), decoded by KompozR's engine (GStreamer on Linux, MediaCodec on Android) on the caller's thread.
+/// Written whole or not at all.
+pub fn kompoz_frame(path: &str, at_ms: i64, size: u32, out: &std::path::Path) -> bool {
+    let Some(Some(decode)) = FRAME_DECODER.get() else { return false };
+    let Some(frame) = decode(&own::uri_of(path), at_ms.max(0), &Default::default()) else { return false };
+    let (w, h) = (frame.width.max(0) as u32, frame.height.max(0) as u32);
+    let shown_w = frame.display_width().max(1) as f64;
+    let Some(img) = ::image::RgbaImage::from_raw(w, h, frame.rgba) else { return false };
+    let scale = (size as f64 / shown_w.max(h as f64)).min(1.0);
+    let (tw, th) = (((shown_w * scale).round() as u32).max(1), ((h as f64 * scale).round() as u32).max(1));
+    let small = ::image::imageops::resize(&img, tw, th, ::image::imageops::FilterType::Triangle);
+    let rgb = ::image::DynamicImage::ImageRgba8(small).to_rgb8();
+    let part = out.with_extension(format!("part-{}", next_number()));
+    let write = || -> Option<()> {
+        let file = std::fs::File::create(&part).ok()?;
+        ::image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(file), 85).encode_image(&rgb).ok()?;
+        std::fs::rename(&part, out).ok()
+    };
+    let ok = write().is_some();
+    if !ok {
+        let _ = std::fs::remove_file(&part);
+    }
+    ok
+}
+
 /// A number different on each call (a folder's name per thumbnail).
 fn next_number() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};

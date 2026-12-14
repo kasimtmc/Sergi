@@ -202,11 +202,14 @@ pub fn VideoEditor(item: MediaItem, on_close: Rc<dyn Fn()>) {
     let (path, id, f) = (item.path.clone(), item.id, frames.clone());
     LaunchedEffect((item.id, state.duration_ms > 0), async move {
         for k in 0..FRAMES {
-            let (path, at) = (path.clone(), format!("{:.3}", source_length / 1000.0 * (k as f32 + 0.5) / FRAMES as f32));
+            let at_ms = (source_length * (k as f32 + 0.5) / FRAMES as f32) as i64;
+            let (path, at) = (path.clone(), format!("{:.3}", at_ms as f32 / 1000.0));
             let out = bridge().cache_dir().join(format!("strip-{id}-{k}.jpg"));
             let made = with_context_background(Dispatchers::IO, {
                 let out = out.clone();
-                move || async move { out.exists() || crate::player::video_frame(&path, &at, 160, &out) }
+                move || async move {
+                    out.exists() || crate::player::kompoz_frame(&path, at_ms, 160, &out) || crate::player::video_frame(&path, &at, 160, &out)
+                }
             })
             .await;
             if made {

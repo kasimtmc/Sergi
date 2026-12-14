@@ -98,10 +98,13 @@ fn load(item: &MediaItem, size: u32) -> ThumbState {
         return ThumbState::Failed;
     }
     let path = c.path_for(&key);
-    // (a video the system can't read — AVI, WMV… — gets a frame from mpv)
+    // (a video the system can't make one of gets a frame from KompozR's engine, a tenth of the way in; what only mpv
+    // reads — AVI, WMV… — from mpv)
     let make = || {
         bridge().thumbnail(item, size, &path)
-            || (item.kind == gallery_index::MediaKind::Video && crate::player::video_thumbnail(&item.path, size, &path))
+            || (item.kind == gallery_index::MediaKind::Video
+                && (crate::player::kompoz_frame(&item.path, item.duration_ms as i64 / 10, size, &path)
+                    || crate::player::video_thumbnail(&item.path, size, &path)))
     };
     if make() {
         return ThumbState::Ready(path);

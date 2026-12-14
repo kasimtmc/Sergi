@@ -122,8 +122,10 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
 ## Browsing
 
 - **Grid** by day and month; a pinch changes the density (two steps, ×1.25 / ×0.8 gathered). Thumbnails are 256 px,
-  512 px for the two biggest densities, made with `ContentResolver.loadThumbnail` (mpv for AVI, WMV and other videos
-  the system can't read), cached on disk up to 500 MB, least recently used out first.
+  512 px for the two biggest densities, made with `ContentResolver.loadThumbnail`; a video the system can't make one
+  of gets a frame from KompozR's engine a tenth of the way in (`player::kompoz_frame`, its frame decoder taken on the
+  UI thread for the workers), and what only mpv reads (AVI, WMV…) one from mpv. Cached on disk up to 500 MB, least
+  recently used out first.
 - **Home screen's glass:** the tabs float in a frosted pill at the bottom, and the top (the status bar and the
   buttons) is a frosted band the grid passes under, blurred most at the edge and less further down, as on iOS
   (`ui/shell.rs`, KompozR's progressive blur behind it), fading out over a short fringe below the buttons. Behind
@@ -243,9 +245,10 @@ the user leaves while it plays. ASS subtitles get Roboto so Turkish letters show
 
 ### Video editor
 
-A timeline of frames scrolls under a fixed playhead. Parts can be split, deleted and trimmed by their yellow handles,
-each with its own speed and volume; the whole can be turned and muted, and adjusted and filtered like a photo (the
-per-pixel tools only, as one 33³ 3D LUT: an mpv shader in the preview, Media3's `SingleColorLut` in the export).
+A timeline of frames (KompozR's frame decoder, mpv for what it can't read) scrolls under a fixed playhead. Parts can
+be split, deleted and trimmed by their yellow handles, each with its own speed and volume; the whole can be turned and
+muted, and adjusted and filtered like a photo (the per-pixel tools only, as one 33³ 3D LUT: an mpv shader in the
+preview, Media3's `SingleColorLut` in the export).
 Undo and redo work as in the photo editor. Saving writes a copy next to the video:
 
 - only cut, turned or muted: no re-encoding (`MediaExtractor` + `MediaMuxer`), seconds, no quality lost; the start
@@ -394,7 +397,8 @@ there is no MediaStore to ask.
   (`gallery_index::probe`: the type by extension, the taken time and size from EXIF and the header, no pixels). A
   folder that isn't there, such as a disk not plugged in, keeps its items marked offline, so favourites and hidden
   albums still know them when it comes back.
-- **Thumbnails** are decoded here, turned by their EXIF and written as JPEG; videos still go through mpv.
+- **Thumbnails** are decoded here, turned by their EXIF and written as JPEG; a video's frame comes from KompozR's
+  engine (GStreamer), from mpv only for what GStreamer can't read.
 - **Favourites** are kept by path in `favorites.txt` in Sergi's data folder.
 - **Trash.** Sergi has its own, 30 days like Android's (`gallery_index::trash`): a file is moved within its own disk
   into `files/`, with a note of where it was and when in `info/`. Restoring puts it back, or into `Pictures/Sergi`
@@ -461,7 +465,6 @@ there is no MediaStore to ask.
   Sergi's own PIN, and the AppImage. What's left of Linux waits on KompozR (the list under [Linux](#linux)).
 
 **Waiting on KompozR**
-- Video thumbnails and the editor's frames moving off mpv to KompozR's thumbnail loader.
 - KompozR's transformer, to replace Media3 Transformer and to do the video editor's next stages: text, aspect ratio
   and crop, several clips and music. I'm not writing those on Media3 only to rewrite them later.
 - Linux's remaining pieces, listed under [Linux](#linux), most of them in KompozR's stage 19.

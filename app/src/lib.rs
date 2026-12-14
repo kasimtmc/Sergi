@@ -34,6 +34,8 @@ pub const TITLE: &str = "Sergi";
 
 #[kompozable]
 pub fn App() {
+    // (the engine is the UI thread's; the thumbnails' workers use its frame decoder)
+    player::keep_frame_decoder();
     let s = settings::get();
     let dark = match s.theme {
         settings::Theme::Auto => is_system_in_dark_theme(),
