@@ -9,6 +9,7 @@ pub mod gfonts;
 pub mod collage;
 pub mod layers;
 pub mod lock;
+pub mod locked;
 pub mod markup;
 pub mod moving;
 pub mod people;

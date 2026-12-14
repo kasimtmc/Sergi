@@ -579,4 +579,7 @@
     <string name="hidden_settings">Gizli albüm ayarları</string>
     <string name="tab_all">Hepsi</string>
     <string name="tab_moving">Hareketli resimler</string>
+    <string name="locked_album">Kilitli</string>
+    <string name="locked_move">Kilitli albüme taşı</string>
+    <string name="locked_take_out">Kilitli albümden çıkar</string>
 </resources>

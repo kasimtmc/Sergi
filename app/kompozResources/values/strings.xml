@@ -580,4 +580,7 @@
     <string name="hidden_settings">Hidden album settings</string>
     <string name="tab_all">All</string>
     <string name="tab_moving">Animated pictures</string>
+    <string name="locked_album">Locked</string>
+    <string name="locked_move">Move to locked album</string>
+    <string name="locked_take_out">Take out of locked album</string>
 </resources>

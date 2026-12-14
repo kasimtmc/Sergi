@@ -55,6 +55,8 @@ pub struct Settings {
     pub memories: bool,
     /// The albums (their folders' ids) shown in the hidden albums' area only.
     pub hidden: Vec<i64>,
+    /// Single photos and videos (their ids) in the locked album, in the hidden albums' area.
+    pub locked: Vec<i64>,
     /// The hidden albums' area is locked.
     pub lock: bool,
     pub lock_with: LockWith,
@@ -89,6 +91,7 @@ impl Default for Settings {
             columns: 4,
             memories: true,
             hidden: Vec::new(),
+            locked: Vec::new(),
             lock: true,
             lock_with: LockWith::Own,
             quality: gallery_edit::QUALITY,
@@ -129,6 +132,7 @@ impl Settings {
                 "columns" => s.columns = one_of(v, &gallery_index::COLUMN_STEPS, s.columns),
                 "memories" => s.memories = v != "0",
                 "hidden" => s.hidden = v.split(',').filter_map(|b| b.parse().ok()).collect(),
+                "locked" => s.locked = v.split(',').filter_map(|b| b.parse().ok()).collect(),
                 "lock" => s.lock = v != "0",
                 "lock_with" => s.lock_with = if v == "phone" { LockWith::Phone } else { LockWith::Own },
                 "quality" => s.quality = one_of(v, &QUALITIES, s.quality),
@@ -165,6 +169,7 @@ impl Settings {
             SaveAs::Over => "over",
         };
         let hidden: Vec<String> = self.hidden.iter().map(i64::to_string).collect();
+        let locked: Vec<String> = self.locked.iter().map(i64::to_string).collect();
         [
             ("theme", theme.to_string()),
             ("system_colors", (self.system_colors as u8).to_string()),
@@ -173,6 +178,7 @@ impl Settings {
             ("columns", self.columns.to_string()),
             ("memories", (self.memories as u8).to_string()),
             ("hidden", hidden.join(",")),
+            ("locked", locked.join(",")),
             ("lock", (self.lock as u8).to_string()),
             ("lock_with", if self.lock_with == LockWith::Phone { "phone" } else { "own" }.to_string()),
             ("quality", self.quality.to_string()),
@@ -270,6 +276,7 @@ mod tests {
             columns: 6,
             memories: false,
             hidden: vec![-12, 34],
+            locked: vec![5, -6],
             lock: false,
             lock_with: LockWith::Phone,
             quality: 100,

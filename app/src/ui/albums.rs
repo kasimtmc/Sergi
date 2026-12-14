@@ -195,7 +195,7 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
                 });
             }
             // (the way to the hidden albums, if there are any; nothing of them told, not even how many)
-            let hidden = !crate::settings::get().hidden.is_empty() || crate::safe::state().on;
+            let hidden = { let s = crate::settings::get(); !s.hidden.is_empty() || !s.locked.is_empty() } || crate::safe::state().on;
             this.item(content = move || {
                 Row(
                     modifier = Modifier.fill_max_width().padding_sides(end = 16.dp()),

@@ -117,14 +117,15 @@ pub fn Root() {
     BackHandler(enabled = opened_file.get().is_some(), on_back = || opened_file.set(None));
     let lib = library.get();
     // the library in two: the screens', and the hidden albums' area's (each with its own trash)
-    let hidden = crate::settings::get().hidden;
+    let crate::settings::Settings { hidden, locked, .. } = crate::settings::get();
+    let locked_name = string_resource(Res::string::locked_album());
     let safe = crate::safe::state();
     let (shown, kept_away): (Arc<[gallery_index::MediaItem]>, Arc<[gallery_index::MediaItem]>) =
-        remember_keyed((Arc::as_ptr(&lib.items) as *const u8 as usize, hidden.clone(), safe.version), || {
-            if hidden.is_empty() {
+        remember_keyed((Arc::as_ptr(&lib.items) as *const u8 as usize, hidden.clone(), locked.clone(), locked_name.clone(), safe.version), || {
+            if hidden.is_empty() && locked.is_empty() {
                 return (lib.items.clone(), safe.items.clone());
             }
-            let (mut away, shown): (Vec<_>, Vec<_>) = lib.items.iter().cloned().partition(|i| hidden.contains(&i.bucket_id));
+            let (shown, mut away) = crate::locked::split(&lib.items, &hidden, &locked, &locked_name);
             away.extend(safe.items.iter().cloned());
             (Arc::from(shown), Arc::from(away))
         });

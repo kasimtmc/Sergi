@@ -111,6 +111,20 @@ pub fn SelectionBar(
                                 crate::platform::after_confirmation(move |ok| if ok { d2() });
                             }),
                         );
+                        // (into the locked album, or out of it when all of them are in it)
+                        let (it, d4) = (items.clone(), d.clone());
+                        if items.iter().all(crate::locked::is_locked) {
+                            Action(Icons::Filled::LockOpen(), string_resource(Res::string::locked_take_out()), Rc::new(move || {
+                                crate::locked::unlock(&it);
+                                d4();
+                            }));
+                        } else {
+                            let name = string_resource(Res::string::locked_album());
+                            Action(Icons::Filled::Lock(), string_resource(Res::string::locked_move()), Rc::new(move || {
+                                crate::locked::lock(&it, &name);
+                                d4();
+                            }));
+                        }
                         Action(Icons::Outlined::Delete(), string_resource(Res::string::delete()), Rc::new(move || {
                             bridge().trash(&c, true);
                             let d3 = d3.clone();
@@ -227,7 +241,7 @@ pub fn ViewerBar(
                 Action(Icons::Filled::MoreHoriz(), string_resource(Res::string::more_actions()), Rc::new(move || m1.set(true)), tint = Color::White);
                 let (m2, m3, m4, m5, m6) = (m.clone(), m.clone(), m.clone(), m.clone(), m.clone());
                 let (info, it, st, p, rd) = (info.clone(), it.clone(), st.clone(), p.clone(), rd.clone());
-                let m7 = m.clone();
+                let (m7, m8) = (m.clone(), m.clone());
                 DropdownMenu(
                     expanded = m.get(),
                     on_dismiss_request = move || m2.set(false),
@@ -273,6 +287,23 @@ pub fn ViewerBar(
                                 on_click = move || {
                                     m5.set(false);
                                     bridge().set_as(&it);
+                                },
+                            );
+                        }
+                        {
+                            let (it, m8) = (it.clone(), m8.clone());
+                            let locked = crate::locked::is_locked(&it);
+                            let name = string_resource(Res::string::locked_album());
+                            DropdownMenuItem(
+                                text = move || Text(string_resource(if locked { Res::string::locked_take_out() } else { Res::string::locked_move() })),
+                                leading_icon = Some(Rc::new(move || VectorIcon(if locked { Icons::Filled::LockOpen() } else { Icons::Filled::Lock() }, None)) as Rc<dyn Fn()>),
+                                on_click = move || {
+                                    m8.set(false);
+                                    if locked {
+                                        crate::locked::unlock(std::slice::from_ref(&it));
+                                    } else {
+                                        crate::locked::lock(std::slice::from_ref(&it), &name);
+                                    }
                                 },
                             );
                         }

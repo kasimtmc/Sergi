@@ -186,6 +186,11 @@ trash. The viewer gets the whole library, so a photo another app opens still sho
 A shield button beside More in Albums, there only when something is hidden, opens them as album tiles; which albums are
 hidden, the lock and the encryption are on a settings page.
 
+Single photos and videos go under the same lock without hiding their album: "Move to locked album" in the selection bar
+and the viewer's More menu puts them in the Locked album, one album of its own in the area (`locked.rs`: their ids in
+the settings, shown there as if in a folder of their own; encrypted too if that is on). "Take out of locked album"
+puts them back where they were.
+
 The area has a lock, on by default (`vault.rs`):
 - **The user's own PIN**, 4 to 8 digits, typed on the app's own pad. It is kept as a salted SHA-256 repeated 100 000
   times. After five wrong tries the pad waits 30 s, then twice as long each time, up to an hour; the count is written
@@ -487,7 +492,7 @@ there is no MediaStore to ask.
 - The photo editor with every tab above, the collage, full-size saving through KompozR.
 - AI tools and their downloads.
 - AirLink: fling and "send to device" (computers and, since AirLink API 4, phones), with progress.
-- Settings: theme and system colours; columns and memories; hidden albums with a lock, their files encrypted if wanted; saving quality and what Save does; the
+- Settings: theme and system colours; columns and memories; hidden albums and a locked album with a lock, their files encrypted if wanted; saving quality and what Save does; the
   player's engine, gestures and subtitles; the device AirLink sends to. The app's own slider, centred tool cards, the app icon
   ([design/icon.svg](design/icon.svg)).
 - Linux, parts 1–3: the library from the chosen folders, its index, thumbnails, favourites, Sergi's own trash and
@@ -500,8 +505,7 @@ there is no MediaStore to ask.
 **Next**
 - Maybe AirLink's local API (one JSON line per request, the same on Android, Linux and Windows): sending from Linux
   too, and looking through another device's pictures.
-- Later: a locked album, and heavy
-  AI work sent to the user's own computer.
+- Later: heavy AI work sent to the user's own computer.
 
 **From the code review**
 - Done: the PIN's salt from the system's random numbers (`getrandom`, as the vault does), not from std's hasher seeds;
