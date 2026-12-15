@@ -1,6 +1,6 @@
-//! Frosted glass by the theme: what passes under a menu, a sheet or the settings is blurred, under a veil of the
-//! theme's surface (dark on a dark theme, light on a light one), its content sharp over it. The albums' cards keep
-//! their own dark glass (`albums::Glass`): they lie on a photo whatever the theme.
+//! Frosted glass by the theme: what passes under a menu, a sheet, a card or the settings is blurred, under a veil
+//! of the theme's surface (dark on a dark theme, light on a light one), its content sharp over it. The editors keep
+//! dark glass whatever the theme, as they are dark.
 
 use kompoz::prelude::*;
 use std::rc::Rc;
@@ -14,6 +14,8 @@ pub enum Pane {
     Panel,
     /// A whole screen of text over the grid (the settings): more veil, so the text reads over any photo.
     Screen,
+    /// The viewer's bars over the photo: a light veil, the photo still seen through it.
+    Bar,
 }
 
 /// The veil over the blur: the theme's surface, its colour kept, its alpha by the theme and the pane (a light veil
@@ -25,6 +27,8 @@ pub fn veil(surface: Color, pane: Pane) -> Color {
         (Pane::Panel, false) => 0.62,
         (Pane::Screen, true) => 0.68,
         (Pane::Screen, false) => 0.75,
+        (Pane::Bar, true) => 0.35,
+        (Pane::Bar, false) => 0.45,
     };
     Color::new_in(surface.red(), surface.green(), surface.blue(), alpha, surface.color_space())
 }
@@ -34,6 +38,7 @@ pub fn radius(pane: Pane) -> Dp {
     match pane {
         Pane::Panel => 24.dp(),
         Pane::Screen => 32.dp(),
+        Pane::Bar => 16.dp(),
     }
 }
 
@@ -54,6 +59,11 @@ fn frosted_on(modifier: Modifier, shape: impl Shape + Clone + 'static, pane: Pan
         .clip(shape.clone())
         .blur_spec_with(BlurRadiusSpec::uniform(radius(pane)), BlurredEdgeTreatment(shape), 1.0, BlurType::Morph)
         .background(veil(surface, pane))
+}
+
+/// A card's glass (the albums' shortcuts, the devices and More rows), rounded by `corner`.
+pub fn card(modifier: Modifier, corner: Dp) -> Modifier {
+    frosted(modifier, RoundedCornerShape(corner), Pane::Panel)
 }
 
 /// A dropdown menu's glass: give it with `container_color = Color::Transparent` and no elevation.
@@ -107,6 +117,13 @@ pub fn GlassSheet(
     );
 }
 
+/// The viewer's bars: the photo under them lightly blurred, under the theme's veil.
+#[kompozable]
+pub fn bar() -> Modifier {
+    let surface = MaterialTheme::color_scheme().surface;
+    Modifier.blur_spec(BlurRadiusSpec::uniform(radius(Pane::Bar)), blur_type = BlurType::Morph).background(veil(surface, Pane::Bar))
+}
+
 /// A whole screen of glass over what is under it (the settings over the grid).
 #[kompozable]
 pub fn screen() -> Modifier {
@@ -139,6 +156,15 @@ mod tests {
         assert!(veil(DARK, Pane::Screen).alpha() > veil(DARK, Pane::Panel).alpha());
         assert!(veil(LIGHT, Pane::Screen).alpha() > veil(LIGHT, Pane::Panel).alpha());
         assert!(radius(Pane::Screen) > radius(Pane::Panel));
+    }
+
+    #[test]
+    fn the_viewers_bars_are_the_lightest_glass_by_the_theme() {
+        let (d, l) = (veil(DARK, Pane::Bar), veil(LIGHT, Pane::Bar));
+        assert!(d.luminance() < 0.5 && l.luminance() > 0.5);
+        assert!(l.alpha() > d.alpha());
+        assert!(d.alpha() < veil(DARK, Pane::Panel).alpha() && l.alpha() < veil(LIGHT, Pane::Panel).alpha());
+        assert!(radius(Pane::Bar) < radius(Pane::Panel));
     }
 
     #[test]

@@ -360,7 +360,7 @@ fn glow(colors: &ColorScheme) -> impl Fn(&mut DrawScope<'_>) + 'static {
 /// colours are left, under a veil of the theme's background so the texts over it stay readable. A picture that is
 /// mostly white (paper, snow, a bright sky) would leave a washed-out ground, so it gives way to our own: a warm glow.
 #[kompozable]
-fn PhotoGround(item: Option<MediaItem>) {
+pub(crate) fn PhotoGround(item: Option<MediaItem>) {
     let colors = MaterialTheme::color_scheme();
     let dark = colors.background.luminance() < 0.5;
     // (the picture's colours switched off in the settings: always our own)
@@ -410,7 +410,7 @@ fn too_light(path: &std::path::Path) -> bool {
 /// Our own ground: a photo of ours, small and blurred so only its colours are left, under a veil of the theme's
 /// background: on a dark theme a dandelion's seeds on black, on a light one seed heads in autumn.
 #[kompozable]
-fn OwnGround(dark: bool) {
+pub(crate) fn OwnGround(dark: bool) {
     let veil = MaterialTheme::color_scheme().background;
     let photo = if dark { Res::drawable::ground_night() } else { Res::drawable::ground_day() };
     Box(

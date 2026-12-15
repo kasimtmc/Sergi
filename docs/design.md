@@ -134,16 +134,18 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
   golden glow, and without pictures the theme's colours glow instead. A switch in the settings ("Background colour
   from photos") turns the picture's colours off for good: then it is always our own ground: a photo of ours, small and
   blurred so only its colours are left (`kompozResources/drawable/ground_*.jpg`), a dandelion's seeds on black on a
-  dark theme, seed heads in autumn on a light one. The viewer's top and bottom bars are lightly
-  frosted too.
+  dark theme, seed heads in autumn on a light one. The viewer has the same ground, from the photo on screen (a file
+  another app opened, outside the library, has ours), fading in as the picture flies in and out as it is pulled down;
+  its top and bottom bars are lightly frosted by the theme, light with dark icons on a light theme and dark with light
+  ones on a dark theme.
 - **Menus, sheets and the settings are glass** (`ui/glass.rs`): what is under them is blurred, under a veil of the
   theme's surface, dark on a dark theme and light on a light one, a little thicker on a light one so dark text stays
   readable over a bright photo. That goes for every dropdown menu (the viewer's More, the editor's Save, the player's
   speeds) and every bottom sheet (details, AirLink's devices, the player's tracks). A sheet's glass is inside it, under
   its handle, so it moves with the sheet. The settings open over the home screen as a whole pane of glass, thicker
   still since it is all text; the home screen stays under them, its place kept. The editors' sheets (stickers, emoji,
-  signature, the video editor's clips) are dark glass whatever the theme, as the editors are. The albums' cards and
-  their More list keep their own dark glass: they lie on a photo.
+  signature, the video editor's clips) are dark glass whatever the theme, as the editors are. The albums' cards, the
+  devices and the More list are the same glass by the theme.
 - **Selection:** a long press starts it, a drag after it selects the run under the finger. The bar shares,
   favourites, trashes, restores, sends with AirLink and makes a collage (2–9 photos).
 - **Another device's pictures** (AirLink API 5, `airlink.rs`, `remote.rs`, `ui/remote.rs`): the paired devices

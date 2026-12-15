@@ -15,7 +15,6 @@ use crate::ui::info_sheet::InfoSheet;
 use crate::ui::labels::full_date;
 use gallery_index::{MediaItem, MediaKind, viewer_index_after_removal};
 use kompoz::prelude::*;
-use kompoz::ui::draw::BlurType;
 use kompoz::ui::draw::{ContentDrawScope, DrawScope};
 use kompoz::ui::layout::GraphicsLayerScope;
 use kompoz::coil::{ImageData, StateListener};
@@ -173,11 +172,14 @@ pub fn Viewer(
             plays.set(None);
         }
     });
+    // the ground: the theme's, then the photo on screen blurred under the theme's veil, as the home screen's; it
+    // fades in as the picture flies in and out as it is pulled down
+    let ground = MaterialTheme::color_scheme().background;
     let mut window = Modifier
         .fill_max_size()
         .draw_behind({
             let way = way.clone();
-            move |s: &mut DrawScope<'_>| s.draw_rect(Color::Black.copy(alpha = (1.0 - progress) * way.value()))
+            move |s: &mut DrawScope<'_>| s.draw_rect(ground.copy(alpha = (1.0 - progress) * way.value()))
         })
         .on_size_changed({
             let h = height.clone();
@@ -338,6 +340,13 @@ pub fn Viewer(
             let zoomed_report = zoomed.clone();
             let clip = moving.clone();
             let current_page = pager.current_page();
+            {
+                let (way, shown) = (faded.clone(), current.clone());
+                Box(
+                    modifier = Modifier.fill_max_size().graphics_layer_block(move |l: &mut GraphicsLayerScope| l.alpha = (1.0 - progress) * way.value()),
+                    content = move || crate::ui::shell::PhotoGround(shown.clone()),
+                );
+            }
             HorizontalPager(
                 pager.clone(),
                 modifier = Modifier
@@ -436,7 +445,7 @@ pub fn Viewer(
                                         } else {
                                             (Icons::AutoMirrored::Filled::KeyboardArrowLeft(), Res::string::viewer_previous())
                                         };
-                                        VectorIcon(icon, Some(string_resource(label)), tint = Color::White);
+                                        VectorIcon(icon, Some(string_resource(label)), tint = MaterialTheme::color_scheme().on_surface);
                                     },
                                 );
                             },
@@ -491,8 +500,7 @@ fn TopBar(item: Option<MediaItem>, on_back: Rc<dyn Fn()>) {
         modifier = Modifier
             .fill_max_width()
             // (frosted: the picture behind it lightly blurred, the bar's own icons and text sharp over it)
-            .blur_spec(BlurRadiusSpec::uniform(16.dp()), blur_type = BlurType::Morph)
-            .background(Color::Black.copy(alpha = 0.35))
+            .then(crate::ui::glass::bar())
             .window_insets_padding(WindowInsets::status_bars())
             .padding_hv(8.dp(), 10.dp()),
         vertical_alignment = Alignment::CenterVertically,
@@ -504,15 +512,15 @@ fn TopBar(item: Option<MediaItem>, on_back: Rc<dyn Fn()>) {
                     VectorIcon(
                         Icons::AutoMirrored::Filled::ArrowBack(),
                         Some(string_resource(Res::string::back())),
-                        tint = Color::White,
+                        tint = MaterialTheme::color_scheme().on_surface,
                     )
                 },
             );
             Column(
                 modifier = Modifier.weight(1.0).padding_sides(start = 8.dp()),
                 content = move || {
-                    Text(date.clone(), color = Color::White, style = MaterialTheme::typography().headline_small, max_lines = 1);
-                    Text(time.clone(), color = Color::White.copy(alpha = 0.75), style = MaterialTheme::typography().body_medium);
+                    Text(date.clone(), color = MaterialTheme::color_scheme().on_surface, style = MaterialTheme::typography().headline_small, max_lines = 1);
+                    Text(time.clone(), color = MaterialTheme::color_scheme().on_surface_variant, style = MaterialTheme::typography().body_medium);
                 },
             );
         },

@@ -305,16 +305,14 @@ fn SectionTitle(text: String) {
     );
 }
 
-/// Dark frosted glass: what passes under a card blurred, darkened by a veil.
+/// Frosted glass by the theme (`ui/glass.rs`): what passes under a card blurred, under a veil of the theme's surface.
 pub(crate) trait Glass {
     fn glass(self, corner: Dp) -> Modifier;
 }
 
 impl Glass for Modifier {
     fn glass(self, corner: Dp) -> Modifier {
-        self.clip(RoundedCornerShape(corner))
-            .blur_spec_with(BlurRadiusSpec::uniform(20.dp()), kompoz::ui::draw::modifiers::BlurredEdgeTreatment::Rectangle, 1.0, kompoz::ui::draw::BlurType::Morph)
-            .background(Color::new(0.0, 0.0, 0.0, 0.35))
+        crate::ui::glass::card(self, corner)
     }
 }
 
@@ -341,7 +339,7 @@ fn ShortcutCard(card: Card, on_album: OnAlbum) {
         vertical_alignment = Alignment::CenterVertically,
         content = move || {
             Box(
-                modifier = Modifier.size(56.dp()).clip(RoundedCornerShape(12.dp())).background(Color::White.copy(alpha = 0.08)),
+                modifier = Modifier.size(56.dp()).clip(RoundedCornerShape(12.dp())).background(colors.on_surface.copy(alpha = 0.08)),
                 content = {
                     let cover = card.cover.clone();
                     move || {

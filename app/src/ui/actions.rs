@@ -207,12 +207,12 @@ pub fn ViewerBar(
         let p = picking.clone();
         crate::ui::send::DeviceSheet(status, vec![item.clone()], Rc::new(move || p.set(false)));
     }
+    let ink = MaterialTheme::color_scheme().on_surface;
     Row(
         modifier = modifier
             .fill_max_width()
             // (frosted: the picture behind it lightly blurred, the bar's own icons and text sharp over it)
-            .blur_spec(BlurRadiusSpec::uniform(16.dp()), blur_type = BlurType::Morph)
-            .background(Color::Black.copy(alpha = 0.35))
+            .then(crate::ui::glass::bar())
             .window_insets_padding(WindowInsets::navigation_bars())
             .padding_hv(8.dp(), 10.dp()),
         horizontal_arrangement = Arrangement::SpaceEvenly,
@@ -220,37 +220,37 @@ pub fn ViewerBar(
             let (a, b, c) = (one.clone(), one.clone(), one.clone());
             if crate::safe::is_sealed(&item) {
                 let (info, ask) = (on_info.clone(), deleting.clone());
-                Action(Icons::Filled::LockOpen(), string_resource(Res::string::safe_take_out()), Rc::new(move || { crate::safe::take_out(&a); }), tint = Color::White);
-                Action(Icons::Outlined::Info(), string_resource(Res::string::info()), Rc::new(move || info()), tint = Color::White);
-                Action(Icons::Filled::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || ask.set(true)), tint = Color::White);
+                Action(Icons::Filled::LockOpen(), string_resource(Res::string::safe_take_out()), Rc::new(move || { crate::safe::take_out(&a); }), tint = ink);
+                Action(Icons::Outlined::Info(), string_resource(Res::string::info()), Rc::new(move || info()), tint = ink);
+                Action(Icons::Filled::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || ask.set(true)), tint = ink);
                 return;
             }
             if item.trashed {
-                Action(Icons::Filled::Restore(), string_resource(Res::string::restore()), Rc::new(move || bridge().trash(&a, false)), tint = Color::White);
-                Action(Icons::Filled::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || bridge().delete_forever(&b)), tint = Color::White);
+                Action(Icons::Filled::Restore(), string_resource(Res::string::restore()), Rc::new(move || bridge().trash(&a, false)), tint = ink);
+                Action(Icons::Filled::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || bridge().delete_forever(&b)), tint = ink);
                 return;
             }
             let fav = item.favorite;
             if bridge().has(crate::platform::Feature::Share) {
                 let a = a.clone();
-                Action(Icons::Outlined::Share(), string_resource(Res::string::share()), Rc::new(move || bridge().share(&a)), tint = Color::White);
+                Action(Icons::Outlined::Share(), string_resource(Res::string::share()), Rc::new(move || bridge().share(&a)), tint = ink);
             }
             if item.kind != gallery_index::MediaKind::Video || bridge().has(crate::platform::Feature::VideoEditing) {
                 let (edit, it) = (on_edit.clone(), item.clone());
-                Action(Icons::Outlined::Edit(), string_resource(Res::string::edit()), Rc::new(move || edit(it.clone())), tint = Color::White);
+                Action(Icons::Outlined::Edit(), string_resource(Res::string::edit()), Rc::new(move || edit(it.clone())), tint = ink);
             }
             Action(
                 if fav { Icons::Filled::Favorite() } else { Icons::Outlined::FavoriteBorder() },
                 string_resource(if fav { Res::string::unfavorite() } else { Res::string::favorite() }),
                 Rc::new(move || bridge().set_favorite(&b, !fav)),
-                tint = Color::White,
+                tint = ink,
             );
-            Action(Icons::Outlined::Delete(), string_resource(Res::string::delete()), Rc::new(move || bridge().trash(&c, true)), tint = Color::White);
+            Action(Icons::Outlined::Delete(), string_resource(Res::string::delete()), Rc::new(move || bridge().trash(&c, true)), tint = ink);
             // more: details, AirLink, set as, open with
             let (m, info, it, st, p, rd) = (menu.clone(), on_info.clone(), item.clone(), airlink.clone(), picking.clone(), reading.clone());
             Box(content = move || {
                 let m1 = m.clone();
-                Action(Icons::Filled::MoreHoriz(), string_resource(Res::string::more_actions()), Rc::new(move || m1.set(true)), tint = Color::White);
+                Action(Icons::Filled::MoreHoriz(), string_resource(Res::string::more_actions()), Rc::new(move || m1.set(true)), tint = ink);
                 let (m2, m3, m4, m5, m6) = (m.clone(), m.clone(), m.clone(), m.clone(), m.clone());
                 let (info, it, st, p, rd) = (info.clone(), it.clone(), st.clone(), p.clone(), rd.clone());
                 let (m7, m8) = (m.clone(), m.clone());

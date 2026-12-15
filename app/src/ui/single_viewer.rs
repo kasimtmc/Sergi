@@ -16,9 +16,13 @@ pub fn SingleViewer(path: PathBuf, on_close: Rc<dyn Fn()>) {
         on_dispose(|| crate::platform::set_shown(&[]))
     });
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    // (the viewer's ground by the theme: a file outside the library has no thumbnail to take colours from, so ours)
+    let colors = MaterialTheme::color_scheme();
+    let (ground, ink, dark) = (colors.background, colors.on_surface, colors.background.luminance() < 0.5);
     Box(
-        modifier = Modifier.fill_max_size().background(Color::Black),
+        modifier = Modifier.fill_max_size().background(ground),
         content = move || {
+            crate::ui::shell::OwnGround(dark);
             AsyncImage(
                 crate::ui::viewer::photo_request(path.to_string_lossy().to_string().into()),
                 None,
@@ -29,7 +33,7 @@ pub fn SingleViewer(path: PathBuf, on_close: Rc<dyn Fn()>) {
             Row(
                 modifier = Modifier
                     .fill_max_width()
-                    .background(Color::Black.copy(alpha = 0.4))
+                    .then(crate::ui::glass::bar())
                     .window_insets_padding(WindowInsets::status_bars())
                     .padding_hv(4.dp(), 4.dp()),
                 vertical_alignment = Alignment::CenterVertically,
@@ -41,16 +45,16 @@ pub fn SingleViewer(path: PathBuf, on_close: Rc<dyn Fn()>) {
                             VectorIcon(
                                 Icons::AutoMirrored::Filled::ArrowBack(),
                                 Some(string_resource(Res::string::back())),
-                                tint = Color::White,
+                                tint = ink,
                             )
                         },
                     );
-                    Text(name.clone(), color = Color::White, max_lines = 1, modifier = Modifier.weight(1.0));
+                    Text(name.clone(), color = ink, max_lines = 1, modifier = Modifier.weight(1.0));
                     if bridge().has(crate::platform::Feature::Share) {
                         IconButton(
                             on_click = || bridge().share_opened(),
                             content = || {
-                                VectorIcon(Icons::Filled::Share(), Some(string_resource(Res::string::share())), tint = Color::White)
+                                VectorIcon(Icons::Filled::Share(), Some(string_resource(Res::string::share())), tint = ink)
                             },
                         );
                     }
