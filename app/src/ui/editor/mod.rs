@@ -479,6 +479,10 @@ fn TopBar(history: MutableState<History>, on_close: Rc<dyn Fn()>, on_save: Rc<dy
                 DropdownMenu(
                     expanded = m.get(),
                     on_dismiss_request = move || m3.set(false),
+                    modifier = crate::ui::glass::menu(),
+                    container_color = Color::Transparent,
+                    shadow_elevation = 0.dp(),
+                    tonal_elevation = 0.dp(),
                     content = move || {
                         let (m4, m5, s1, s2) = (m4.clone(), m5.clone(), s1.clone(), s2.clone());
                         DropdownMenuItem(

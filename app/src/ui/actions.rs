@@ -257,6 +257,10 @@ pub fn ViewerBar(
                 DropdownMenu(
                     expanded = m.get(),
                     on_dismiss_request = move || m2.set(false),
+                    modifier = crate::ui::glass::menu(),
+                    container_color = Color::Transparent,
+                    shadow_elevation = 0.dp(),
+                    tonal_elevation = 0.dp(),
                     content = move || {
                         let info = info.clone();
                         let m3 = m3.clone();

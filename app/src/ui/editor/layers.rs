@@ -635,11 +635,10 @@ pub fn LayersSheet(history: MutableState<History>, ui: LayerUi, items: Arc<[Medi
         _ => Res::string::signature(),
     });
     let state = remember_modal_bottom_sheet_state(skip_partially_expanded = true);
-    ModalBottomSheet(
-        on_dismiss_request = move || close(),
+    crate::ui::glass::GlassSheet(
+        close,
         sheet_state = Some(state),
-        container_color = Color::from_argb(0xFF161816),
-        content_color = Some(Color::White),
+        editor = true,
         content = move || {
             Column(
                 modifier = Modifier.fill_max_width().fill_max_height(0.6),

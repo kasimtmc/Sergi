@@ -627,6 +627,10 @@ fn Controls(
                                 DropdownMenu(
                                     expanded = m.get(),
                                     on_dismiss_request = move || dismiss.set(false),
+                                    modifier = crate::ui::glass::menu(),
+                                    container_color = Color::Transparent,
+                                    shadow_elevation = 0.dp(),
+                                    tonal_elevation = 0.dp(),
                                     content = move || {
                                         for s in SPEEDS {
                                             let (a, close) = (a.clone(), close.clone());

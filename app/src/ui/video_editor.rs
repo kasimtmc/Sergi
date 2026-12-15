@@ -557,11 +557,12 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
             if picking.get() {
                 let (p, e, c, s) = (picking.clone(), edit.clone(), change.clone(), selected.clone());
                 let items = items.clone();
-                ModalBottomSheet(
-                    on_dismiss_request = {
+                crate::ui::glass::GlassSheet(
+                    {
                         let p = p.clone();
-                        move || p.set(false)
+                        Rc::new(move || p.set(false))
                     },
+                    editor = true,
                     content = move || {
                         let (p, e, c, s) = (p.clone(), e.clone(), c.clone(), s.clone());
                         Box(

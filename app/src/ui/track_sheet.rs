@@ -24,8 +24,8 @@ pub fn TrackSheet(player: Rc<dyn Engine>, tracks: Tracks, on_dismiss: Rc<dyn Fn(
             }
         },
     );
-    ModalBottomSheet(
-        on_dismiss_request = move || on_dismiss(),
+    crate::ui::glass::GlassSheet(
+        on_dismiss,
         content = move || {
             Column(
                 modifier = Modifier.fill_max_width().padding_sides(start = 24.dp(), end = 24.dp(), bottom = 32.dp()),
