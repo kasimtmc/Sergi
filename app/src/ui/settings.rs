@@ -32,10 +32,28 @@ pub fn SettingsScreen(on_back: Rc<dyn Fn()>) {
         Page::AirLink => Res::string::settings_airlink(),
     };
     let up = page.clone();
+    // (over the home screen as a pane of glass: what is under it blurred and veiled, taps and keys kept from it)
+    let focus = remember(FocusRequester::new);
+    let f = focus.clone();
+    LaunchedEffect((), async move {
+        if !cfg!(target_os = "android") {
+            f.request_focus();
+        }
+    });
+    Box(
+        modifier = crate::ui::glass::screen()
+            .fill_max_size()
+            .pointer_input((), |s: kompoz::ui::input::PointerInputScope| async move { s.detect_tap_gestures().await })
+            .focus_requester(&focus)
+            .focusable(),
+        content = move || {
+    let (on_back, up, page, title) = (on_back.clone(), up.clone(), page.clone(), title);
     Scaffold(
+        container_color = Color::Transparent,
         top_bar = move || {
             let (back, up, title) = (on_back.clone(), up.clone(), title.clone());
             TopAppBar(
+                colors = TopAppBarDefaults.top_app_bar_colors(container_color = Color::Transparent, scrolled_container_color = Color::Transparent),
                 title = move || Text(string_resource(title.clone())),
                 navigation_icon = move || {
                     let (back, up) = (back.clone(), up.clone());
@@ -68,6 +86,8 @@ pub fn SettingsScreen(on_back: Rc<dyn Fn()>) {
                     },
                 );
             });
+        },
+    );
         },
     );
 }

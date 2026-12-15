@@ -69,15 +69,10 @@ pub fn Shell(library: Library, on_open: OnOpen) {
         s.pop();
         stack.set(s);
     });
-    match stack.get().last().cloned() {
-        Some(Screen::Settings) => {
-            let back = stack.clone();
-            crate::ui::settings::SettingsScreen(Rc::new(move || {
-                let mut s = back.get();
-                s.pop();
-                back.set(s);
-            }));
-        }
+    let top = stack.get().last().cloned();
+    let settings_open = top == Some(Screen::Settings);
+    // (the settings are over the home screen, as glass: the home screen stays under them, its place kept)
+    match top {
         Some(Screen::Search) => {
             let back = stack.clone();
             crate::ui::search::SearchScreen(
@@ -252,6 +247,14 @@ pub fn Shell(library: Library, on_open: OnOpen) {
             );
             });
         }
+    }
+    if settings_open {
+        let back = stack.clone();
+        crate::ui::settings::SettingsScreen(Rc::new(move || {
+            let mut s = back.get();
+            s.pop();
+            back.set(s);
+        }));
     }
 }
 

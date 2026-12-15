@@ -40,8 +40,8 @@ pub fn InfoSheet(item: MediaItem, on_dismiss: Rc<dyn Fn()>) {
         format!("{}  ·  {}", name, human_size(item.size))
     };
     let album = item.bucket_name.clone();
-    ModalBottomSheet(
-        on_dismiss_request = move || on_dismiss(),
+    crate::ui::glass::GlassSheet(
+        on_dismiss,
         content = move || {
             Column(
                 modifier = Modifier.fill_max_width().padding_sides(start = 24.dp(), end = 24.dp(), bottom = 32.dp()),

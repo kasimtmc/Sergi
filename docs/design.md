@@ -136,6 +136,14 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
   blurred so only its colours are left (`kompozResources/drawable/ground_*.jpg`), a dandelion's seeds on black on a
   dark theme, seed heads in autumn on a light one. The viewer's top and bottom bars are lightly
   frosted too.
+- **Menus, sheets and the settings are glass** (`ui/glass.rs`): what is under them is blurred, under a veil of the
+  theme's surface, dark on a dark theme and light on a light one, a little thicker on a light one so dark text stays
+  readable over a bright photo. That goes for every dropdown menu (the viewer's More, the editor's Save, the player's
+  speeds) and every bottom sheet (details, AirLink's devices, the player's tracks). A sheet's glass is inside it, under
+  its handle, so it moves with the sheet. The settings open over the home screen as a whole pane of glass, thicker
+  still since it is all text; the home screen stays under them, its place kept. The editors' sheets (stickers, emoji,
+  signature, the video editor's clips) are dark glass whatever the theme, as the editors are. The albums' cards and
+  their More list keep their own dark glass: they lie on a photo.
 - **Selection:** a long press starts it, a drag after it selects the run under the finger. The bar shares,
   favourites, trashes, restores, sends with AirLink and makes a collage (2–9 photos).
 - **Another device's pictures** (AirLink API 5, `airlink.rs`, `remote.rs`, `ui/remote.rs`): the paired devices

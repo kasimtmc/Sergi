@@ -27,8 +27,8 @@ pub fn send(status: &Option<AirLinkStatus>, items: &[MediaItem], pick: &dyn Fn()
 #[kompozable]
 pub fn DeviceSheet(status: AirLinkStatus, items: Vec<MediaItem>, on_done: Rc<dyn Fn()>) {
     let dismiss = on_done.clone();
-    ModalBottomSheet(
-        on_dismiss_request = move || dismiss(),
+    crate::ui::glass::GlassSheet(
+        dismiss,
         content = move || {
             Column(
                 modifier = Modifier.fill_max_width().padding_sides(start = 24.dp(), end = 24.dp(), bottom = 32.dp()),
