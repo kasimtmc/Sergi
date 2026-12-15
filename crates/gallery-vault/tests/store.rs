@@ -95,10 +95,10 @@ fn finished_files_are_no_longer_pending() {
 
 #[test]
 fn the_code_opens_the_key_however_it_is_typed() {
-    let (key, code) = ([9u8; 32], new_code().unwrap());
+    let (key, code) = (Key::from([9u8; 32]), new_code().unwrap());
     assert_eq!(code.len(), 29);
     let sealed = seal_with_code(&key, &code).unwrap();
-    assert_eq!(open_with_code(&sealed, &code), Some(key));
+    assert_eq!(open_with_code(&sealed, &code), Some(key.clone()));
     assert_eq!(open_with_code(&sealed, &code.to_lowercase().replace('-', " ").replace('0', "o").replace('1', "l")), Some(key));
     assert_eq!(open_with_code(&sealed, &new_code().unwrap()), None);
     assert_eq!(open_with_code(&sealed, "short"), None);

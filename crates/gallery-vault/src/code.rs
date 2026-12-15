@@ -6,6 +6,7 @@ use chacha20poly1305::Nonce;
 use chacha20poly1305::aead::Aead;
 use sha2::{Digest, Sha256};
 use std::io;
+use zeroize::Zeroize;
 
 /// Crockford's base 32: no I, L, O or U to misread.
 const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -45,19 +46,22 @@ fn key_of(code: &str, salt: &[u8]) -> Key {
     for _ in 0..ROUNDS {
         h = Sha256::new().chain_update(h).chain_update(salt).finalize();
     }
-    h.into()
+    let key = Key::from(<[u8; 32]>::from(h));
+    h.zeroize();
+    key
 }
 
 /// The master key sealed with a code: a salt, then the key. None if `code` isn't one.
 pub fn seal_with_code(key: &Key, code: &str) -> Option<Vec<u8>> {
     let salt: [u8; 16] = random().ok()?;
     // (a salt makes a key of its own: the nonce is used once)
-    let sealed = cipher(&key_of(&normal_code(code)?, &salt)).encrypt(&Nonce::default(), key.as_slice()).ok()?;
+    let sealed = cipher(&key_of(&normal_code(code)?, &salt)).encrypt(&Nonce::default(), key.as_bytes().as_slice()).ok()?;
     Some([salt.as_slice(), &sealed].concat())
 }
 
-/// The master key, if `code` is the one it was sealed with.
+/// The master key, if `code` is the one it was sealed with (what was opened is wiped either way).
 pub fn open_with_code(sealed: &[u8], code: &str) -> Option<Key> {
     let (salt, sealed) = sealed.split_at_checked(16)?;
-    cipher(&key_of(&normal_code(code)?, salt)).decrypt(&Nonce::default(), sealed).ok()?.try_into().ok()
+    let opened = cipher(&key_of(&normal_code(code)?, salt)).decrypt(&Nonce::default(), sealed).ok()?;
+    Key::try_from(opened).map_err(|mut v| v.zeroize()).ok()
 }

@@ -11,7 +11,7 @@
 
 use crate::platform::{Original, ask_delete, bridge};
 use gallery_index::{MediaItem, MediaKind, media_from_rows, media_to_rows, thumb_key};
-use gallery_vault::{Entry, Key, Reader, Store, finish, holds_files, open_with_code, seal_with_code, sha_of};
+use gallery_vault::{Entry, Key, Reader, Store, finish, holds_files, new_key, open_with_code, seal_with_code, sha_of};
 use kompoz::prelude::*;
 use std::collections::HashMap;
 use std::fs::File;
@@ -195,8 +195,9 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
     (s.is_ascii() && s.len().is_multiple_of(2)).then(|| (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect())?
 }
 
+/// (what the key store gave back is wiped either way)
 fn phone_opens(sealed: &[u8]) -> Option<Key> {
-    bridge().unwrap_key(sealed)?.try_into().ok()
+    Key::try_from(bridge().unwrap_key(sealed)?).map_err(|mut v| v.fill(0)).ok()
 }
 
 /// Turns encrypting on with a new key, opened by `code` too; false if it couldn't be kept (nothing changed).
@@ -207,10 +208,11 @@ pub fn turn_on(code: &str) -> bool {
         return false;
     }
     let make = || {
-        let key: Key = gallery_vault::random().ok()?;
-        let keys = Keys { phone: bridge().wrap_key(&key)?, code: seal_with_code(&key, code)? };
+        let key = new_key().ok()?;
+        let keys = Keys { phone: bridge().wrap_key(key.as_bytes())?, code: seal_with_code(&key, code)? };
         // (both tried before anything relies on them)
-        (phone_opens(&keys.phone) == Some(key) && open_with_code(&keys.code, code) == Some(key) && keys.write(&dir)).then_some(key)
+        (phone_opens(&keys.phone).as_ref() == Some(&key) && open_with_code(&keys.code, code).as_ref() == Some(&key) && keys.write(&dir))
+            .then_some(key)
     };
     let Some(key) = make() else { return false };
     *KEY.lock().unwrap() = Some(key);
@@ -234,8 +236,8 @@ fn key_from(code: &str) -> Option<Key> {
 /// The key opened with the recovery code, and sealed again by the phone's key store.
 pub fn recover(code: &str) -> bool {
     let (Some(dir), Some(key)) = (bridge().vault_dir(), key_from(code)) else { return false };
-    if let (Some(phone), Some(keys)) = (bridge().wrap_key(&key), Keys::read(&dir))
-        && phone_opens(&phone) == Some(key)
+    if let (Some(phone), Some(keys)) = (bridge().wrap_key(key.as_bytes()), Keys::read(&dir))
+        && phone_opens(&phone).as_ref() == Some(&key)
     {
         Keys { phone, ..keys }.write(&dir);
     }
@@ -276,9 +278,8 @@ fn forget_if_closed() {
     if WANTED.load(Ordering::SeqCst) {
         return;
     }
-    if let Some(mut key) = KEY.lock().unwrap().take() {
-        key.fill(0);
-    }
+    // (the key wipes itself as it is dropped, as does each job's and reader's copy when they end)
+    drop(KEY.lock().unwrap().take());
     *FILES.lock().unwrap() = None;
     stop_playing();
     let s = state();
@@ -292,7 +293,7 @@ fn forget_if_closed() {
 }
 
 fn store() -> Option<Store> {
-    Some(Store::new(bridge().vault_dir()?, (*KEY.lock().unwrap())?))
+    Some(Store::new(bridge().vault_dir()?, KEY.lock().unwrap().clone()?))
 }
 
 /// On a worker: what a run that was cut off left is settled (unless a job runs now), then the files are listed.
@@ -746,7 +747,7 @@ mod tests {
         let dir = bridge().data_dir().join("vault");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(key_file(&dir), "phone=00\ncode=00\n").unwrap();
-        *KEY.lock().unwrap() = Some([7; 32]);
+        *KEY.lock().unwrap() = Some(Key::from([7; 32]));
         let sealed = seal(vec![item(3)]);
         *KEY.lock().unwrap() = None;
         std::fs::remove_dir_all(&dir).unwrap();

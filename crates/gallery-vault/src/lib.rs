@@ -25,6 +25,7 @@ use std::cell::RefCell;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
 const MAGIC: &[u8; 8] = b"PLYGVLT1";
 const PREFIX: u64 = 8 + 16 + 4 + 4;
@@ -35,7 +36,65 @@ const HEAD: usize = 32 + 8;
 /// No meta or thumbnail is near this: a longer one is a broken file.
 const MAX_PART: u32 = 16 << 20;
 
-pub type Key = [u8; 32];
+/// The master key, or a key made from it. Never Copy: every copy is a clone made on purpose, and each one is wiped
+/// from memory when it is dropped. Its bytes are never shown.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Key([u8; 32]);
+
+impl Key {
+    pub fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+}
+
+impl From<[u8; 32]> for Key {
+    fn from(b: [u8; 32]) -> Key {
+        Key(b)
+    }
+}
+
+/// The bytes are taken whatever the length was; a wrong length gives them back.
+impl TryFrom<Vec<u8>> for Key {
+    type Error = Vec<u8>;
+
+    fn try_from(mut v: Vec<u8>) -> Result<Key, Vec<u8>> {
+        let key = <[u8; 32]>::try_from(v.as_slice()).map(Key);
+        match key {
+            Ok(key) => {
+                v.zeroize();
+                Ok(key)
+            }
+            Err(_) => Err(v),
+        }
+    }
+}
+
+impl std::fmt::Debug for Key {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Key(hidden)")
+    }
+}
+
+impl Zeroize for Key {
+    fn zeroize(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+impl Drop for Key {
+    fn drop(&mut self) {
+        self.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for Key {}
+
+/// A new random key.
+pub fn new_key() -> io::Result<Key> {
+    let mut k = Key([0; 32]);
+    getrandom::fill(&mut k.0).map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(k)
+}
 
 #[derive(Clone, Copy)]
 enum Part {
@@ -61,12 +120,16 @@ fn nonce(part: Part, n: u64) -> Nonce {
     b.into()
 }
 
+/// (the cipher wipes its own copy of the key when dropped)
 pub(crate) fn cipher(key: &Key) -> ChaCha20Poly1305 {
-    ChaCha20Poly1305::new(key.into())
+    ChaCha20Poly1305::new(key.as_bytes().into())
 }
 
 fn file_cipher(master: &Key, id: &[u8; 16]) -> ChaCha20Poly1305 {
-    cipher(&Sha256::new().chain_update(b"gallery file").chain_update(master).chain_update(id).finalize().into())
+    let mut h = Sha256::new().chain_update(b"gallery file").chain_update(master.as_bytes()).chain_update(id).finalize();
+    let key = Key(h.into());
+    h.zeroize();
+    cipher(&key)
 }
 
 fn seal(c: &ChaCha20Poly1305, part: Part, n: u64, data: &[u8]) -> io::Result<Vec<u8>> {
@@ -122,8 +185,8 @@ pub struct Entry {
 }
 
 impl Store {
-    pub fn new(dir: impl Into<PathBuf>, key: Key) -> Store {
-        Store { dir: dir.into(), key }
+    pub fn new(dir: impl Into<PathBuf>, key: impl Into<Key>) -> Store {
+        Store { dir: dir.into(), key: key.into() }
     }
 
     /// Seals all of `src` into a new file (pending), read back and compared before it counts; nothing is left of a

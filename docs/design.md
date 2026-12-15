@@ -200,8 +200,9 @@ the settings, shown there as if in a folder of their own; encrypted too if that 
 puts them back where they were.
 
 The area has a lock, on by default (`vault.rs`):
-- **The user's own PIN**, 4 to 8 digits, typed on the app's own pad. It is kept as a salted SHA-256 repeated 100 000
-  times. After five wrong tries the pad waits 30 s, then twice as long each time, up to an hour; the count is written
+- **The user's own PIN**, 4 to 8 digits, typed on the app's own pad. It is kept as a salted Argon2id hash (19 MiB, 2
+  passes, its costs written beside it); a PIN kept before as a SHA-256 repeated 100 000 times still opens, and is
+  kept anew with Argon2id the first time it is typed right. After five wrong tries the pad waits 30 s, then twice as long each time, up to an hour; the count is written
   before a try is looked at, so closing the app doesn't reset it. Without encrypted files there is no way to recover a PIN: a reset through
   the phone's lock would let in anyone who knows the phone's code.
 - **The phone's lock** (fingerprint, face, PIN, pattern), through KompozR's authentication prompt (`lock.rs`:
@@ -226,6 +227,8 @@ apps no longer see them (`safe.rs`, `crates/gallery-vault`):
   a key of its own from the master key, its thumbnail and MediaStore row inside. There is no index to lose.
 - **The keys.** A random master key, sealed twice: by an Android Keystore key, and by a 25-character recovery code
   shown once. The code also replaces a forgotten PIN. The PIN itself encrypts nothing: four digits are too few.
+  The key is never copied by chance: each copy (the open area's, a running job's, a file's reader) is made on purpose
+  and wiped from memory when it ends, as are the keys made from it and what the key store or the code opened.
 - **In.** The original is read with its GPS (`setRequireOriginal`), sealed, read back and compared by SHA-256; then
   the system asks before it deletes the originals, up to 200 files or 4 GB at a time. A run cut off in between is
   settled the next time the area opens: if the original is still there and the same, the copy goes.
@@ -524,8 +527,9 @@ there is no MediaStore to ask.
   alike), not from a path on my disk. My local KompozR is used through a `[patch."https://github.com/kasimtmc/KompozR"]`
   in `.cargo/config.toml`, which is no longer in the repository (each developer's own, with the `kompoz` alias);
   with the patch on, Cargo writes the local crates into `Cargo.lock`, so that change is not committed.
-- Later, if it's worth it: the master key wiped from memory wherever it is copied (`Store`, running jobs), not only
-  when the area closes; and a memory-hard KDF (Argon2id) for the PIN. A 4–8 digit PIN stays guessable offline
-  whatever the KDF, so its real guard is the app's private folder and the waits between wrong tries. Both with
-  RustCrypto's crates (`zeroize`, `argon2`) directly: KompozR leaves cryptography to apps and keeps only the key
-  in the system's secret store.
+- Done: the master key wiped from memory wherever it is copied (`Store`, running jobs, readers), not only when the
+  area closes; and Argon2id for the PIN, old PINs moved to it as they are typed. A 4–8 digit PIN stays guessable
+  offline whatever the KDF, so its real guard is the app's private folder and the waits between wrong tries. Both
+  with RustCrypto's crates (`zeroize`, `argon2`) directly: KompozR leaves cryptography to apps and keeps only the key
+  in the system's secret store. What Android's key store hands back passes through Java first; that copy is the
+  runtime's to clear.
