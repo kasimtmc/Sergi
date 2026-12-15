@@ -1,5 +1,9 @@
 # Sergi
 
+<p align="center">
+  <a href="https://github.com/kasimtmc/KompozR"><img src="https://raw.githubusercontent.com/kasimtmc/KompozR/main/docs/badges/kompozr-badge-animated.svg" alt="Powered by KompozR · Written in Rust"></a>
+</p>
+
 A gallery for project **𐰖𐰆𐰺𐱃 / Yurt**, written in Rust on [KompozR](https://github.com/kasimtmc/KompozR) (a
 cross-platform application framework for Rust that brings Jetpack Compose's runtime and Material 3 to Rust, with its
 own platform layers and GPU renderer). Android comes first; Linux and Windows will follow. It plays almost any video,
