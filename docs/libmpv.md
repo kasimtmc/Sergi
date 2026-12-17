@@ -29,15 +29,18 @@ have (29.0.14206865) in place of the one mpv-android pins (r30).
 mpv, libplacebo, libass and dav1d are cloned at their newest commit by mpv-android's scripts; the table is what was
 built. `build-libmpv/versions.txt` has the commits of the last build.
 
-## No HEVC decoder of its own
+## No HEVC or VVC decoder of its own
 
-The script builds FFmpeg with `--disable-decoder=hevc` (it changes mpv-android's `scripts/ffmpeg.sh` after taking it
+The script builds FFmpeg with `--disable-decoder=hevc,vvc` (it changes mpv-android's `scripts/ffmpeg.sh` after taking it
 back to the pinned one), and mpv-android's recipe already leaves every encoder out but PNG and MJPEG. HEVC is decoded
 only by the phone, through MediaCodec (`hevc_mediacodec`): its hardware decoder, or Android's own software one where
 there is none. So Sergi carries no HEVC decoder or encoder of its own and needs no HEVC patent licence; the video
 editor's HEVC export is the phone's encoder too. mpv plays HEVC with `hwdec=mediacodec,mediacodec-copy`, and its
 frame grab uses `mediacodec-copy` for HEVC alone. `crates/plyg-mpv/tests/android_build.rs` checks the built
-`libavcodec.so`: no `ff_hevc_decoder`, the MediaCodec one kept, no HEVC encoder.
+`libavcodec.so`: no `ff_hevc_decoder` or `ff_vvc_decoder`, the MediaCodec HEVC one kept, no HEVC encoder.
+
+VVC (H.266) is left out for the same reason. FFmpeg has no MediaCodec decoder for it, so mpv doesn't play a VVC video;
+such videos are rare and play only where the phone decodes VVC itself (KompozR's engine). H.264 keeps FFmpeg's own decoder.
 
 ## License
 

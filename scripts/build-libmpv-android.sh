@@ -34,11 +34,12 @@ mkdir -p sdk/bin
     chmod +x sdk/bin/gas-preprocessor.pl
 }
 
-# No HEVC decoder of FFmpeg's own: HEVC is decoded only by the phone, through MediaCodec (hevc_mediacodec stays).
-# Its encoders are already left out by the scripts. The recipe is taken back to mpv-android's before it is changed.
+# No HEVC or VVC decoder of FFmpeg's own: HEVC is decoded only by the phone, through MediaCodec (hevc_mediacodec
+# stays); VVC isn't played by mpv. Their encoders are already left out by the scripts. The recipe is taken back to
+# mpv-android's before it is changed.
 git checkout -q -- scripts/ffmpeg.sh
-sed -i 's/--disable-{muxers,encoders,devices}/&\n\t--disable-decoder=hevc/' scripts/ffmpeg.sh
-grep -q -- '--disable-decoder=hevc' scripts/ffmpeg.sh
+sed -i 's/--disable-{muxers,encoders,devices}/&\n\t--disable-decoder=hevc,vvc/' scripts/ffmpeg.sh
+grep -q -- '--disable-decoder=hevc,vvc' scripts/ffmpeg.sh
 
 # (IN_CI: FFmpeg at the release tag the scripts test with, v_ci_ffmpeg, not its newest commit)
 IN_CI=1 ./include/download-deps.sh
