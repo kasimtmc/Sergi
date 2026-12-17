@@ -273,8 +273,8 @@ read with `probe_media` too.
 libmpv with FFmpeg is built for arm64 from mpv-android's scripts ([libmpv.md](libmpv.md)); the binaries aren't in git.
 mpv draws straight into a surface (`vo=gpu`, `gpu-context=android`, `wid` = the `android.view.Surface` of KompozR's
 `AndroidExternalSurface`, behind the window), and the KompozR controls are drawn over it, so no frame is copied.
-Its FFmpeg has no HEVC decoder of its own: HEVC is always the phone's (MediaCodec), so Sergi needs no HEVC licence
-([libmpv.md](libmpv.md#no-hevc-decoder-of-its-own)).
+Its FFmpeg has no HEVC or VVC decoder of its own: HEVC is always the phone's (MediaCodec), so Sergi needs no HEVC or
+VVC licence ([libmpv.md](libmpv.md#no-hevc-or-vvc-decoder-of-its-own)).
 
 Options: `hwdec=mediacodec,mediacodec-copy`, `ao=audiotrack,opensles`, `keep-open=yes`, `idle=once`,
 `input-default-bindings=no`. When the surface goes away mpv gets `vo=null` and drops `wid`, so nothing leaks when the

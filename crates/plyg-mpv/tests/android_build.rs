@@ -29,6 +29,14 @@ fn no_software_hevc_decoder_and_the_phones_one_kept() {
     assert!(has_symbol(&lib, "ff_hevc_mediacodec_decoder"), "the MediaCodec HEVC decoder is missing");
 }
 
+/// No VVC (H.266) decoder either: VVC is left to the phone too (FFmpeg has no MediaCodec one for it, so a VVC video
+/// doesn't play in mpv).
+#[test]
+fn no_software_vvc_decoder() {
+    let Some(lib) = libavcodec() else { return };
+    assert!(!has_symbol(&lib, "ff_vvc_decoder"), "FFmpeg's own VVC decoder is in libavcodec.so");
+}
+
 /// No encoder but the screenshots' (mpv-android's build leaves the others out); none for HEVC.
 #[test]
 fn no_hevc_encoder() {
