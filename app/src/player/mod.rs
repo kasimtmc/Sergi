@@ -263,13 +263,13 @@ pub fn video_frame(path: &str, at: &str, size: u32, out: &std::path::Path) -> bo
         ("hr-seek", "no"),
         ("audio", "no"),
         ("sub", "no"),
-        ("hwdec", "no"),
         ("vf", scale.as_str()),
         ("idle", "no"),
         ("input-default-bindings", "no"),
         ("osc", "no"),
         ("ytdl", "no"),
     ];
+    let options: Vec<(&str, &str)> = options.into_iter().chain(frame_decoding(cfg!(target_os = "android"))).collect();
     let (tx, rx) = std::sync::mpsc::channel();
     let Ok(mpv) = Mpv::new(&options, move |event| {
         if matches!(event, plyg_mpv::Event::EndFile { .. } | plyg_mpv::Event::Shutdown) {
@@ -288,6 +288,12 @@ pub fn video_frame(path: &str, at: &str, size: u32, out: &std::path::Path) -> bo
     let ok = frame.is_some_and(|f| std::fs::rename(&f, out).is_ok());
     let _ = std::fs::remove_dir_all(&dir);
     ok
+}
+
+/// How [`video_frame`]'s mpv decodes: in software, but HEVC on Android by the phone's decoder (MediaCodec, copied
+/// back for `vo=image`), as Sergi's FFmpeg has no HEVC decoder of its own.
+fn frame_decoding(android: bool) -> [(&'static str, &'static str); 2] {
+    if android { [("hwdec", "mediacodec-copy"), ("hwdec-codecs", "hevc")] } else { [("hwdec", "no"), ("hwdec-codecs", "all")] }
 }
 
 /// KompozR's frame decoder, taken on the UI thread (its engine is the UI thread's) for the workers.
@@ -334,3 +340,14 @@ fn next_number() -> u64 {
     N.fetch_add(1, Ordering::Relaxed)
 }
 
+
+#[cfg(test)]
+mod frame_tests {
+    use super::frame_decoding;
+
+    #[test]
+    fn hevc_frames_come_from_the_phones_decoder_on_android() {
+        assert_eq!(frame_decoding(true), [("hwdec", "mediacodec-copy"), ("hwdec-codecs", "hevc")]);
+        assert_eq!(frame_decoding(false)[0], ("hwdec", "no"));
+    }
+}
