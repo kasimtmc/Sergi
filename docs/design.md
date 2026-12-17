@@ -491,6 +491,11 @@ there is no MediaStore to ask.
   its key goes and encrypting is off.
 - **Packages.** `cargo xtask package linux --manifest-path app/Cargo.toml` in KompozR makes an AppImage and a
   .tar.gz. ONNX Runtime is inside; libmpv and GStreamer come from the system.
+- **Which libmpv.** Sergi's own copy, when a package carries one (`../lib/sergi/libmpv.so.2` beside the program), is
+  built like Android's: no HEVC or VVC decoder of FFmpeg's own. Settings → Videos → "The system's libmpv" puts the
+  system's first, for whoever installs mpv from their distribution to play those videos; it takes effect at the next
+  start, since libmpv stays loaded (`plyg_mpv::library_order`, `player::choose_libmpv`). With no copy of its own,
+  as now, the system's is the only one.
 
 **Waiting on KompozR**
 - Watching folders, so a new file shows up without a restart.
@@ -505,7 +510,8 @@ there is no MediaStore to ask.
 - mpv's picture in the window, then the video editor and videos only mpv plays.
 - The keyring, then encrypting hidden albums' files.
 - "Open with" in the desktop entry (its MimeType and `%F`), several files opened at once, and libmpv inside the
-  AppImage.
+  AppImage, built with no HEVC or VVC decoder (with it, VA-API's HEVC goes too: FFmpeg's VA-API decoding runs inside
+  its own HEVC decoder); deb and AUR use the distribution's libmpv.
 - A video's length in containers KompozR's header reader doesn't know (AVI, MPEG-TS…): their cells show -:--.
 
 ## Progress

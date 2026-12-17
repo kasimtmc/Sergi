@@ -238,6 +238,7 @@ fn VideosPage() {
         SUBTITLE_SIZES.iter().zip(names).map(|(p, n)| (string_resource(n), *p == s.subtitle_size)).collect(),
         Rc::new(|i| settings::change(|s| s.subtitle_size = SUBTITLE_SIZES[i])),
     );
+    SystemMpvRow();
 }
 
 /// The device "Send to device" goes to, among AirLink's paired ones (asked of AirLink as the page opens).
@@ -423,6 +424,28 @@ fn LibraryRows() {
         Rc::new(|i| settings::change(|s| s.trash_mode = [TrashMode::PerDisk, TrashMode::OneOnHome][i])),
     );
 }
+
+/// Linux: the system's libmpv for HEVC and VVC, which Sergi's own copy can't decode.
+#[cfg(not(target_os = "android"))]
+#[kompozable]
+fn SystemMpvRow() {
+    let s = settings::get();
+    let mut info = string_resource(Res::string::settings_system_mpv_info());
+    if let Some(from) = plyg_mpv::loaded_library() {
+        info = format!("{info}\n{}", string_resource_formatted(Res::string::settings_system_mpv_now(), &[&from.to_string()]));
+    }
+    Toggle(
+        string_resource(Res::string::settings_system_mpv()),
+        info,
+        s.system_mpv,
+        Rc::new(|v| settings::change(|s| s.system_mpv = v)),
+    );
+}
+
+/// (Android: Sergi's own libmpv, with the phone's HEVC decoder)
+#[cfg(target_os = "android")]
+#[kompozable]
+fn SystemMpvRow() {}
 
 /// (Android: the library is MediaStore's, nothing to choose)
 #[cfg(target_os = "android")]

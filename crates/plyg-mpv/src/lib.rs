@@ -42,9 +42,36 @@ pub enum Event {
     Shutdown,
 }
 
+/// The libmpv files tried, in order, set by the app before its first player ([`set_library_order`]).
+static ORDER: OnceLock<Vec<String>> = OnceLock::new();
+static API: OnceLock<Result<Api, String>> = OnceLock::new();
+
 fn api() -> Result<&'static Api, MpvError> {
-    static API: OnceLock<Result<Api, String>> = OnceLock::new();
-    API.get_or_init(Api::load).as_ref().map_err(|e| MpvError(format!("libmpv: {e}")))
+    API.get_or_init(|| match ORDER.get() {
+        Some(order) => Api::load(order),
+        None => Api::load(&library_order(false, None)),
+    })
+    .as_ref()
+    .map_err(|e| MpvError(format!("libmpv: {e}")))
+}
+
+/// The libmpv files to try, in order: the app's own copy (`own`, if it has one) and the system's (its names, for the
+/// loader to find), the system's first when `system_first`.
+pub fn library_order(system_first: bool, own: Option<&std::path::Path>) -> Vec<String> {
+    let system = ffi::SYSTEM.iter().map(|n| n.to_string());
+    let own = own.map(|p| p.to_string_lossy().into_owned());
+    if system_first { system.chain(own).collect() } else { own.into_iter().chain(system).collect() }
+}
+
+/// Sets which libmpv files are tried, and in what order ([`library_order`]). Only before the first player: false
+/// once one is set or libmpv is loaded (it stays loaded until the program ends).
+pub fn set_library_order(order: Vec<String>) -> bool {
+    API.get().is_none() && ORDER.set(order).is_ok()
+}
+
+/// The libmpv in use (the name or path it was loaded by), once a player has loaded it.
+pub fn loaded_library() -> Option<&'static str> {
+    API.get()?.as_ref().ok().map(|a| a.from.as_str())
 }
 
 fn error_text(api: &Api, code: c_int) -> String {

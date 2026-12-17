@@ -79,6 +79,8 @@ pub struct Settings {
     pub folders: Vec<std::path::PathBuf>,
     /// Linux: where trashed files go.
     pub trash_mode: TrashMode,
+    /// Linux: the system's libmpv before Sergi's own (which has no HEVC or VVC decoder), from the next start.
+    pub system_mpv: bool,
 }
 
 impl Default for Settings {
@@ -104,6 +106,7 @@ impl Default for Settings {
             device: None,
             folders: Vec::new(),
             trash_mode: TrashMode::PerDisk,
+            system_mpv: false,
         }
     }
 }
@@ -151,6 +154,7 @@ impl Settings {
                 "computer" => s.device = (!v.is_empty()).then(|| v.to_string()),
                 "folder" if !v.is_empty() => s.folders.push(v.into()),
                 "trash" => s.trash_mode = if v == "home" { TrashMode::OneOnHome } else { TrashMode::PerDisk },
+                "system_mpv" => s.system_mpv = v == "1",
                 _ => {}
             }
         }
@@ -184,6 +188,7 @@ impl Settings {
             ("quality", self.quality.to_string()),
             ("save_as", save_as.to_string()),
             ("always_mpv", (self.always_mpv as u8).to_string()),
+            ("system_mpv", (self.system_mpv as u8).to_string()),
             ("seek_step", self.seek_step.to_string()),
             ("swipes", (self.swipes as u8).to_string()),
             ("subtitles", (self.subtitles as u8).to_string()),
@@ -289,10 +294,17 @@ mod tests {
             device: Some("dev-a".into()),
             folders: vec!["/x".into()],
             trash_mode: TrashMode::OneOnHome,
+            system_mpv: true,
         };
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse(&Settings::default().text()), Settings::default());
         assert_eq!(Settings::parse(""), Settings::default());
+    }
+
+    #[test]
+    fn sergis_own_libmpv_unless_asked() {
+        assert!(!Settings::default().system_mpv);
+        assert!(Settings::parse("system_mpv=1\n").system_mpv);
     }
 
     #[test]

@@ -44,6 +44,8 @@ pub fn App() {
     // (the engine is the UI thread's; the thumbnails' workers use its frame decoder)
     player::keep_frame_decoder();
     let s = settings::get();
+    // (once: libmpv stays as first loaded)
+    player::choose_libmpv(s.system_mpv);
     let dark = match s.theme {
         settings::Theme::Auto => is_system_in_dark_theme(),
         settings::Theme::Light => false,
