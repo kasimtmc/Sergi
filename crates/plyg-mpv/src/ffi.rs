@@ -1,5 +1,5 @@
 //! libmpv's client API (client.h), the part used, loaded at run time: the library is the app's on Android
-//! (libmpv.so in the APK) and the system's on Linux (libmpv.so.2).
+//! (libmpv.so in the APK); on Linux the app's own copy or the system's (libmpv.so.2), in the order the app sets.
 
 #![allow(non_camel_case_types, dead_code)]
 
@@ -89,6 +89,8 @@ pub struct mpv_node_list {
 /// The functions, taken from the library once.
 pub struct Api {
     _lib: Library,
+    /// The name or path it was loaded by.
+    pub from: String,
     pub create: unsafe extern "C" fn() -> *mut mpv_handle,
     pub initialize: unsafe extern "C" fn(*mut mpv_handle) -> c_int,
     pub set_option_string: unsafe extern "C" fn(*mut mpv_handle, *const c_char, *const c_char) -> c_int,
@@ -104,22 +106,24 @@ pub struct Api {
     pub error_string: unsafe extern "C" fn(c_int) -> *const c_char,
 }
 
-const NAMES: &[&str] = if cfg!(target_os = "android") { &["libmpv.so"] } else { &["libmpv.so.2", "libmpv.so"] };
+/// The names the system's libmpv goes by.
+pub const SYSTEM: &[&str] = if cfg!(target_os = "android") { &["libmpv.so"] } else { &["libmpv.so.2", "libmpv.so"] };
 
 impl Api {
-    pub fn load() -> Result<Api, String> {
-        let mut last = String::new();
-        for name in NAMES {
+    /// The first of `names` (names the loader looks up, or paths) that loads.
+    pub fn load(names: &[String]) -> Result<Api, String> {
+        let mut last = String::from("no library to try");
+        for name in names {
             // SAFETY: loading libmpv, whose initializers are safe to run.
             match unsafe { Library::new(name) } {
-                Ok(lib) => return Api::from(lib),
+                Ok(lib) => return Api::from(lib, name),
                 Err(e) => last = e.to_string(),
             }
         }
         Err(last)
     }
 
-    fn from(lib: Library) -> Result<Api, String> {
+    fn from(lib: Library, name: &str) -> Result<Api, String> {
         macro_rules! sym {
             ($name:literal) => {
                 // SAFETY: the symbol's type is client.h's for that function.
@@ -127,6 +131,7 @@ impl Api {
             };
         }
         Ok(Api {
+            from: name.to_string(),
             create: sym!("mpv_create"),
             initialize: sym!("mpv_initialize"),
             set_option_string: sym!("mpv_set_option_string"),

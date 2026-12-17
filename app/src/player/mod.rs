@@ -296,6 +296,20 @@ fn frame_decoding(android: bool) -> [(&'static str, &'static str); 2] {
     if android { [("hwdec", "mediacodec-copy"), ("hwdec-codecs", "hevc")] } else { [("hwdec", "no"), ("hwdec-codecs", "all")] }
 }
 
+/// Linux: which libmpv the players load, the system's first if `system_first` (the setting), else Sergi's own copy
+/// (beside the program, `../lib/sergi/libmpv.so.2`, when it has one). Before the first player; a later change takes
+/// effect at the next start.
+pub fn choose_libmpv(system_first: bool) {
+    if cfg!(target_os = "android") {
+        return;
+    }
+    let own = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join("../lib/sergi/libmpv.so.2")))
+        .filter(|p| p.exists());
+    plyg_mpv::set_library_order(plyg_mpv::library_order(system_first, own.as_deref()));
+}
+
 /// KompozR's frame decoder, taken on the UI thread (its engine is the UI thread's) for the workers.
 static FRAME_DECODER: std::sync::OnceLock<Option<kompoz::media_engine::FrameDecoder>> = std::sync::OnceLock::new();
 

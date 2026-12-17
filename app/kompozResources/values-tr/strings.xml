@@ -465,6 +465,9 @@
     <string name="settings_seconds">%1$d sn</string>
     <string name="settings_swipes">Kaydırarak parlaklık ve ses</string>
     <string name="settings_swipes_info">Solda yukarı aşağı parlaklık, sağda ses</string>
+    <string name="settings_system_mpv">Sistemin libmpv'si</string>
+    <string name="settings_system_mpv_info">HEVC ve VVC videolar için: Sergi'nin kendi libmpv'sinde bunların çözücüsü yok. Dağıtımınızdan mpv'yi kurup bunu açın; Sergi yeniden açılınca geçerli olur.</string>
+    <string name="settings_system_mpv_now">Kullanılan: %1$s</string>
     <string name="settings_subtitles">Altyazıları göster</string>
     <string name="settings_subtitles_info">Video açılınca altyazısı da açılır</string>
     <string name="settings_subtitle_size">Altyazı boyutu</string>

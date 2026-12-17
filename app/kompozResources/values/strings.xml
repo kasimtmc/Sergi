@@ -466,6 +466,9 @@
     <string name="settings_seconds">%1$d s</string>
     <string name="settings_swipes">Swipe for brightness and volume</string>
     <string name="settings_swipes_info">Up and down on the left: brightness; on the right: volume</string>
+    <string name="settings_system_mpv">The system's libmpv</string>
+    <string name="settings_system_mpv_info">For HEVC and VVC videos: Sergi's own libmpv has no decoder for them. Install mpv from your distribution and turn this on; it takes effect when Sergi is opened again.</string>
+    <string name="settings_system_mpv_now">In use: %1$s</string>
     <string name="settings_subtitles">Show subtitles</string>
     <string name="settings_subtitles_info">The video's subtitles on as it opens</string>
     <string name="settings_subtitle_size">Subtitle size</string>
