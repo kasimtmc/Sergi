@@ -12,8 +12,10 @@ I wanted a gallery that does two things the one on my phone doesn't:
 2. **Edit photos with AI tools that run on the phone**: background removal, tap to select, object removal,
    enhancement and super resolution, colorization, art styles, face restoration, beautify.
 
-It also works with [AirLink](https://github.com/kasimtmc/AirLink), my app for moving files between a phone and a
+It also works with [Konrul](https://github.com/kasimtmc/Konrul), my app for moving files between a phone and a
 computer: fling a photo to the computer, send a selection, open what arrives.
+It was called AirLink until 0.5.6; its ids kept the old name (package `com.plyg.airlink`, the API's permission and
+provider, the socket `airlink-api.sock`, the `Download/AirLink` folder), so in the code it is still `airlink`.
 
 ## Rules I keep
 
@@ -26,9 +28,9 @@ computer: fling a photo to the computer, send a selection, open what arrives.
   A saved edit keeps the photo's EXIF but not the thumbnail in it: Android would show that one, and it would give away
   what was cropped or blurred. It keeps the photo's colour profile: the camera's photos are in Display P3, and
   without it other apps would show the edit pale.
-- **AirLink's behaviour with other apps doesn't change.** Sergi talks to AirLink through a small contract
-  ([airlink-contract.md](airlink-contract.md)) and AirLink's local API (API 5, one JSON line a request), never by
-  AirLink reading the screen.
+- **Konrul's behaviour with other apps doesn't change.** Sergi talks to Konrul through a small contract
+  ([airlink-contract.md](airlink-contract.md)) and Konrul's local API (API 5, one JSON line a request), never by
+  Konrul reading the screen.
 - **The grid stays smooth.** 20 000 items open in under a second and scroll at 120 Hz without late frames
   ([perf.md](perf.md)).
 - **No cloud AI, no accounts, no cloud backup, no social feed.**
@@ -43,11 +45,11 @@ computer: fling a photo to the computer, send a selection, open what arrives.
 - **Android 11+ (minSdk 30), targetSdk 36, arm64-v8a only.** API 30 is the first with the trash and the system's
   delete and write confirmations.
 - **GPL-3.0-or-later.** mpv and FFmpeg are built GPL, so every dependency must be GPLv3-compatible (KompozR is
-  Apache-2.0, ONNX Runtime MIT). AirLink isn't affected: the two talk across processes.
+  Apache-2.0, ONNX Runtime MIT). Konrul isn't affected: the two talk across processes.
 - **AI models must allow commercial use** (Apache-2.0, MIT, BSD). I left out models whose licences don't: RMBG-1.4,
   CodeFormer, SDXL-Turbo, AnimeGAN, White-box Cartoon, Zero-DCE, nllb-clip. Models and licences:
   [models-README.md](models-README.md).
-- **One version** in `VERSION`; Android's versionCode is major·10000 + minor·100 + patch, as in AirLink.
+- **One version** in `VERSION`; Android's versionCode is major·10000 + minor·100 + patch, as in Konrul.
 - **Strings** in English and Turkish only through `app/kompozResources` (no text in code).
 
 ## Architecture
@@ -70,7 +72,7 @@ apps will use them.
 ### The platform bridge
 
 `app/src/platform/mod.rs` is the trait the app sees: the library, permission, thumbnails, the cache and data folders,
-delete/trash/favourite, save a copy, overwrite, share, AirLink. `android.rs` implements it with JNI calls into
+delete/trash/favourite, save a copy, overwrite, share, Konrul. `android.rs` implements it with JNI calls into
 `GalleryBridge.kt`; `desktop.rs` is Linux's (see [Linux](#linux)).
 
 - MediaStore rows cross JNI as UTF-8 text, one item per line, tab-separated in `MediaItem`'s field order
@@ -141,20 +143,20 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
 - **Menus, sheets and the settings are glass** (`ui/glass.rs`): what is under them is blurred, under a veil of the
   theme's surface, dark on a dark theme and light on a light one, a little thicker on a light one so dark text stays
   readable over a bright photo. That goes for every dropdown menu (the viewer's More, the editor's Save, the player's
-  speeds) and every bottom sheet (details, AirLink's devices, the player's tracks). A sheet's glass is inside it, under
+  speeds) and every bottom sheet (details, Konrul's devices, the player's tracks). A sheet's glass is inside it, under
   its handle, so it moves with the sheet. The settings open over the home screen as a whole pane of glass, thicker
   still since it is all text; the home screen stays under them, its place kept. The editors' sheets (stickers, emoji,
   signature, the video editor's clips) are dark glass whatever the theme, as the editors are. The albums' cards, the
   devices and the More list are the same glass by the theme.
 - **Selection:** a long press starts it, a drag after it selects the run under the finger. The bar shares,
-  favourites, trashes, restores, sends with AirLink and makes a collage (2–9 photos).
-- **Another device's pictures** (AirLink API 5, `airlink.rs`, `remote.rs`, `ui/remote.rs`): the paired devices
+  favourites, trashes, restores, sends with Konrul and makes a collage (2–9 photos).
+- **Another device's pictures** (Konrul API 5, `airlink.rs`, `remote.rs`, `ui/remote.rs`): the paired devices
   online now are listed in Albums, each opening a grid of its photos and videos, newest first, 120 at a time. Their
-  thumbnails and a photo opened whole are kept in `cache/remote/`; a video plays from AirLink's stream on 127.0.0.1
-  (Android allows plain HTTP to that address only), without being downloaded. "Save here" has AirLink bring the
+  thumbnails and a photo opened whole are kept in `cache/remote/`; a video plays from Konrul's stream on 127.0.0.1
+  (Android allows plain HTTP to that address only), without being downloaded. "Save here" has Konrul bring the
   file into Pictures/Sergi in the background: the screens stay free, their bars showing a thin line and "1/3" while
   it comes. A computer shows its pictures only with "Share my files"
-  on in its AirLink, a phone only with AirLink's access to all files; each says so.
+  on in its Konrul, a phone only with Konrul's access to all files; each says so.
 - **Viewer:** one page per item; pinch and double-tap zoom; a drag down closes it (past a fifth of the height). A picture grows out of
   its cell in the grid and goes back into it on closing (`ui/flight.rs`); its thumbnail shows until the photo is decoded. If the
   library changes under it, it stays on the same item, or the next one, and closes when none is left.
@@ -220,7 +222,7 @@ The area has a lock, on by default (`vault.rs`):
 
 It locks again when the app leaves the screen. What was open stays under the lock, so an unsaved edit isn't lost.
 While the area is open or asked for, the window is kept out of screenshots, recordings and the recent apps
-(KompozR's `Modifier.secure_window()`, `ui::hidden::KeepSecret`), and behind the lock AirLink's fling gets nothing.
+(KompozR's `Modifier.secure_window()`, `ui::hidden::KeepSecret`), and behind the lock Konrul's fling gets nothing.
 If the lock is on but there is nothing to ask for (no PIN yet, or the phone's lock was removed), the area opens and
 says so.
 
@@ -246,7 +248,7 @@ apps no longer see them (`safe.rs`, `crates/gallery-vault`):
   compared, published, and only then removed from the store.
 - **Viewing.** Photos are decoded from memory, videos played through a proxy file descriptor that decrypts as it is
   read; nothing decrypted is written to disk. GIFs are encrypted too, and on Android HEIC and AVIF photos (KompozR
-  decodes them from memory there; animated HEIC and AVIF stay out). Editing, sharing and AirLink need the file taken
+  decodes them from memory there; animated HEIC and AVIF stay out). Editing, sharing and Konrul need the file taken
   out first.
 
 Uninstalling the app or clearing its data loses the encrypted files; the switch says so before it turns on.
@@ -479,9 +481,9 @@ there is no MediaStore to ask.
   pointer.
 - **The editor** on a wide window puts its tools in a column on the right of the picture.
 - **What Linux has.** The screens ask the platform what it has (`platform::Feature`) instead of showing everything:
-  sharing, AirLink's fling, the recent apps' blur, the phone's lock, "use as" and the video editor aren't offered on
+  sharing, Konrul's fling, the recent apps' blur, the phone's lock, "use as" and the video editor aren't offered on
   Linux for now, and a settings file from the phone is read as what Linux has.
-- **AirLink** through its local API's socket (`$XDG_RUNTIME_DIR/airlink-api.sock`), while AirLink runs: "Send to
+- **Konrul** through its local API's socket (`$XDG_RUNTIME_DIR/airlink-api.sock`), while Konrul runs: "Send to
   device" with its progress, the device chosen in the settings, and another device's pictures.
 - **Videos** play in the window on KompozR's own engine (GStreamer). What only mpv could play says so, with a button
   that hands it to the desktop's player; a sound KompozR's engine can't decode is left out, with a note.
@@ -522,10 +524,10 @@ there is no MediaStore to ask.
   adjustments and filters, export).
 - The photo editor with every tab above, the collage, full-size saving through KompozR.
 - AI tools and their downloads.
-- AirLink: fling and "send to device" (computers and, since AirLink API 4, phones), with progress; on Linux too, and
+- Konrul: fling and "send to device" (computers and, since Konrul API 4, phones), with progress; on Linux too, and
   another device's pictures looked through (API 5).
 - Settings: theme and system colours; columns and memories; hidden albums and a locked album with a lock, their files encrypted if wanted; saving quality and what Save does; the
-  player's engine, gestures and subtitles; the device AirLink sends to. The app's own slider, centred tool cards, the app icon
+  player's engine, gestures and subtitles; the device Konrul sends to. The app's own slider, centred tool cards, the app icon
   ([design/icon.svg](design/icon.svg)).
 - Linux, parts 1–3: the library from the chosen folders, its index, thumbnails, favourites, Sergi's own trash and
   confirmations; a wide window with a sidebar, mouse and keyboard; video on KompozR's engine, hidden albums with

@@ -45,7 +45,7 @@
     <string name="favorites">Favoriler</string>
     <string name="videos">Videolar</string>
     <string name="trash">Çöp kutusu</string>
-    <string name="airlink_album">AirLink</string>
+    <string name="airlink_album">Konrul</string>
     <string name="back">Geri</string>
     <string name="empty_album">Burada bir şey yok</string>
     <string name="info">Ayrıntılar</string>
@@ -170,12 +170,12 @@
     <string name="filter_drama">Dram</string>
     <string name="filter_film">Film</string>
     <string name="strength">Güç</string>
-    <string name="send_to_device">AirLink ile</string>
+    <string name="send_to_device">Konrul ile</string>
     <string name="choose_device">Hangi cihaza gönderilsin?</string>
     <string name="device_offline">bağlı değil</string>
-    <string name="sending">AirLink ile gönderiliyor: %1$s (%2$d/%3$d)</string>
+    <string name="sending">Konrul ile gönderiliyor: %1$s (%2$d/%3$d)</string>
     <string name="send_awaiting">Karşı cihazda onay bekleniyor: %1$s</string>
-    <string name="sent">AirLink ile gönderildi</string>
+    <string name="sent">Konrul ile gönderildi</string>
     <string name="send_failed">Gönderilemedi: %1$s</string>
     <string name="cancel">İptal</string>
     <string name="tab_ai">Yapay zekâ</string>
@@ -433,7 +433,7 @@
     <string name="settings_editor_info">Kaydetme kalitesi, kopya olarak ya da üzerine kaydetme</string>
     <string name="settings_videos">Videolar</string>
     <string name="settings_videos_info">Oynatıcı, hareketler, altyazılar</string>
-    <string name="settings_airlink">AirLink</string>
+    <string name="settings_airlink">Konrul</string>
     <string name="settings_airlink_info">Bilgisayara ya da telefona gönderme</string>
     <string name="settings_features">Özellikler</string>
     <string name="settings_columns">Sütunlar</string>
@@ -478,7 +478,7 @@
     <string name="settings_device_auto">Otomatik</string>
     <string name="settings_device_auto_info">Bağlı olan cihaz; birden çoksa sorar</string>
     <string name="settings_device_online">bağlı</string>
-    <string name="settings_airlink_missing">AirLink yüklü değil ya da henüz eşleşmiş bilgisayar ya da telefon yok.</string>
+    <string name="settings_airlink_missing">Konrul yüklü değil ya da henüz eşleşmiş bilgisayar ya da telefon yok.</string>
     <string name="settings_hidden_row">Hangi albümlerin gizli olduğu, kilit ve şifreleme</string>
     <string name="settings_hidden_row_desktop">Hangi albümlerin gizli olduğu ve kilit</string>
     <string name="hidden_lock_heading">Kilit</string>
@@ -586,8 +586,8 @@
     <string name="locked_move">Kilitli albüme taşı</string>
     <string name="locked_take_out">Kilitli albümden çıkar</string>
     <string name="remote_devices">Cihazlarında</string>
-    <string name="remote_not_shared">Bu bilgisayar dosyalarını paylaşmıyor. Oradaki AirLink'te “Dosyalarımı eşleşmiş cihazlarla paylaş”ı aç.</string>
-    <string name="remote_no_permission">O telefondaki AirLink'in tüm dosyalara erişim izni olmalı.</string>
+    <string name="remote_not_shared">Bu bilgisayar dosyalarını paylaşmıyor. Oradaki Konrul'da “Dosyalarımı eşleşmiş cihazlarla paylaş”ı aç.</string>
+    <string name="remote_no_permission">O telefondaki Konrul'un tüm dosyalara erişim izni olmalı.</string>
     <string name="remote_offline">Cihaza şu an ulaşılamıyor.</string>
     <string name="remote_failed">Cihazdan okunamadı.</string>
     <string name="remote_empty">Orada fotoğraf ya da video yok.</string>

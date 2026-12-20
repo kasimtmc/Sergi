@@ -7,7 +7,7 @@
 Rust ile [KompozR](https://github.com/kasimtmc/KompozR) üzerinde **𐰖𐰆𐰺𐱃 / Yurt** projesi için yazılmış bir fotoğraf ve video galerisi (KompozR:
 Jetpack Compose'un çalışma zamanını ve Material 3'ü Rust'a getiren, kendi platform katmanları ve GPU çizicisi olan
 çok platformlu bir uygulama platformu). Önce Android; Linux ve Windows arkasından gelecek. Neredeyse her videoyu oynatır,
-fotoğrafları cihazda çalışan araçlarla düzenler ve [AirLink](https://github.com/kasimtmc/AirLink) ile birlikte çalışır.
+fotoğrafları cihazda çalışan araçlarla düzenler ve [Konrul](https://github.com/kasimtmc/Konrul) ile birlikte çalışır.
 
 English: [README.md](README.md).
 
@@ -18,7 +18,7 @@ English: [README.md](README.md).
   çöp kutusu; sabitlenmiş albümler.
 - Anılar: fotoğrafların nerede ve ne zaman çekildiğinden bulunan "bugün geçmişte" ve geziler (yer adları cihazda
   bulunur).
-- Uzun basıp sürükleyerek seçim; paylaşma, favorilere ekleme, silme, geri yükleme, AirLink ile bilgisayara gönderme.
+- Uzun basıp sürükleyerek seçim; paylaşma, favorilere ekleme, silme, geri yükleme, Konrul ile bilgisayara gönderme.
 - Fotoğrafta ya da videoda ne olduğuna göre kelimelerle arama (cihazda çalışan bir görüntü–metin modeli).
 - Başka uygulamalardan fotoğraf ve video açma ("birlikte aç").
 - Bir ayarlar ekranı; uygulama sistemin renklerinde (duvar kağıdından alınan), açık, koyu ya da sisteme uyarak.
@@ -66,7 +66,7 @@ crates/plyg-mpv/        libmpv bağlamaları (oynatıcı, video kareleri ve kü�
 android/                Gradle projesi; Kotlin yapıştırıcısı (GalleryBridge.kt: MediaStore, izinler, küçük
                         resimler, sistemin onayları, başka uygulamalardan açma)
 scripts/                Android için libmpv derleme, yer verisi, çıkartma paketleri; modelleri yükleme
-docs/                   tasarım ve ilerleme, AirLink sözleşmesi, ölçümler, uygulamanın taşıdıklarının lisansları
+docs/                   tasarım ve ilerleme, Konrul sözleşmesi, ölçümler, uygulamanın taşıdıklarının lisansları
 ```
 
 ## Derleme
