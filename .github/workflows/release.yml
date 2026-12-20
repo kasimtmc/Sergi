@@ -35,7 +35,10 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "platforms;android-36"
           cargo install cargo-ndk --locked
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends meson ninja-build nasm gperf autoconf automake libtool pkg-config wget
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build nasm gperf autoconf automake libtool pkg-config wget
+          # (mpv-android's scripts want a newer Meson than Ubuntu's)
+          pipx install meson
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       # libmpv and FFmpeg for Android (mpv-android's recipe at its pinned commit; FFmpeg without its own HEVC and VVC
       # decoders): not in git, made here (docs/libmpv.md)
       - uses: actions/cache@v4
