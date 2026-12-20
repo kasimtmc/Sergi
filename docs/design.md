@@ -143,13 +143,20 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
 - **Menus, sheets and the settings are glass** (`ui/glass.rs`): what is under them is blurred, under a veil of the
   theme's surface, dark on a dark theme and light on a light one, a little thicker on a light one so dark text stays
   readable over a bright photo. That goes for every dropdown menu (the viewer's More, the editor's Save, the player's
-  speeds) and every bottom sheet (details, Konrul's devices, the player's tracks). A sheet's glass is inside it, under
+  speeds), every bottom sheet (details, Konrul's devices, the player's tracks) and every dialog (`glass::dialog`). A sheet's glass is inside it, under
   its handle, so it moves with the sheet. The settings open over the home screen as a whole pane of glass, thicker
   still since it is all text; the home screen stays under them, its place kept. The editors' sheets (stickers, emoji,
   signature, the video editor's clips) are dark glass whatever the theme, as the editors are. The albums' cards, the
   devices and the More list are the same glass by the theme.
 - **Selection:** a long press starts it, a drag after it selects the run under the finger. The bar shares,
   favourites, trashes, restores, sends with Konrul and makes a collage (2–9 photos).
+- **Albums of your own** (`gallery_index::filing`, `ui/filing.rs`): an album is a folder. The selection's bar and the
+  viewer's More menu move or copy items into an album there is or a new one; the Albums title's "+" names a new one
+  and then asks what goes in it (an empty folder isn't an album the system lists). New albums are made in Pictures
+  (Linux: the library's first folder). On Android a move is MediaStore's RELATIVE_PATH changed after the system's
+  confirmation, a copy a new row; MediaStore takes photos only under DCIM/ and Pictures/ (videos under Movies/ too).
+  Linux keeps a moved file's change time and its favourite. Hidden albums, the locked album and encrypted items
+  aren't offered.
 - **Another device's pictures** (Konrul API 5, `airlink.rs`, `remote.rs`, `ui/remote.rs`): the paired devices
   online now are listed in Albums, each opening a grid of its photos and videos, newest first, 120 at a time. Their
   thumbnails and a photo opened whole are kept in `cache/remote/`; a video plays from Konrul's stream on 127.0.0.1
@@ -163,7 +170,11 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
 - **Motion photos:** a photo with a short video in its file (Google's, Samsung's and HEIC's ways,
   `gallery-index/src/motion.rs`) is found in the background and kept in `motion.tsv`. It is in both the photos' and the
   animated pictures' tabs; the viewer plays its video over it once.
-- **Albums:** favourites, videos and the trash on top, then folders (the camera's first), then pinned albums.
+- **Albums:** "Kinds" on top: where they came from by their folder (`gallery_index::source`: the camera's, photos and
+  videos both; screenshots; screen recordings; downloads; the rest as "Other", each shown once it has any), then all
+  the photos, all the videos and the favourites; pinned albums as cards after them. Under them the albums (folders,
+  the camera's and the screenshots' left to the kinds) with "+" for a new one, then memories, people, the other
+  devices and More (duplicates, the trash).
 - **Places:** each item's GPS (EXIF, a video's container) is named on the device from GeoNames' `cities5000`
   (`places.bin`, built by `scripts/build-places.py`) and kept in `places.tsv`. Android only shows GPS with
   `ACCESS_MEDIA_LOCATION`.
