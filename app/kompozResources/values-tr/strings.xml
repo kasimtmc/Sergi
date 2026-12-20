@@ -592,4 +592,16 @@
     <string name="remote_failed">Cihazdan okunamadı.</string>
     <string name="remote_empty">Orada fotoğraf ya da video yok.</string>
     <string name="remote_save">Buraya kaydet</string>
+    <string name="album_move">Albüme taşı</string>
+    <string name="album_copy">Albüme kopyala</string>
+    <string name="album_new">Yeni albüm</string>
+    <string name="album_name_hint">Albümün adı</string>
+    <string name="album_create">Oluştur</string>
+    <string name="album_choose">Albüme girecekleri seç</string>
+    <string name="album_move_here">Taşı</string>
+    <string name="album_copy_here">Kopyala</string>
+    <string name="kinds">Türler</string>
+    <string name="screen_recordings">Ekran kayıtları</string>
+    <string name="downloads">İndirilenler</string>
+    <string name="other_kinds">Diğer</string>
 </resources>

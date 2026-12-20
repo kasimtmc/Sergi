@@ -56,6 +56,7 @@ object GalleryBridge {
     fun activityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         var ok = resultCode == Activity.RESULT_OK
         if (requestCode == 104) ok = finishOverwrite(ok)
+        if (requestCode == 106) { finishMove(ok); return }
         if (requestCode == 105 && ok) data?.getStringExtra("com.plyg.airlink.extra.TRANSFER_ID")?.let { watchTransfer(it) }
         nativeRequestResult(requestCode, ok)
     }
@@ -444,6 +445,87 @@ object GalleryBridge {
     /** An exported video at `path` put next to the video `srcId` under `name`: its id, or -1. */
     fun insertVideoFile(path: ByteArray, srcId: Long, name: ByteArray): Long =
         insertVideo(File(String(path)), contentUri(srcId, true), name)
+
+    /** Where new albums are made: Pictures on the phone's own storage. */
+    fun picturesDir(): ByteArray =
+        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES).absolutePath.toByteArray()
+
+    /** The phone's own storage, where MediaStore's RELATIVE_PATHs start. */
+    fun storageRoot(): ByteArray = android.os.Environment.getExternalStorageDirectory().absolutePath.toByteArray()
+
+    private var pendingMove: Pair<List<Uri>, String>? = null
+
+    /**
+     * The items put in the album `folder` (a RELATIVE_PATH, "Pictures/Tatil/"): copied when `keep` (new rows, the
+     * originals untouched; no confirmation), else moved after the system's confirmation. The answer comes back through
+     * nativeRequestResult: 106 moved, 107 copied; true if any of them went.
+     */
+    fun putInAlbum(rows: ByteArray, folder: ByteArray, keep: Boolean) {
+        val list = uris(rows)
+        val place = String(folder)
+        if (list.isEmpty()) return
+        if (keep) {
+            Thread {
+                val done = list.count { copyInto(it, place) }
+                activity.runOnUiThread { nativeRequestResult(107, done > 0) }
+            }.start()
+        } else {
+            pendingMove = list to place
+            confirm(MediaStore.createWriteRequest(activity.contentResolver, list), 106)
+        }
+    }
+
+    private fun finishMove(ok: Boolean) {
+        val (list, place) = pendingMove ?: return nativeRequestResult(106, false)
+        pendingMove = null
+        if (!ok) return nativeRequestResult(106, false)
+        Thread {
+            val values = android.content.ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, place) }
+            val done = list.count { uri ->
+                try {
+                    activity.contentResolver.update(uri, values, null, null) > 0
+                } catch (e: Exception) {
+                    // (MediaStore takes photos only under DCIM/ and Pictures/, videos under Movies/ too)
+                    android.util.Log.w("gallery", "moving into $place: ${e.message}")
+                    false
+                }
+            }
+            activity.runOnUiThread { nativeRequestResult(106, done > 0) }
+        }.start()
+    }
+
+    /** A copy of `src` in `place`: its name (MediaStore numbers a taken one), type and date taken kept. */
+    private fun copyInto(src: Uri, place: String): Boolean {
+        val resolver = activity.contentResolver
+        val cols = arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.DATE_TAKEN)
+        val values = resolver.query(src, cols, null, null, null)?.use { c ->
+            if (!c.moveToFirst()) return@use null
+            android.content.ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, c.getString(0))
+                put(MediaStore.MediaColumns.MIME_TYPE, c.getString(1))
+                if (!c.isNull(2)) put(MediaStore.MediaColumns.DATE_TAKEN, c.getLong(2))
+                put(MediaStore.MediaColumns.RELATIVE_PATH, place)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        } ?: return false
+        val isVideo = values.getAsString(MediaStore.MediaColumns.MIME_TYPE)?.startsWith("video/") == true
+        val primary = MediaStore.VOLUME_EXTERNAL_PRIMARY
+        val collection = if (isVideo) MediaStore.Video.Media.getContentUri(primary) else MediaStore.Images.Media.getContentUri(primary)
+        val uri = try {
+            resolver.insert(collection, values)
+        } catch (e: Exception) {
+            android.util.Log.w("gallery", "copying into $place: ${e.message}")
+            null
+        } ?: return false
+        return try {
+            resolver.openOutputStream(uri, "w")!!.use { out -> resolver.openInputStream(src)!!.use { it.copyTo(out) } }
+            resolver.update(uri, android.content.ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            true
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            false
+        }
+    }
 
     private var pendingOverwrite: Pair<Long, String>? = null
 

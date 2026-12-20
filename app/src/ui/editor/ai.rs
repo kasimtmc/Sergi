@@ -538,6 +538,9 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
                 let (t1, t2) = (tools.clone(), tools.clone());
                 AlertDialog(
                     on_dismiss_request = move || { let mut s = t1.ai.get(); s.asking = None; t1.ai.set(s); },
+                    modifier = crate::ui::glass::dialog(),
+                    container_color = Color::Transparent,
+                    tonal_elevation = 0.dp(),
                     title = Some(Rc::new(|| Text(string_resource(Res::string::model_ask_title())))),
                     text = Some(Rc::new(move || Text(string_resource_formatted(Res::string::model_ask_text(), &[&megabytes(size)])))),
                     confirm_button = move || {

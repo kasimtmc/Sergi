@@ -23,6 +23,7 @@ pub mod text_sheet;
 pub mod collage;
 pub mod confirm;
 pub mod duplicates;
+pub mod filing;
 pub mod editor;
 pub mod player;
 pub mod single_viewer;

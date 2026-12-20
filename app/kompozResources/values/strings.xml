@@ -593,4 +593,16 @@
     <string name="remote_failed">Couldn't read it from the device.</string>
     <string name="remote_empty">No photos or videos there.</string>
     <string name="remote_save">Save here</string>
+    <string name="album_move">Move to album</string>
+    <string name="album_copy">Copy to album</string>
+    <string name="album_new">New album</string>
+    <string name="album_name_hint">Album's name</string>
+    <string name="album_create">Create</string>
+    <string name="album_choose">Choose what goes in it</string>
+    <string name="album_move_here">Move</string>
+    <string name="album_copy_here">Copy</string>
+    <string name="kinds">Kinds</string>
+    <string name="screen_recordings">Screen recordings</string>
+    <string name="downloads">Downloads</string>
+    <string name="other_kinds">Other</string>
 </resources>
