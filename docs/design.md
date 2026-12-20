@@ -1,6 +1,6 @@
 # Design and progress
 
-This is how Sergi (called Gallery until December 2026; its crates and this folder keep that name) is put together, why I made the choices I made, and where the work stands. If you want to change
+This is how Sergi (called Gallery until December 2026) is put together, why I made the choices I made, and where the work stands. If you want to change
 something, read the part about it first: most rules here exist because the obvious way went wrong once.
 
 ## What Sergi is for
@@ -14,8 +14,8 @@ I wanted a gallery that does two things the one on my phone doesn't:
 
 It also works with [Konrul](https://github.com/kasimtmc/Konrul), my app for moving files between a phone and a
 computer: fling a photo to the computer, send a selection, open what arrives.
-It was called AirLink until 0.5.6; its ids kept the old name (package `com.plyg.airlink`, the API's permission and
-provider, the socket `airlink-api.sock`, the `Download/AirLink` folder), so in the code it is still `airlink`.
+Konrul was called AirLink until 0.5.6; its technical ids keep that name (package `com.plyg.airlink`, the API's
+permission and provider, the socket `airlink-api.sock`, the `Download/AirLink` folder).
 
 ## Rules I keep
 
@@ -29,7 +29,7 @@ provider, the socket `airlink-api.sock`, the `Download/AirLink` folder), so in t
   what was cropped or blurred. It keeps the photo's colour profile: the camera's photos are in Display P3, and
   without it other apps would show the edit pale.
 - **Konrul's behaviour with other apps doesn't change.** Sergi talks to Konrul through a small contract
-  ([airlink-contract.md](airlink-contract.md)) and Konrul's local API (API 5, one JSON line a request), never by
+  ([konrul-contract.md](konrul-contract.md)) and Konrul's local API (API 5, one JSON line a request), never by
   Konrul reading the screen.
 - **The grid stays smooth.** 20 000 items open in under a second and scroll at 120 Hz without late frames
   ([perf.md](perf.md)).
@@ -40,7 +40,7 @@ provider, the socket `airlink-api.sock`, the `Download/AirLink` folder), so in t
 - **Rust on [KompozR](https://github.com/kasimtmc/KompozR).** Everything the app draws, encodes or lays out goes
   through KompozR: the screens, the editor's off-screen drawing, text, JPEG encoding. When KompozR lacks something, I
   add it to KompozR rather than pull in another library (no tiny-skia, ab_glyph or the like for things KompozR can
-  do). Kotlin is kept to Android-only glue (`GalleryBridge.kt`). I avoid Google and AndroidX libraries: the video
+  do). Kotlin is kept to Android-only glue (`SergiBridge.kt`). I avoid Google and AndroidX libraries: the video
   editor exports with KompozR's transformer, and the player runs on KompozR's own Android engine, not ExoPlayer.
 - **Android 11+ (minSdk 30), targetSdk 36, arm64-v8a only.** API 30 is the first with the trash and the system's
   delete and write confirmations.
@@ -58,9 +58,9 @@ provider, the socket `airlink-api.sock`, the `Download/AirLink` folder), so in t
 
 | Crate | What it holds |
 |---|---|
-| `crates/gallery-index` | What a media item is; day and month groups; albums; selection; EXIF; places (GeoNames data, named offline); memories; the thumbnails' disk cache |
-| `crates/gallery-edit` | Photo editing as data and pixels: `EditStack` (one value per tool, not a list of operations), `History` (undo, redo, a slider's live value), `render`, geometry, colour, layers, drawing strokes, watermark settings, beautify, collages, video edits, export |
-| `crates/gallery-ai` | The AI tools on ONNX Runtime (`ort`) and the models' catalogue (files, sizes, SHA-256, features) |
+| `crates/sergi-index` | What a media item is; day and month groups; albums; selection; EXIF; places (GeoNames data, named offline); memories; the thumbnails' disk cache |
+| `crates/sergi-edit` | Photo editing as data and pixels: `EditStack` (one value per tool, not a list of operations), `History` (undo, redo, a slider's live value), `render`, geometry, colour, layers, drawing strokes, watermark settings, beautify, collages, video edits, export |
+| `crates/sergi-ai` | The AI tools on ONNX Runtime (`ort`) and the models' catalogue (files, sizes, SHA-256, features) |
 | `crates/plyg-mpv` | libmpv bindings: the client API loaded at run time with `dlopen`, a safe handle, events on a thread of their own, and the player's pure logic (state, drag-to-seek, levels, speeds) |
 | `app` | The KompozR UI, the platform bridge, thumbnail workers, downloads, the search and places indexes, and what is drawn with KompozR (watermarks, layers, drawing, collages) |
 
@@ -73,10 +73,10 @@ apps will use them.
 
 `app/src/platform/mod.rs` is the trait the app sees: the library, permission, thumbnails, the cache and data folders,
 delete/trash/favourite, save a copy, overwrite, share, Konrul. `android.rs` implements it with JNI calls into
-`GalleryBridge.kt`; `desktop.rs` is Linux's (see [Linux](#linux)).
+`SergiBridge.kt`; `desktop.rs` is Linux's (see [Linux](#linux)).
 
 - MediaStore rows cross JNI as UTF-8 text, one item per line, tab-separated in `MediaItem`'s field order
-  (`gallery_index::media_from_rows` skips bad lines). It's simple and fast enough for 20 000 rows.
+  (`sergi_index::media_from_rows` skips bad lines). It's simple and fast enough for 20 000 rows.
 - A `ContentObserver` tells Rust the library changed; Rust waits 300 ms (a camera burst becomes one read) and reads
   again. The last read is kept in `cache/library.tsv` and shown first on the next start, so the grid appears before
   MediaStore answers.
@@ -150,14 +150,14 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
   devices and the More list are the same glass by the theme.
 - **Selection:** a long press starts it, a drag after it selects the run under the finger. The bar shares,
   favourites, trashes, restores, sends with Konrul and makes a collage (2–9 photos).
-- **Albums of your own** (`gallery_index::filing`, `ui/filing.rs`): an album is a folder. The selection's bar and the
+- **Albums of your own** (`sergi_index::filing`, `ui/filing.rs`): an album is a folder. The selection's bar and the
   viewer's More menu move or copy items into an album there is or a new one; the Albums title's "+" names a new one
   and then asks what goes in it (an empty folder isn't an album the system lists). New albums are made in Pictures
   (Linux: the library's first folder). On Android a move is MediaStore's RELATIVE_PATH changed after the system's
   confirmation, a copy a new row; MediaStore takes photos only under DCIM/ and Pictures/ (videos under Movies/ too).
   Linux keeps a moved file's change time and its favourite. Hidden albums, the locked album and encrypted items
   aren't offered.
-- **Another device's pictures** (Konrul API 5, `airlink.rs`, `remote.rs`, `ui/remote.rs`): the paired devices
+- **Another device's pictures** (Konrul API 5, `konrul.rs`, `remote.rs`, `ui/remote.rs`): the paired devices
   online now are listed in Albums, each opening a grid of its photos and videos, newest first, 120 at a time. Their
   thumbnails and a photo opened whole are kept in `cache/remote/`; a video plays from Konrul's stream on 127.0.0.1
   (Android allows plain HTTP to that address only), without being downloaded. "Save here" has Konrul bring the
@@ -168,9 +168,9 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
   its cell in the grid and goes back into it on closing (`ui/flight.rs`); its thumbnail shows until the photo is decoded. If the
   library changes under it, it stays on the same item, or the next one, and closes when none is left.
 - **Motion photos:** a photo with a short video in its file (Google's, Samsung's and HEIC's ways,
-  `gallery-index/src/motion.rs`) is found in the background and kept in `motion.tsv`. It is in both the photos' and the
+  `sergi-index/src/motion.rs`) is found in the background and kept in `motion.tsv`. It is in both the photos' and the
   animated pictures' tabs; the viewer plays its video over it once.
-- **Albums:** "Kinds" on top: where they came from by their folder (`gallery_index::source`: the camera's, photos and
+- **Albums:** "Kinds" on top: where they came from by their folder (`sergi_index::source`: the camera's, photos and
   videos both; screenshots; screen recordings; downloads; the rest as "Other", each shown once it has any), then all
   the photos, all the videos and the favourites; pinned albums as cards after them. Under them the albums (folders,
   the camera's and the screenshots' left to the kinds) with "+" for a new one, then memories, people, the other
@@ -245,7 +245,7 @@ readable, and on Android 13+ the system keeps no picture of it meanwhile. The mo
 window over Sergi looks the same at first, so the blur goes after 3 s if Sergi is still running.
 
 The lock guards the area in Sergi, not the files. A second switch, off by default, encrypts the files too, so other
-apps no longer see them (`safe.rs`, `crates/gallery-vault`):
+apps no longer see them (`safe.rs`, `crates/sergi-vault`):
 - **The store.** One file per photo or video in the app's own `noBackupFilesDir`: ChaCha20-Poly1305 in 64 KiB pieces,
   a key of its own from the master key, its thumbnail and MediaStore row inside. There is no index to lose.
 - **The keys.** A random master key, sealed twice: by an Android Keystore key, and by a 25-character recovery code
@@ -322,7 +322,7 @@ Undo and redo work as in the photo editor. Saving writes a copy next to the vide
   lost; the start snaps to the keyframe before it;
 - anything else: re-encoded to HEVC by KompozR's transformer (`video_export.rs`: the edit as a composition of the
   source's parts, each at its speed and volume, all turned, muted and coloured alike), with a progress percentage.
-  Android's MediaStore insertion stays in `GalleryBridge.kt`.
+  Android's MediaStore insertion stays in `SergiBridge.kt`.
 
 Things to know: MediaMuxer only writes MP4/3GP, so MKV, AVI and WMV can't be cut without re-encoding. HDR stays HDR
 (HEVC Main 10, PQ or HLG), colour table included; a phone's Dolby Vision video is written as its HDR10/HLG base.
@@ -336,7 +336,7 @@ first; a button shows the original while held.
 
 **Crop.** Free, the original's, the screen's (upright or lying) or a fixed ratio, kept while a corner is dragged; the
 frame moves when dragged from inside. Straighten (−45° to 45°), perspective (horizontal, vertical), bend (as a lens
-does) and free edit, which pulls the photo's own corners and edges, are one warp (`gallery-edit/src/warp.rs`): all but
+does) and free edit, which pulls the photo's own corners and edges, are one warp (`sergi-edit/src/warp.rs`): all but
 the bend come down to where the four corners go, so it is a single projection. The result is cut to the biggest
 rectangle of the photo's shape inside, so no empty edge shows. Quarter turns and the mirror take the warp along.
 
@@ -351,7 +351,7 @@ Eight filters (vivid, warm, cool, mono, sepia, faded, drama, film) with a streng
 
 ### Beautify
 
-`gallery-edit/src/beauty.rs`. It works on the picture the edit starts from, before the crop and colour, and the tab
+`sergi-edit/src/beauty.rs`. It works on the picture the edit starts from, before the crop and colour, and the tab
 shows that picture uncropped so touches land where they look.
 
 - **Skin:** smoothing that keeps edges (each pixel blended with a blur of itself less where it differs a lot from it,
@@ -366,7 +366,7 @@ shows that picture uncropped so touches land where they look.
 
 ### Layers
 
-`gallery-edit/src/layers.rs`, `app/src/layers`. Other photos blended in (normal, multiply, screen, overlay, soft
+`sergi-edit/src/layers.rs`, `app/src/layers`. Other photos blended in (normal, multiply, screen, overlay, soft
 light, lighten, darken, difference; edges faded by a radial mask), our own drawn shapes, emoji and emoji packs, sticker packs (with a white die-cut edge),
 cut-outs (the subject of a photo found by BiRefNet, cropped, kept in the app's data), and texts in any downloaded
 Google font, with a plate behind if wanted. Each is placed by its centre, width and turn as fractions of the picture.
@@ -376,7 +376,7 @@ own (`save_layer`) so its blend mode applies to it alone.
 
 ### Drawing
 
-`gallery-edit/src/markup.rs`, `app/src/markup.rs`. Pen, highlighter (see-through, multiply, so text under it stays
+`sergi-edit/src/markup.rs`, `app/src/markup.rs`. Pen, highlighter (see-through, multiply, so text under it stays
 readable), neon (a glow of wider faint strokes under a bright core), mosaic and blur (the photo made small with KompozR
 by halving it again and again, drawn back into the stroke's shape with `SrcIn`: unsmoothed for mosaic, smoothed for
 blur). Free strokes (smoothed through their midpoints), lines, arrows, boxes, ellipses; a mosaic or blur box or
@@ -393,7 +393,7 @@ letter.
 
 ### Watermarks
 
-`gallery-edit/src/watermark.rs`, `app/src/watermark`. 38 designs in 9 categories (strips, camera frames, film,
+`sergi-edit/src/watermark.rs`, `app/src/watermark`. 38 designs in 9 categories (strips, camera frames, film,
 captions and more), filled from the photo's EXIF (camera, lens, focal length in 35 mm terms, exposure, time, place) and
 the phone's own sold name. Settings: place and alignment, size, what to show, date format, custom text, font
 (bundled or any Google Font), theme, border, opacity, a badge. When texts don't fit side by side they are shrunk
@@ -402,7 +402,7 @@ regular and bold files are downloaded on first use (`app/src/gfonts.rs`).
 
 ### Collage
 
-`gallery-edit/src/collage.rs`, `app/src/collage.rs`, `app/src/ui/collage.rs`. 2 to 9 selected photos in templates
+`sergi-edit/src/collage.rs`, `app/src/collage.rs`, `app/src/ui/collage.rs`. 2 to 9 selected photos in templates
 (rows or columns of 1–4, even or with a single photo bigger; templates that would draw the same cells are listed once)
 or laid freely as layers. Ratio (1:1, 4:5, 3:4, 9:16, 16:9), margin, spacing, corners (one radius for every cell,
 measured on the whole collage, shrunk only where a cell is too small), and a colour or a blurred photo behind. A
@@ -412,7 +412,7 @@ that depends on how many there are.
 
 ## AI tools
 
-`crates/gallery-ai`, `app/src/ui/editor/ai.rs`, `app/src/downloads.rs`. ONNX Runtime comes from `ort` on the desktop
+`crates/sergi-ai`, `app/src/ui/editor/ai.rs`, `app/src/downloads.rs`. ONNX Runtime comes from `ort` on the desktop
 and from the `onnxruntime-android` AAR's library on the phone, loaded at run time. Each tool is a pure function
 (picture in, mask or picture out) and runs on a worker; its result becomes a new full-size base of the edit, so colour
 and crop still apply and undo goes back past it.
@@ -420,8 +420,8 @@ and crop still apply and undo goes back past it.
 | Tool | Model | How it runs |
 |---|---|---|
 | Background removal, cut-outs | BiRefNet lite 512 | The 1024 export reached 7.3 GB on the phone and got the app killed at 6 GB; the 512 one peaks under 2 GB |
-| Portrait blur (light, medium, strong) | BiRefNet lite 512 | The subject's matte keeps it sharp; behind it is blurred at a quarter size, weighted by the background alone (so the subject doesn't glow into it), radius up to 3 % of the longer side (`gallery-edit`'s `portrait`) |
-| Sky replacement (six painted skies) | U²-Net for skies (skyseg) | The sky's mask at 320 px; the painted sky (gradients, a sun's glow, noise clouds, stars: no picture files) covers the picture down to the lowest sky, and the rest takes a quarter of the change between the old sky's light and the new one's near the horizon (`gallery-edit`'s `sky`). Less than 2 % sky: "no sky found" |
+| Portrait blur (light, medium, strong) | BiRefNet lite 512 | The subject's matte keeps it sharp; behind it is blurred at a quarter size, weighted by the background alone (so the subject doesn't glow into it), radius up to 3 % of the longer side (`sergi-edit`'s `portrait`) |
+| Sky replacement (six painted skies) | U²-Net for skies (skyseg) | The sky's mask at 320 px; the painted sky (gradients, a sun's glow, noise clouds, stars: no picture files) covers the picture down to the lowest sky, and the rest takes a quarter of the change between the old sky's light and the new one's near the horizon (`sergi-edit`'s `sky`). Less than 2 % sky: "no sky found" |
 | Tap to select (keep or remove) | MobileSAM | The picture is encoded once (the slow part); each tap only runs the decoder |
 | Object removal by brush | big-lama | Run on the region round the mask, scaled so the hole is about 200 px in the model (longer side 384–1024); at 1024 a big hole came out as grey haze. Fine grain lost by scaling is put back from around the hole; on a plain ground the fill's tone is taken from the ground |
 | Enhance | Real-ESRGAN general x4v3 | ×2 up to 1024 px; bigger photos are cleaned at half size (at most 1536) and come back at their own size; 256 px tiles with 16 px overlap |
@@ -461,17 +461,17 @@ sticker put on a photo is copied out of its pack, so removing a pack leaves edit
 The desktop version is Linux only, a whole gallery rather than a viewer. Its library is what I keep myself, since
 there is no MediaStore to ask.
 
-- **Folders.** `~/Pictures` and `~/Videos` by default; Settings → Library adds and removes others. `$GALLERY_DIR`
+- **Folders.** `~/Pictures` and `~/Videos` by default; Settings → Library adds and removes others. `$SERGI_DIR`
   makes one folder the whole library, for development.
-- **Index.** `gallery_index::scan` walks the folders and keeps the last walk in `cache/library.tsv`; a file whose
+- **Index.** `sergi_index::scan` walks the folders and keeps the last walk in `cache/library.tsv`; a file whose
   size and modified time didn't change is reused as it was, so only new or changed files have their headers read
-  (`gallery_index::probe`: the type by extension, the taken time and size from EXIF and the header, no pixels). A
+  (`sergi_index::probe`: the type by extension, the taken time and size from EXIF and the header, no pixels). A
   folder that isn't there, such as a disk not plugged in, keeps its items marked offline, so favourites and hidden
   albums still know them when it comes back.
 - **Thumbnails** are decoded here, turned by their EXIF and written as JPEG; a video's frame comes from KompozR's
   engine (GStreamer), from mpv only for what GStreamer can't read.
 - **Favourites** are kept by path in `favorites.txt` in Sergi's data folder.
-- **Trash.** Sergi has its own, 30 days like Android's (`gallery_index::trash`): a file is moved within its own disk
+- **Trash.** Sergi has its own, 30 days like Android's (`sergi_index::trash`): a file is moved within its own disk
   into `files/`, with a note of where it was and when in `info/`. Restoring puts it back, or into `Pictures/Sergi`
   if its folder is gone. Settings → Library chooses a trash on each internal disk or a single one on Sergi's disk.
   Files on USB disks aren't trashed; Sergi asks and deletes them for good.
@@ -482,7 +482,7 @@ there is no MediaStore to ask.
   `$XDG_DATA_HOME` and `$XDG_CACHE_HOME`.
 - **A wide window.** From 600 dp wide the home screen gets a rail on the left instead of the bottom pill, and the grid
   takes as many 180 dp columns as fit (2 to 12); Ctrl + wheel changes them by hand, until Settings' columns change. A
-  narrower window is the phone's layout. The choices with no UI in them are in `gallery_index::wide`.
+  narrower window is the phone's layout. The choices with no UI in them are in `sergi_index::wide`.
 - **Mouse.** Ctrl-click adds or removes a photo, Shift-click selects the run from the last one; a drag from empty space
   draws a selection box (Ctrl keeps what was selected). Right-click opens a menu: open, edit, favourite, move to trash,
   copy path.
@@ -499,7 +499,7 @@ there is no MediaStore to ask.
 - **Videos** play in the window on KompozR's own engine (GStreamer). What only mpv could play says so, with a button
   that hands it to the desktop's player; a sound KompozR's engine can't decode is left out, with a note.
 - **Hidden albums** are locked by Sergi's own PIN (typed on the keyboard or the pad). Encrypting their files waits for
-  the system's keyring; `$GALLERY_DEV_VAULT` turns on a development vault for the tests. A vault an older
+  the system's keyring; `$SERGI_DEV_VAULT` turns on a development vault for the tests. A vault an older
   development run left (`~/.local/share/sergi/vault`) is only read, so its files can be taken out; once it is empty,
   its key goes and encrypting is off.
 - **Packages.** `cargo xtask package linux --manifest-path app/Cargo.toml` in KompozR makes an AppImage and a

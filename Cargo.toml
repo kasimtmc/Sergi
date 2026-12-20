@@ -1,4 +1,4 @@
-# Gallery: plyGround's gallery (Android first, then Linux and Windows). The app (app/) and its crates (crates/).
+# Sergi: plyGround's gallery (Android first, then Linux and Windows). The app (app/) and its crates (crates/).
 [workspace]
 resolver = "3"
 members = ["app", "crates/*"]
@@ -28,11 +28,11 @@ opt-level = 2
 debug = false
 
 # The workspace's own pixel and media crates, optimized in development too (the preview renders every slider move).
-[profile.dev.package.gallery-edit]
+[profile.dev.package.sergi-edit]
 opt-level = 3
 
-[profile.dev.package.gallery-index]
+[profile.dev.package.sergi-index]
 opt-level = 2
 
-[profile.dev.package.gallery-ai]
+[profile.dev.package.sergi-ai]
 opt-level = 3

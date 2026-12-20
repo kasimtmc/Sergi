@@ -2,7 +2,7 @@
 //! in. Which ones is a list of their ids in the settings; they are shown as one album of their own in the hidden
 //! albums' area, and encrypted there too when that is on.
 
-use gallery_index::MediaItem;
+use sergi_index::MediaItem;
 
 /// The locked album's id, as if it were a folder (no folder's id is this).
 pub const BUCKET: i64 = i64::MIN + 7;
@@ -60,7 +60,7 @@ pub fn split(items: &[MediaItem], hidden: &[i64], locked: &[i64], name: &str) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gallery_index::MediaKind;
+    use sergi_index::MediaKind;
 
     fn item(id: i64, bucket: i64) -> MediaItem {
         MediaItem {

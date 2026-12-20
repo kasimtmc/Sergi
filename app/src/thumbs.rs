@@ -3,7 +3,7 @@
 //! request first (what the user stopped on after a fling) and skip those whose cell has left the screen.
 
 use crate::platform::bridge;
-use gallery_index::{MediaItem, ThumbCache, thumb_key};
+use sergi_index::{MediaItem, ThumbCache, thumb_key};
 use kompoz::prelude::*;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,7 +31,7 @@ fn queue() -> &'static Queue {
         let q: &'static Queue = Box::leak(Box::new(Queue { jobs: Mutex::new(Vec::new()), ready: Condvar::new() }));
         for n in 0..WORKERS {
             std::thread::Builder::new()
-                .name(format!("gallery-thumbs-{n}"))
+                .name(format!("sergi-thumbs-{n}"))
                 .spawn(move || {
                     loop {
                         let job = {
@@ -102,7 +102,7 @@ fn load(item: &MediaItem, size: u32) -> ThumbState {
     // reads — AVI, WMV… — from mpv)
     let make = || {
         bridge().thumbnail(item, size, &path)
-            || (item.kind == gallery_index::MediaKind::Video
+            || (item.kind == sergi_index::MediaKind::Video
                 && (crate::player::kompoz_frame(&item.path, item.duration_ms as i64 / 10, size, &path)
                     || crate::player::video_thumbnail(&item.path, size, &path)))
     };
@@ -183,7 +183,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("p.jpg");
         std::fs::write(&file, "x").unwrap();
-        let mut item = gallery_index::probe::item_of(&file, &std::fs::metadata(&file).unwrap(), &dir).unwrap();
+        let mut item = sergi_index::probe::item_of(&file, &std::fs::metadata(&file).unwrap(), &dir).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         item.offline = true;
         item.modified_ms = 1_000; // (not just changed: a failure would be kept)

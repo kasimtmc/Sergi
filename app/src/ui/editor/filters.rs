@@ -1,7 +1,7 @@
 //! The Filters tab: each filter's look on a small copy of the photo, and the chosen one's strength.
 
 use crate::Res;
-use gallery_edit::{EditStack, Filter, History, render};
+use sergi_edit::{EditStack, Filter, History, render};
 use ::image::RgbaImage;
 use kompoz::prelude::*;
 use crate::ui::slider::ValueSlider;

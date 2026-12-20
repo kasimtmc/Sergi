@@ -34,7 +34,7 @@ mod tests {
 
     #[test]
     fn favourites_round_trip() {
-        let dir = std::env::temp_dir().join(format!("gallery-favs-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sergi-favs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         set(&dir, &["/p/a.jpg".into(), "/p/b.jpg".into()], true);
         set(&dir, &["/p/a.jpg".into()], false);

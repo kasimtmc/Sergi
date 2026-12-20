@@ -2,8 +2,8 @@
 //! ratios. The crop is kept as fractions of the picture as shown (turned); mpv shows it cropped once the tool is left.
 
 use crate::ui::editor::crop::{Held, Ratio, RatioChips, draw_frame, fitted, grab};
-use gallery_edit::video::VideoEdit;
-use gallery_edit::{Rect01, centered_crop, move_corner, move_crop};
+use sergi_edit::video::VideoEdit;
+use sergi_edit::{Rect01, centered_crop, move_corner, move_crop};
 use kompoz::prelude::*;
 use kompoz::ui::draw::DrawScope;
 use kompoz::ui::input::{PointerInputChange, PointerInputScope};

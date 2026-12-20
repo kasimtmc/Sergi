@@ -52,11 +52,11 @@ fn Hidden() {
 
 #[test]
 fn the_phone_lock_opens_the_hidden_albums() {
-    let home = std::env::temp_dir().join(format!("gallery-lock-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("sergi-lock-{}", std::process::id()));
     std::fs::create_dir_all(home.join("pics")).unwrap();
     // SAFETY: the only test of this process, before any other thread reads them.
     unsafe {
-        std::env::set_var("GALLERY_DIR", home.join("pics"));
+        std::env::set_var("SERGI_DIR", home.join("pics"));
         std::env::set_var("XDG_DATA_HOME", home.join("data"));
         std::env::set_var("XDG_CACHE_HOME", home.join("cache"));
     }

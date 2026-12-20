@@ -4,7 +4,7 @@
 use crate::Res;
 use crate::ui::editor::crop::fitted;
 use crate::ui::slider::ValueSlider;
-use gallery_edit::video::{VideoEdit, VideoText};
+use sergi_edit::video::{VideoEdit, VideoText};
 use kompoz::prelude::*;
 use kompoz::ui::input::{PointerInputChange, PointerInputScope};
 use std::rc::Rc;

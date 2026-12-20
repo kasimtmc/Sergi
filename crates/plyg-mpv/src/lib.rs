@@ -1,4 +1,4 @@
-//! libmpv for plyGround's apps (Gallery's video player; Player's later): mpv's client API loaded at run time, a
+//! libmpv for plyGround's apps (Sergi's video player; Tını's later): mpv's client API loaded at run time, a
 //! safe handle, and its events on a thread of their own, handed to a callback.
 //!
 //! Properties are observed in the format that fits them: `time-pos`, `duration` and the like as doubles, flags as

@@ -2,7 +2,7 @@
 //! coordinates: no map, which would need the network).
 
 use crate::Res;
-use gallery_index::{ExifInfo, MediaItem, MediaKind, read_exif, read_exif_bytes};
+use sergi_index::{ExifInfo, MediaItem, MediaKind, read_exif, read_exif_bytes};
 use kompoz::prelude::*;
 use std::rc::Rc;
 

@@ -36,7 +36,7 @@ size and SHA-256 after download (`SHA256SUMS`).
 
 **Changed:** the style models declared their input as 224 × 224 only, though their layers take any size. Their graph
 inputs' and outputs' height and width were made symbolic and the inferred intermediate shapes removed
-(`scripts/free-onnx-dims.py` in plyGround Gallery's repository); weights and operators are untouched.
+(`scripts/free-onnx-dims.py` in plyGround Sergi's repository); weights and operators are untouched.
 
 **Note on GFPGAN:** its weights are Apache-2.0; the face dataset it was trained on (FFHQ) has non-commercial terms of
 its own.

@@ -3,7 +3,7 @@
 
 use super::shapes;
 use crate::watermark::Fonts;
-use gallery_edit::layers::{Blend, Content, Layer, TextFace};
+use sergi_edit::layers::{Blend, Content, Layer, TextFace};
 use kompoz::prelude::*;
 use kompoz::ui::draw::DrawScope;
 

@@ -3,7 +3,7 @@
 
 use crate::layers::draw::{Look, draw_layers};
 use crate::platform::log;
-use gallery_edit::collage::{Background, Collage, Layout, Shot};
+use sergi_edit::collage::{Background, Collage, Layout, Shot};
 use kompoz::prelude::*;
 use kompoz::ui::draw::{Canvas as DrawCanvas, DrawScope};
 use kompoz::ui::graphics_context::ClipOp;

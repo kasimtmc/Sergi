@@ -1,4 +1,4 @@
-// Gallery on Android: the app (`:app`) and KompozR's Android side (`:kompoz`, the Kotlin half of kompoz-platform),
+// Sergi on Android: the app (`:app`) and KompozR's Android side (`:kompoz`, the Kotlin half of kompoz-platform),
 // the Rust library built by cargo-ndk from the app's build (`./gradlew
 // assembleDebug`, or `cargo xtask package android --manifest-path ../Cargo.toml` from KompozR).
 

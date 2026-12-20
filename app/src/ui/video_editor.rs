@@ -12,8 +12,8 @@ use crate::player::Player;
 use crate::ui::editor::tiles::{ACCENT, TileRow, ToolTile};
 use crate::ui::labels::duration_text;
 use crate::ui::player::VideoSurface;
-use gallery_edit::video::{SPEEDS, Segment, VideoEdit};
-use gallery_index::{MediaItem, MediaKind};
+use sergi_edit::video::{SPEEDS, Segment, VideoEdit};
+use sergi_index::{MediaItem, MediaKind};
 use kompoz::prelude::*;
 use crate::ui::slider::ValueSlider;
 use kompoz::ui::input::PointerInputScope;
@@ -42,7 +42,7 @@ enum Bar {
     Edit,
     Speed,
     Volume,
-    Adjust(gallery_edit::Tool),
+    Adjust(sergi_edit::Tool),
     Filters,
     Crop,
     Text,
@@ -50,14 +50,14 @@ enum Bar {
 }
 
 /// The light and colour tools a video takes (per pixel: not sharpness, not vignette).
-const VIDEO_TOOLS: [gallery_edit::Tool; 7] = [
-    gallery_edit::Tool::Exposure,
-    gallery_edit::Tool::Contrast,
-    gallery_edit::Tool::Highlights,
-    gallery_edit::Tool::Shadows,
-    gallery_edit::Tool::Temperature,
-    gallery_edit::Tool::Tint,
-    gallery_edit::Tool::Saturation,
+const VIDEO_TOOLS: [sergi_edit::Tool; 7] = [
+    sergi_edit::Tool::Exposure,
+    sergi_edit::Tool::Contrast,
+    sergi_edit::Tool::Highlights,
+    sergi_edit::Tool::Shadows,
+    sergi_edit::Tool::Temperature,
+    sergi_edit::Tool::Tint,
+    sergi_edit::Tool::Saturation,
 ];
 
 /// The edit's colour table as an mpv shader for the preview (a new name each time: mpv reads a file once), or none.
@@ -269,7 +269,7 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
                             let to = f.with_file_name(format!("{}-{tag}.jpg", f.file_stem()?.to_string_lossy()));
                             if !to.exists() {
                                 let mut img = ::image::open(f).ok()?.to_rgba8();
-                                gallery_edit::apply_color(&mut img, &e.adjust, e.filter.map(|x| (x, e.filter_strength)));
+                                sergi_edit::apply_color(&mut img, &e.adjust, e.filter.map(|x| (x, e.filter_strength)));
                                 ::image::DynamicImage::ImageRgba8(img).to_rgb8().save(&to).ok()?;
                             }
                             Some(to)
@@ -356,7 +356,7 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
         if let Some(path) = pm2.get() {
             let mut n = em.clone();
             let volume = n.music.as_ref().map_or(1.0, |m| m.volume);
-            n.music = Some(gallery_edit::video::Music { path, volume });
+            n.music = Some(sergi_edit::video::Music { path, volume });
             pm2.set(None);
             cm(n);
         }
@@ -438,7 +438,7 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
                     let pr = progress.get();
                     let (cropping_now, crop_edit, crop_kept, crop_change) = (bar.get() == Bar::Crop, edit.clone(), kept.clone(), change.clone());
                     let (texting, text_at, text_chosen) = (bar.get() == Bar::Text, playhead.get(), chosen_text.clone());
-                    let cut = edit.shown_crop().unwrap_or(gallery_edit::Rect01 { x: 0.0, y: 0.0, w: 1.0, h: 1.0 });
+                    let cut = edit.shown_crop().unwrap_or(sergi_edit::Rect01 { x: 0.0, y: 0.0, w: 1.0, h: 1.0 });
                     Box(
                         modifier = Modifier.fill_max_width().weight(1.0),
                         content_alignment = Alignment::Center,
@@ -973,7 +973,7 @@ fn Tools(
                     let Some(i) = text else { return };
                     let t = e.texts[i].clone();
                     // (each tile: its icon, its name, whether it is on, what it does to the text)
-                    type Does = fn(&mut gallery_edit::video::VideoText, f32);
+                    type Does = fn(&mut sergi_edit::video::VideoText, f32);
                     let tiles: [(fn() -> ImageVector, StringResource, bool, Does); 4] = [
                         (|| Icons::Filled::FormatBold(), Res::string::layer_bold(), t.bold, |t, _| t.bold = !t.bold),
                         (|| Icons::Filled::FormatColorFill(), Res::string::layer_plate(), t.plate.is_some(), |t, _| {
@@ -982,7 +982,7 @@ fn Tools(
                         (|| Icons::Filled::FirstPage(), Res::string::video_text_from(), false, |t, at| {
                             t.from = at;
                             if t.to <= at {
-                                t.to = at + gallery_edit::video::TEXT_LENGTH;
+                                t.to = at + sergi_edit::video::TEXT_LENGTH;
                             }
                         }),
                         (|| Icons::AutoMirrored::Filled::LastPage(), Res::string::video_text_to(), false, |t, at| {
@@ -1055,8 +1055,8 @@ fn Tools(
                         let b = b0.clone();
                         ToolTile(Icons::AutoMirrored::Filled::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
                     });
-                    let mut all: Vec<Option<gallery_edit::Filter>> = vec![None];
-                    all.extend(gallery_edit::Filter::ALL.iter().copied().map(Some));
+                    let mut all: Vec<Option<sergi_edit::Filter>> = vec![None];
+                    all.extend(sergi_edit::Filter::ALL.iter().copied().map(Some));
                     for f in all {
                         let (e, c) = (e.clone(), c.clone());
                         this.item(content = move || {
@@ -1091,7 +1091,7 @@ fn Tools(
                             Icons::Filled::Tune(),
                             string_resource(Res::string::tab_adjust()),
                             Color::White,
-                            Rc::new(move || b.set(Bar::Adjust(gallery_edit::Tool::Exposure))),
+                            Rc::new(move || b.set(Bar::Adjust(sergi_edit::Tool::Exposure))),
                             marked = !plain.is_identity(),
                         );
                     });

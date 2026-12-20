@@ -13,7 +13,7 @@ use crate::thumbs::{ThumbState, remember_thumbnail};
 use crate::ui::flight::{self, Pose};
 use crate::ui::info_sheet::InfoSheet;
 use crate::ui::labels::full_date;
-use gallery_index::{MediaItem, MediaKind, viewer_index_after_removal};
+use sergi_index::{MediaItem, MediaKind, viewer_index_after_removal};
 use kompoz::prelude::*;
 use kompoz::ui::draw::{ContentDrawScope, DrawScope};
 use kompoz::ui::layout::GraphicsLayerScope;
@@ -85,7 +85,7 @@ pub fn Viewer(
     });
     let current: Option<MediaItem> =
         shown.get().get(pager.current_page() as usize).and_then(|id| by_id.get(id)).map(|&x| library.items[x].clone());
-    // AirLink's fling sends what is on screen.
+    // Konrul's fling sends what is on screen.
     let shown_now = current.clone();
     LaunchedEffect(current.as_ref().map(|i| i.id), async {
         let shown: Vec<crate::platform::Shown> = shown_now.iter().cloned().map(crate::platform::Shown::Media).collect();
@@ -423,7 +423,7 @@ pub fn Viewer(
                 TopBar(current, close);
             }
             // a wide window's mouse: the previous and next one on the picture's sides, with the bars
-            if bars.get() && !pulled && !on_way && !cfg!(target_os = "android") && gallery_index::wide::is_wide(crate::ui::rail::window_width_dp()) {
+            if bars.get() && !pulled && !on_way && !cfg!(target_os = "android") && sergi_index::wide::is_wide(crate::ui::rail::window_width_dp()) {
                 let (page, count) = (pager.current_page(), shown.get().len() as i32);
                 for next in [false, true] {
                     let to = if next { page + 1 } else { page - 1 };
@@ -466,7 +466,7 @@ pub fn Viewer(
                 let info = info.clone();
                 crate::ui::actions::ViewerBar(
                     item,
-                    library.airlink.clone(),
+                    library.konrul.clone(),
                     on_edit.clone(),
                     Rc::new(move || info.set(true)),
                     modifier = Modifier.align(Alignment::BottomCenter),
@@ -714,7 +714,7 @@ fn MotionClip(item: MediaItem, on_end: Rc<dyn Fn()>) {
 fn VideoPage(item: MediaItem, flying: MutableState<bool>, on_tap: Rc<dyn Fn()>, on_play: Rc<dyn Fn(MediaItem)>) {
     let play = item.clone();
     // its labels (Dolby Vision, HDR10, 4K60…), read from the file in the background
-    let format = remember_keyed(item.id, || mutable_state_of(None::<gallery_index::video_format::VideoFormat>));
+    let format = remember_keyed(item.id, || mutable_state_of(None::<sergi_index::video_format::VideoFormat>));
     let (path, found) = (item.path.clone(), format.clone());
     LaunchedEffect(item.id, async move {
         found.set(crate::player::own::format_of(path).await);
@@ -748,7 +748,7 @@ fn VideoPage(item: MediaItem, flying: MutableState<bool>, on_tap: Rc<dyn Fn()>, 
 
 /// A video's labels at the top left, under the viewer's bar: its dynamic range, its size and rate.
 #[kompozable]
-fn VideoLabels(format: gallery_index::video_format::VideoFormat) {
+fn VideoLabels(format: sergi_index::video_format::VideoFormat) {
     let labels: Vec<String> = format.hdr_label().map(str::to_string).into_iter().chain(format.quality_label()).collect();
     if labels.is_empty() {
         return;

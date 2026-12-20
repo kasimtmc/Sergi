@@ -35,7 +35,7 @@ Running the workflow by hand (Actions → Release → Run workflow) builds the f
 ## Android signing
 
 The APK is signed with Konrul's key: the plyGround apps share it, since Konrul grants its API's permission by
-signature ([airlink-contract.md](airlink-contract.md)). The workflow takes it from the repository's secrets
+signature ([konrul-contract.md](konrul-contract.md)). The workflow takes it from the repository's secrets
 (Settings → Secrets and variables → Actions), the same values as Konrul's:
 
 - `ANDROID_KEYSTORE_BASE64`: `base64 -w0` of the .jks

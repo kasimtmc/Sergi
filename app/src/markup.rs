@@ -3,7 +3,7 @@
 //! photo made small and drawn back where the stroke goes).
 
 use crate::watermark::draw::Scene;
-use gallery_edit::markup::{Pen, Shape, Stroke as Mark};
+use sergi_edit::markup::{Pen, Shape, Stroke as Mark};
 use kompoz::prelude::*;
 use kompoz::ui::draw::DrawScope;
 

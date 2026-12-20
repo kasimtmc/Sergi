@@ -2,7 +2,7 @@
 //! live, one undo step), or the curves' and the colours' own panels (`grade.rs`).
 
 use crate::Res;
-use gallery_edit::{History, Tool};
+use sergi_edit::{History, Tool};
 use kompoz::prelude::*;
 use crate::ui::slider::ValueSlider;
 

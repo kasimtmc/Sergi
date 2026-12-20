@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Plain HTTP only to this phone itself: AirLink's local stream of another device's video (files.stream). -->
+<!-- Plain HTTP only to this phone itself: Konrul's local stream of another device's video (files.stream). -->
 <network-security-config>
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">127.0.0.1</domain>

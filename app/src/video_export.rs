@@ -2,8 +2,8 @@
 //! colour table applied in it too): the edit as a composition, and its run.
 
 use crate::platform::bridge;
-use gallery_edit::video::VideoEdit;
-use gallery_index::MediaItem as Item;
+use sergi_edit::video::VideoEdit;
+use sergi_index::MediaItem as Item;
 use kompoz::media_transformer::effect::{
     Crop, Effect, OverlayEffect, Presentation, ScaleAndRotateTransformation, SingleColorLut, StaticOverlaySettings, TextOverlay, TextureOverlay,
 };
@@ -73,7 +73,7 @@ pub fn composition(edit: &VideoEdit, source: &str, frame: (f32, f32)) -> Result<
     }
     if edit.segments.iter().any(|s| s.clip != 0) {
         // (clips of other sizes fitted into the frame of the video edited, as it comes out)
-        let r = edit.shown_crop().unwrap_or(gallery_edit::Rect01 { x: 0.0, y: 0.0, w: 1.0, h: 1.0 });
+        let r = edit.shown_crop().unwrap_or(sergi_edit::Rect01 { x: 0.0, y: 0.0, w: 1.0, h: 1.0 });
         let even = |v: f32| ((v.round() as i32) & !1).max(2);
         video.push(Presentation::create_for_width_and_height(even(frame.0 * r.w), even(frame.1 * r.h), Presentation::LAYOUT_SCALE_TO_FIT).into());
     }
@@ -203,7 +203,7 @@ mod tests {
     #[test]
     fn texts_are_drawn_over_the_whole_at_their_times_and_places() {
         let mut e = VideoEdit::new(10_000.0);
-        e.crop = Some(gallery_edit::Rect01 { x: 0.0, y: 0.0, w: 1.0, h: 0.5 });
+        e.crop = Some(sergi_edit::Rect01 { x: 0.0, y: 0.0, w: 1.0, h: 0.5 });
         let i = e.add_text("Merhaba".into(), 1_000.0);
         e.texts[i].x = 0.25;
         e.texts[i].y = 0.75;
@@ -226,7 +226,7 @@ mod tests {
     #[test]
     fn parts_of_other_clips_read_their_own_files_all_fitted_to_one_frame() {
         let mut e = VideoEdit::new(10_000.0);
-        e.crop = Some(gallery_edit::Rect01 { x: 0.0, y: 0.0, w: 0.5, h: 1.0 });
+        e.crop = Some(sergi_edit::Rect01 { x: 0.0, y: 0.0, w: 0.5, h: 1.0 });
         e.add_clip("/b.mp4".into(), 4_000.0);
         let c = composition(&e, "a.mp4", (1920.0, 1080.0)).unwrap();
         let items = &c.sequences[0].edited_media_items;
@@ -247,7 +247,7 @@ mod tests {
     #[test]
     fn music_is_a_second_looping_sequence_of_its_sound() {
         let mut e = VideoEdit::new(10_000.0);
-        e.music = Some(gallery_edit::video::Music { path: "/song.m4a".into(), volume: 0.5 });
+        e.music = Some(sergi_edit::video::Music { path: "/song.m4a".into(), volume: 0.5 });
         let c = composition(&e, "a.mp4", (1920.0, 1080.0)).unwrap();
         assert_eq!(c.sequences.len(), 2);
         let music = &c.sequences[1];
@@ -267,7 +267,7 @@ mod tests {
         let mut e = edit();
         e.quarter_turns = 1;
         // the shown picture's right half, its middle half from top to bottom
-        e.crop = Some(gallery_edit::Rect01 { x: 0.5, y: 0.25, w: 0.5, h: 0.5 });
+        e.crop = Some(sergi_edit::Rect01 { x: 0.5, y: 0.25, w: 0.5, h: 0.5 });
         let c = composition(&e, "a.mp4", (1920.0, 1080.0)).unwrap();
         match c.sequences[0].edited_media_items[0].effects.video_effects.as_slice() {
             // (in normalized device coordinates, y up; after the turn)

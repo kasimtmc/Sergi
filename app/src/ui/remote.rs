@@ -1,8 +1,8 @@
-//! Another device's photos and videos, through AirLink: a grid of them, newest first, a photo opened whole, a video
-//! played from AirLink's stream, and "Save here" (into Pictures/Sergi).
+//! Another device's photos and videos, through Konrul: a grid of them, newest first, a photo opened whole, a video
+//! played from Konrul's stream, and "Save here" (into Pictures/Sergi).
 
 use crate::Res;
-use crate::airlink::RemoteItem;
+use crate::konrul::RemoteItem;
 use kompoz::prelude::*;
 use std::rc::Rc;
 
@@ -62,7 +62,7 @@ pub fn RemoteScreen(device: String, name: String) {
         now.loading = false;
         match page {
             Ok(p) => {
-                now.next = crate::airlink::next_offset(&p);
+                now.next = crate::konrul::next_offset(&p);
                 now.items.extend(p.items);
             }
             Err(code) => now.error = Some(code),

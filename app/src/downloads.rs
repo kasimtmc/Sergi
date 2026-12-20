@@ -3,7 +3,7 @@
 //! feature at a time per worker; the UI follows a state of all of them.
 
 use crate::platform::bridge;
-use gallery_ai::{Feature, Model, Models};
+use sergi_ai::{Feature, Model, Models};
 use kompoz::prelude::*;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -60,7 +60,7 @@ pub fn start(feature: Feature) {
         d.jobs.insert(feature, Download::Running { done: 0, total });
     });
     std::thread::Builder::new()
-        .name("gallery-model-download".into())
+        .name("sergi-model-download".into())
         .spawn(move || {
             let result = download_feature(feature);
             change(|d| {
@@ -156,7 +156,7 @@ fn sha256(file: &Path) -> std::io::Result<String> {
 pub fn delete(feature: Feature) {
     let models = models();
     // (a model another feature has whole stays: the face finder is the face restorer's and beautifying's)
-    let shared: Vec<gallery_ai::Model> = Feature::ALL
+    let shared: Vec<sergi_ai::Model> = Feature::ALL
         .iter()
         .filter(|f| **f != feature && models.has(**f))
         .flat_map(|f| f.models().iter().copied())
@@ -182,7 +182,7 @@ mod tests {
 
     #[test]
     fn sha256_of_a_file() {
-        let dir = std::env::temp_dir().join(format!("gallery-sha-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sergi-sha-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("x");
         std::fs::write(&f, b"abc").unwrap();
@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn verify_rejects_wrong_size_or_hash() {
-        let dir = std::env::temp_dir().join(format!("gallery-verify-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sergi-verify-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("x");
         std::fs::write(&f, b"not a model").unwrap();

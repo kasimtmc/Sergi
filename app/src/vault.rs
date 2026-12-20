@@ -1,6 +1,6 @@
 //! The hidden albums' area and its lock. The area is over the other screens (`ui/hidden.rs`); it opens after the
 //! user's own PIN or the phone's lock (fingerprint, face, PIN, pattern), and locks again as the app leaves the screen.
-//! The lock guards the area in Gallery only; the files stay where they are unless the user has them encrypted too
+//! The lock guards the area in Sergi only; the files stay where they are unless the user has them encrypted too
 //! (`safe.rs`).
 //!
 //! The PIN is kept as a salted Argon2id hash (19 MiB, 2 passes, 1 lane: costs written beside it) in the app's own files
@@ -69,7 +69,7 @@ fn go(to: Area) {
         Area::Closed => crate::safe::closed(),
         Area::Asking | Area::Locked => {}
     }
-    // AirLink's fling gets nothing from behind the lock
+    // Konrul's fling gets nothing from behind the lock
     platform::tell_shown();
 }
 
@@ -232,7 +232,7 @@ fn sha_rounds(salt: &str, pin: &str) -> String {
 
 /// 16 bytes from the system's random numbers, as hex; none if they can't be had.
 fn new_salt() -> Option<String> {
-    let bytes: [u8; 16] = gallery_vault::random().ok()?;
+    let bytes: [u8; 16] = sergi_vault::random().ok()?;
     Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
@@ -308,7 +308,7 @@ mod tests {
     use super::*;
 
     fn temp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("gallery-lock-{}-{name}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("sergi-lock-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d.join("lock.txt")
     }

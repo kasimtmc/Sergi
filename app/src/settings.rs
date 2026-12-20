@@ -1,8 +1,8 @@
-//! The app's settings: the look, the grid and what it leaves out, how edits are saved, the player, the device AirLink
+//! The app's settings: the look, the grid and what it leaves out, how edits are saved, the player, the device Konrul
 //! sends to; kept in the app's own files (`settings.txt`, one `name=value` a line), a state the UI follows.
 
 use crate::platform::bridge;
-pub use gallery_index::trash::TrashMode;
+pub use sergi_index::trash::TrashMode;
 use kompoz::prelude::*;
 use std::sync::OnceLock;
 
@@ -73,7 +73,7 @@ pub struct Settings {
     pub subtitles: bool,
     /// The subtitles' size in percent.
     pub subtitle_size: u32,
-    /// The device "Send to device" goes to (AirLink's id), or none: the one online, a choice if several.
+    /// The device "Send to device" goes to (Konrul's id), or none: the one online, a choice if several.
     pub device: Option<String>,
     /// Linux: the library's folders (none: Pictures and Videos).
     pub folders: Vec<std::path::PathBuf>,
@@ -96,7 +96,7 @@ impl Default for Settings {
             locked: Vec::new(),
             lock: true,
             lock_with: LockWith::Own,
-            quality: gallery_edit::QUALITY,
+            quality: sergi_edit::QUALITY,
             save_as: SaveAs::Ask,
             always_mpv: false,
             seek_step: 10,
@@ -132,7 +132,7 @@ impl Settings {
                 "system_colors" => s.system_colors = v != "0",
                 "blur_recents" => s.blur_recents = v != "0",
                 "photo_ground" => s.photo_ground = v != "0",
-                "columns" => s.columns = one_of(v, &gallery_index::COLUMN_STEPS, s.columns),
+                "columns" => s.columns = one_of(v, &sergi_index::COLUMN_STEPS, s.columns),
                 "memories" => s.memories = v != "0",
                 "hidden" => s.hidden = v.split(',').filter_map(|b| b.parse().ok()).collect(),
                 "locked" => s.locked = v.split(',').filter_map(|b| b.parse().ok()).collect(),

@@ -2,7 +2,7 @@
 //! Linux has no one to ask but Sergi: the question waits here, `ui::confirm` shows it, the answer does the change.
 
 use super::{REQUEST_DELETE, REQUEST_OVERWRITE, request_result};
-use gallery_index::MediaItem;
+use sergi_index::MediaItem;
 use kompoz::prelude::*;
 use std::path::PathBuf;
 
@@ -79,7 +79,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("a.jpg");
         std::fs::write(&file, "a").unwrap();
-        let item = gallery_index::probe::item_of(&file, &std::fs::metadata(&file).unwrap(), &dir).unwrap();
+        let item = sergi_index::probe::item_of(&file, &std::fs::metadata(&file).unwrap(), &dir).unwrap();
         ask(Confirm::DeleteForever(vec![item]));
         assert!(asked().is_some());
         answer(true);
@@ -100,7 +100,7 @@ mod tests {
         std::fs::write(&file, "old").unwrap();
         std::fs::write(&temp, "new").unwrap();
         let before = std::fs::metadata(&file).unwrap().ino();
-        let item = gallery_index::probe::item_of(&file, &std::fs::metadata(&file).unwrap(), &dir).unwrap();
+        let item = sergi_index::probe::item_of(&file, &std::fs::metadata(&file).unwrap(), &dir).unwrap();
         ask(Confirm::Overwrite { item, temp: temp.clone() });
         answer(true);
         // (renamed into place, never truncated first: a failed write leaves the original whole)

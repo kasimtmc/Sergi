@@ -1,11 +1,11 @@
 //! Linux (and every build that isn't Android): the library is the photos and videos under the chosen folders, kept
-//! between runs and read again only where files changed (`gallery_index::scan`); thumbnails decoded here; favourites
-//! and the trash kept by Sergi itself (`linux_store`, `gallery_index::trash`). `$GALLERY_DIR` makes one folder the whole
-//! library (development), `$GALLERY_MODELS` the models' folder.
+//! between runs and read again only where files changed (`sergi_index::scan`); thumbnails decoded here; favourites
+//! and the trash kept by Sergi itself (`linux_store`, `sergi_index::trash`). `$SERGI_DIR` makes one folder the whole
+//! library (development), `$SERGI_MODELS` the models' folder.
 
 use super::{Bridge, Permission};
-use gallery_index::probe::hash_of;
-use gallery_index::{MediaItem, MediaKind};
+use sergi_index::probe::hash_of;
+use sergi_index::{MediaItem, MediaKind};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +13,7 @@ struct Desktop;
 
 /// The development vault: its key sealed by nothing (never for real files; see `vault_dir`).
 fn dev_vault() -> bool {
-    std::env::var_os("GALLERY_DEV_VAULT").is_some()
+    std::env::var_os("SERGI_DEV_VAULT").is_some()
 }
 
 pub fn bridge() -> &'static dyn Bridge {
@@ -30,9 +30,9 @@ fn xdg_base(name: &str, fallback: &str) -> PathBuf {
     std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(fallback))
 }
 
-/// The library's folders: `$GALLERY_DIR` alone if set, else the ones chosen in Settings, else ~/Pictures and ~/Videos.
+/// The library's folders: `$SERGI_DIR` alone if set, else the ones chosen in Settings, else ~/Pictures and ~/Videos.
 pub fn roots() -> Vec<PathBuf> {
-    if let Some(dir) = std::env::var_os("GALLERY_DIR") {
+    if let Some(dir) = std::env::var_os("SERGI_DIR") {
         return vec![PathBuf::from(dir)];
     }
     let chosen = crate::settings::get().folders;
@@ -53,14 +53,14 @@ fn now_ms() -> i64 {
 
 /// What a trash holds, as trashed items (expiring 30 days after they went).
 fn trashed_items(trash_dir: &Path) -> Vec<MediaItem> {
-    gallery_index::trash::list(trash_dir)
+    sergi_index::trash::list(trash_dir)
         .into_iter()
         .filter_map(|(file, original, at)| {
             let meta = std::fs::metadata(&file).ok()?;
             let folder = original.parent().unwrap_or(Path::new("/")).to_path_buf();
-            let mut item = gallery_index::probe::item_of(&file, &meta, &folder)?;
+            let mut item = sergi_index::probe::item_of(&file, &meta, &folder)?;
             item.trashed = true;
-            item.expires_ms = at + gallery_index::trash::KEEP_MS;
+            item.expires_ms = at + sergi_index::trash::KEEP_MS;
             Some(item)
         })
         .collect()
@@ -80,16 +80,16 @@ fn fill_lengths(items: &mut [MediaItem]) {
 impl Bridge for Desktop {
     fn query_media(&self, include_trashed: bool) -> Vec<MediaItem> {
         let kept = std::fs::read_to_string(self.cache_dir().join("library.tsv"))
-            .map(|t| gallery_index::media_from_rows(&t))
+            .map(|t| sergi_index::media_from_rows(&t))
             .unwrap_or_default();
         let kept: Vec<MediaItem> = kept.into_iter().filter(|i| !i.trashed).collect();
-        let mut items = gallery_index::scan::scan(&roots(), &kept);
+        let mut items = sergi_index::scan::scan(&roots(), &kept);
         let favorites = super::linux_store::favorites(&self.data_dir());
         for i in &mut items {
             i.favorite = favorites.contains(&i.path);
         }
         let trash = home_trash();
-        gallery_index::trash::purge(&trash, now_ms());
+        sergi_index::trash::purge(&trash, now_ms());
         if include_trashed {
             items.extend(trashed_items(&trash));
         }
@@ -105,8 +105,8 @@ impl Bridge for Desktop {
         if item.kind != MediaKind::Image {
             return false;
         }
-        let Ok(img) = gallery_edit::load_oriented(Path::new(&item.path)) else { return false };
-        let small = gallery_edit::render(&img, &gallery_edit::EditStack::default(), Some(size));
+        let Ok(img) = sergi_edit::load_oriented(Path::new(&item.path)) else { return false };
+        let small = sergi_edit::render(&img, &sergi_edit::EditStack::default(), Some(size));
         let rgb = image::DynamicImage::ImageRgba8(small).to_rgb8();
         let Ok(file) = File::create(out) else { return false };
         image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(file), 85).encode_image(&rgb).is_ok()
@@ -118,7 +118,7 @@ impl Bridge for Desktop {
         super::media_changed();
     }
     fn trash(&self, items: &[MediaItem], to_trash: bool) {
-        use gallery_index::trash::{self, Place};
+        use sergi_index::trash::{self, Place};
         let home_bin = home_trash();
         if to_trash {
             let mode = crate::settings::get().trash_mode;
@@ -151,24 +151,24 @@ impl Bridge for Desktop {
         super::ask(super::Confirm::DeleteForever(items.to_vec()));
     }
     fn share_opened(&self) {}
-    fn airlink_status(&self) -> Option<gallery_index::airlink::AirLinkStatus> {
-        crate::airlink::read_status()
+    fn konrul_status(&self) -> Option<sergi_index::konrul::KonrulStatus> {
+        crate::konrul::read_status()
     }
     fn send_to_device(&self, items: &[MediaItem], device: Option<&str>) {
-        crate::airlink::send(items.iter().map(|i| i.path.clone()).collect(), device.map(String::from));
+        crate::konrul::send(items.iter().map(|i| i.path.clone()).collect(), device.map(String::from));
     }
-    fn airlink_call(&self, line: &str) -> Option<String> {
-        crate::airlink::socket_call(line)
+    fn konrul_call(&self, line: &str) -> Option<String> {
+        crate::konrul::socket_call(line)
     }
     fn set_shown(&self, _: &[super::Shown]) {}
     // Encryption waits for the system's keyring (Secret Service, through KompozR): nothing new is sealed. A vault a
     // development run left (its key kept as it was, sealed by nothing) is still read, so its files can be taken out.
-    // `$GALLERY_DEV_VAULT` turns that development vault on, for the tests of the encrypted files (`tests/safe.rs`).
+    // `$SERGI_DEV_VAULT` turns that development vault on, for the tests of the encrypted files (`tests/safe.rs`).
     fn has(&self, f: super::Feature) -> bool {
         match f {
             super::Feature::Encryption => dev_vault(),
-            // (while AirLink runs: its socket is there)
-            super::Feature::AirLink => crate::airlink::socket_path().exists(),
+            // (while Konrul runs: its socket is there)
+            super::Feature::Konrul => crate::konrul::socket_path().exists(),
             _ => false,
         }
     }
@@ -207,7 +207,7 @@ impl Bridge for Desktop {
     fn put_back_done(&self, place: &str, keep: bool) -> bool {
         keep || std::fs::remove_file(place).is_ok()
     }
-    fn stream(&self, reader: gallery_vault::Reader) -> Option<std::os::fd::OwnedFd> {
+    fn stream(&self, reader: sergi_vault::Reader) -> Option<std::os::fd::OwnedFd> {
         let path = self.vault_dir()?.join("playing.part");
         let mut f = File::options().read(true).write(true).create(true).truncate(true).open(&path).ok()?;
         std::fs::remove_file(&path).ok()?;
@@ -215,12 +215,12 @@ impl Bridge for Desktop {
         std::io::Seek::rewind(&mut f).ok()?;
         Some(f.into())
     }
-    fn airlink_transfer(&self, id: &str) -> Option<gallery_index::airlink::Transfer> {
-        crate::airlink::read_transfer(id)
+    fn konrul_transfer(&self, id: &str) -> Option<sergi_index::konrul::Transfer> {
+        crate::konrul::read_transfer(id)
     }
     fn cancel_transfer(&self, id: &str) {
         let id = id.to_string();
-        std::thread::spawn(move || crate::airlink::call("cancel", serde_json::json!({ "transfer_id": id })));
+        std::thread::spawn(move || crate::konrul::call("cancel", serde_json::json!({ "transfer_id": id })));
     }
     fn albums_root(&self) -> Option<PathBuf> {
         Some(roots().first().cloned().unwrap_or_else(|| home().join("Pictures")))
@@ -228,8 +228,8 @@ impl Bridge for Desktop {
     fn put_in_album(&self, items: &[MediaItem], dir: &Path, keep: bool) {
         // (an offline item's disk isn't there: nothing to move)
         let (mut favorite, mut gone) = (Vec::new(), Vec::new());
-        for i in gallery_index::filing::to_file(items, dir).iter().filter(|i| !i.offline) {
-            match gallery_index::filing::put_in(Path::new(&i.path), dir, keep) {
+        for i in sergi_index::filing::to_file(items, dir).iter().filter(|i| !i.offline) {
+            match sergi_index::filing::put_in(Path::new(&i.path), dir, keep) {
                 Ok(to) if i.favorite => {
                     // (favourites are kept by path: the new file is one too, the moved one's old path isn't)
                     favorite.push(to.to_string_lossy().into_owned());
@@ -266,7 +266,7 @@ impl Bridge for Desktop {
             .is_ok_and(|s| s.success())
     }
     fn models_dir(&self) -> PathBuf {
-        std::env::var_os("GALLERY_MODELS").map(PathBuf::from).unwrap_or_else(|| self.data_dir().join("models"))
+        std::env::var_os("SERGI_MODELS").map(PathBuf::from).unwrap_or_else(|| self.data_dir().join("models"))
     }
     fn cache_dir(&self) -> PathBuf {
         xdg_base("XDG_CACHE_HOME", ".cache").join("sergi")
@@ -311,11 +311,11 @@ mod tests {
     fn linux_has_none_of_the_phone_features() {
         use super::super::Feature;
         let (_lock, _base) = super::super::test_env();
-        for f in Feature::ALL.into_iter().filter(|f| *f != Feature::AirLink) {
+        for f in Feature::ALL.into_iter().filter(|f| *f != Feature::Konrul) {
             assert!(!Desktop.has(f), "{f:?}");
         }
-        // (AirLink: while it runs, through its socket)
-        assert_eq!(Desktop.has(Feature::AirLink), crate::airlink::socket_path().exists());
+        // (Konrul: while it runs, through its socket)
+        assert_eq!(Desktop.has(Feature::Konrul), crate::konrul::socket_path().exists());
     }
 
     #[test]
@@ -362,7 +362,7 @@ mod tests {
         let (_lock, base) = super::super::test_env();
         let file = base.join("root/off.jpg");
         std::fs::write(&file, "a").unwrap();
-        let mut item = gallery_index::probe::item_of(&file, &std::fs::metadata(&file).unwrap(), &base.join("root")).unwrap();
+        let mut item = sergi_index::probe::item_of(&file, &std::fs::metadata(&file).unwrap(), &base.join("root")).unwrap();
         item.offline = true;
         bridge().trash(&[item], true);
         assert!(file.exists());

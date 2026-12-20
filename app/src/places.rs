@@ -1,11 +1,11 @@
 //! Where the photos and videos were taken: each photo's EXIF GPS (a video's container's place) read once in the background (Android shows it only with
-//! ACCESS_MEDIA_LOCATION), named on the device (gallery-index's places, GeoNames), kept on disk
+//! ACCESS_MEDIA_LOCATION), named on the device (sergi-index's places, GeoNames), kept on disk
 //! (`places.tsv`: id, change time, country, division) and in memory. The UI asks for a place by item, or the most
 //! common one of a day's items.
 
 use crate::platform::bridge;
-use gallery_index::places::{Place, place_at};
-use gallery_index::{MediaItem, MediaKind};
+use sergi_index::places::{Place, place_at};
+use sergi_index::{MediaItem, MediaKind};
 use kompoz::prelude::*;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -35,7 +35,7 @@ fn index() -> &'static Index {
             known: Mutex::new(HashMap::new()),
             version: mutable_state_of(0),
         }));
-        std::thread::Builder::new().name("gallery-places".into()).spawn(move || work(index)).expect("places worker");
+        std::thread::Builder::new().name("sergi-places".into()).spawn(move || work(index)).expect("places worker");
         index
     })
 }
@@ -104,7 +104,7 @@ fn work(index: &'static Index) {
             let gps = if item.kind == MediaKind::Video {
                 bridge().video_location(&item.path)
             } else {
-                gallery_index::read_exif(std::path::Path::new(&item.path)).and_then(|e| e.gps)
+                sergi_index::read_exif(std::path::Path::new(&item.path)).and_then(|e| e.gps)
             };
             let place = gps.and_then(|(lat, lon)| place_at(lat, lon));
             index.known.lock().unwrap().insert(item.id, (item.modified_ms, place));

@@ -52,13 +52,13 @@ something.
 ```text
 app/                    the app (on KompozR): screens, editor, player, the platform's bridge, thumbnails
   kompozResources/      strings (English, Turkish), fonts
-crates/gallery-index/   the media index, free of any platform: items, groups, albums, selection, EXIF, places,
+crates/sergi-index/   the media index, free of any platform: items, groups, albums, selection, EXIF, places,
                         memories, the thumbnails' cache
-crates/gallery-edit/    photo editing as data and pixels: the edit stack, render, crop, colour, layers, drawing,
+crates/sergi-edit/    photo editing as data and pixels: the edit stack, render, crop, colour, layers, drawing,
                         watermarks, beautify, collages, export
-crates/gallery-ai/      the on-device AI tools (ONNX Runtime) and their models' catalogue
+crates/sergi-ai/      the on-device AI tools (ONNX Runtime) and their models' catalogue
 crates/plyg-mpv/        libmpv bindings (the player, video frames and thumbnails)
-android/                the Gradle project; Kotlin glue (GalleryBridge.kt: MediaStore, permissions, thumbnails,
+android/                the Gradle project; Kotlin glue (SergiBridge.kt: MediaStore, permissions, thumbnails,
                         the system's confirmations, opening from other apps)
 scripts/                building libmpv for Android, the places' data, the sticker packs; uploading the models
 docs/                   design and progress, the Konrul contract, measurements, licences of what the app carries
@@ -72,7 +72,7 @@ local copy through a `[patch]` in your own `.cargo/config.toml`), and for Androi
 
 ```bash
 cargo test --workspace
-cargo run -p sergi                      # desktop, for development: shows ~/Pictures (or $GALLERY_DIR)
+cargo run -p sergi                      # desktop, for development: shows ~/Pictures (or $SERGI_DIR)
 cargo run -p sergi -- photo.jpg         # one photo, as "open with" does
 cargo ndk -t arm64-v8a --platform 30 rustc -p sergi --lib --crate-type cdylib --profile android
 cd android && ./gradlew installDebug      # on the phone
@@ -80,7 +80,7 @@ cd android && ./gradlew installDebug      # on the phone
 
 ## Data and licences
 
-- Places: `crates/gallery-index/data/places.bin`, built by `scripts/build-places.py` from
+- Places: `crates/sergi-index/data/places.bin`, built by `scripts/build-places.py` from
   [GeoNames](https://www.geonames.org)' `cities5000` and `admin1CodesASCII` ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 - AI models: downloaded from [kasimtmc/plyg-models](https://huggingface.co/kasimtmc/plyg-models); their sources and
   licences are in its model card ([docs/models-README.md](docs/models-README.md)).

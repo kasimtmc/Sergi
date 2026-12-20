@@ -7,8 +7,8 @@ use crate::collage::{self as draw, cell_at, frame};
 use crate::layers::draw::{self as ldraw, Look};
 use crate::platform::{bridge, log};
 use crate::ui::editor::tiles::{self, ACCENT};
-use gallery_edit::collage::{Background, Collage, Layout, RATIOS, Template};
-use gallery_index::MediaItem;
+use sergi_edit::collage::{Background, Collage, Layout, RATIOS, Template};
+use sergi_index::MediaItem;
 use kompoz::prelude::*;
 use crate::ui::slider::ValueSlider;
 use kompoz::ui::draw::DrawScope;
@@ -79,7 +79,7 @@ pub fn close() {
 
 /// Whether these can make a collage: 2 to 9 photos.
 pub fn can_make(items: &[MediaItem]) -> bool {
-    (2..=9).contains(&items.len()) && items.iter().all(|i| i.kind == gallery_index::MediaKind::Image)
+    (2..=9).contains(&items.len()) && items.iter().all(|i| i.kind == sergi_index::MediaKind::Image)
 }
 
 fn preview_image(path: &str) -> Option<ImageBitmap> {
@@ -149,7 +149,7 @@ pub fn CollageScreen(items: Vec<MediaItem>, library: Arc<[MediaItem]>, on_close:
                     let tmp = tmp.clone();
                     move || async move {
                         // (the photos' colour profile where they all have the same one)
-                        let mut profiles = paths.iter().map(|p| gallery_edit::color_profile(std::path::Path::new(p)));
+                        let mut profiles = paths.iter().map(|p| sergi_edit::color_profile(std::path::Path::new(p)));
                         let one = profiles.next().flatten();
                         let profile = if profiles.all(|p| p == one) { one } else { None };
                         crate::ui::editor::save::write(&bitmap, &src, profile, &tmp, quality)

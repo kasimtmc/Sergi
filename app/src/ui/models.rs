@@ -5,7 +5,7 @@
 use crate::Res;
 use crate::downloads::{self, Download};
 use crate::platform::bridge;
-use gallery_ai::{Feature, Models};
+use sergi_ai::{Feature, Models};
 use kompoz::prelude::*;
 use std::sync::OnceLock;
 

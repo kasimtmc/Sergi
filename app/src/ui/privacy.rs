@@ -1,5 +1,5 @@
 //! The app blurred as it leaves the front, so the recent apps show nothing of what is in it (a setting). Not under what
-//! Gallery opened itself (a delete's question, the share sheet): the photo it is about stays readable there, and the
+//! Sergi opened itself (a delete's question, the share sheet): the photo it is about stays readable there, and the
 //! platform leaves the window's picture out of the recent apps meanwhile.
 
 use crate::platform::bridge;

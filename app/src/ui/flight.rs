@@ -1,7 +1,7 @@
 //! The way between a grid's cell and the viewer: the picture grows out of its cell as it opens and goes back into it
 //! as it closes. The grid on screen says where its cells are; the viewer moves its own page (`viewer.rs`).
 
-use gallery_index::MediaItem;
+use sergi_index::MediaItem;
 use kompoz::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -80,7 +80,7 @@ fn thumbnail_shape(item: &MediaItem) -> Option<f32> {
         let bytes = crate::safe::thumb(item)?;
         ::image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?.into_dimensions().ok()?
     } else {
-        let file = [512, 256].into_iter().find_map(|s| crate::thumbs::cache().made(&gallery_index::thumb_key(item.id, item.modified_ms, s)))?;
+        let file = [512, 256].into_iter().find_map(|s| crate::thumbs::cache().made(&sergi_index::thumb_key(item.id, item.modified_ms, s)))?;
         ::image::ImageReader::open(file).ok()?.with_guessed_format().ok()?.into_dimensions().ok()?
     };
     (w > 0 && h > 0).then(|| w as f32 / h as f32)

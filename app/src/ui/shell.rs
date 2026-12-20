@@ -3,7 +3,7 @@
 
 use crate::Res;
 use crate::thumbs::{ThumbState, remember_thumbnail};
-use gallery_index::MediaItem;
+use sergi_index::MediaItem;
 use kompoz::ui::draw::DrawScope;
 use crate::state::Library;
 use crate::ui::albums::AlbumsScreen;
@@ -42,8 +42,8 @@ pub fn Shell(library: Library, on_open: OnOpen) {
     // a wide window: the columns its width fits, until a pinch or Ctrl+wheel changes them (then the user's, until the
     // settings' columns change)
     let width = crate::ui::rail::window_width_dp();
-    let wide = gallery_index::wide::is_wide(width);
-    let fits = gallery_index::wide::columns_for(width);
+    let wide = sergi_index::wide::is_wide(width);
+    let fits = sergi_index::wide::columns_for(width);
     let auto = remember(|| mutable_state_of(0u32));
     let (photo_fit, album_fit) = (photo_columns.clone(), album_columns.clone());
     LaunchedEffect((wide, fits, columns), async move {
@@ -88,7 +88,7 @@ pub fn Shell(library: Library, on_open: OnOpen) {
         }
         Some(Screen::Grid { filter, title }) => {
             let back = stack.clone();
-            let trashed: Rc<Vec<gallery_index::MediaItem>> =
+            let trashed: Rc<Vec<sergi_index::MediaItem>> =
                 Rc::new(if filter == Filter::Trash { library.items.iter().filter(|i| i.trashed).cloned().collect() } else { Vec::new() });
             // (the album's newest picture blurred as its ground, as the home screen's; the bars clear over it)
             let newest: Option<MediaItem> = library
@@ -168,7 +168,7 @@ pub fn Shell(library: Library, on_open: OnOpen) {
             }
             let header: Option<Rc<dyn Fn()>> = now.filter().map(|filter| {
                 let counts = library.items.iter().filter(|i| filter.keeps(i)).fold((0, 0), |(p, v), i| {
-                    if i.kind == gallery_index::MediaKind::Video { (p, v + 1) } else { (p + 1, v) }
+                    if i.kind == sergi_index::MediaKind::Video { (p, v + 1) } else { (p + 1, v) }
                 });
                 Rc::new(move || GridHeader(now, counts)) as Rc<dyn Fn()>
             });

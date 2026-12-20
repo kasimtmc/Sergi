@@ -6,8 +6,8 @@ use super::watermark::Ctx;
 use crate::platform::log;
 use crate::watermark::draw::{Scene, frame_of, picture};
 use ::image::RgbaImage;
-use gallery_edit::Watermark;
-use gallery_edit::layers::Layer;
+use sergi_edit::Watermark;
+use sergi_edit::layers::Layer;
 use kompoz::graphics::{ExifOrientation, JpegOptions, exif_with_orientation, read_exif};
 use kompoz::prelude::*;
 use kompoz::ui::draw::{Canvas as DrawCanvas, DrawScope};
@@ -17,7 +17,7 @@ pub const LAYER_SIDE: u32 = 3600;
 /// Reads the layers' pictures for saving (in the background, before [`draw_over`]).
 pub fn read_layers(layers: &[Layer]) {
     for l in layers {
-        if let gallery_edit::layers::Content::Photo { path, .. } | gallery_edit::layers::Content::Cutout { path } = &l.content
+        if let sergi_edit::layers::Content::Photo { path, .. } | sergi_edit::layers::Content::Cutout { path } = &l.content
             && let Some(img) = crate::layers::read(path, LAYER_SIDE)
         {
             crate::layers::keep(path, LAYER_SIDE, img);
@@ -27,7 +27,7 @@ pub fn read_layers(layers: &[Layer]) {
 
 /// `img` with its layers and watermark drawn on it (the frame around it), its pixels read back; none if it couldn't
 /// be drawn. On the UI thread, the layers' pictures read first.
-pub fn draw_over(img: &RgbaImage, wm: Option<&Watermark>, layers: &[Layer], strokes: &[gallery_edit::markup::Stroke], ctx: &Ctx) -> Option<ImageBitmap> {
+pub fn draw_over(img: &RgbaImage, wm: Option<&Watermark>, layers: &[Layer], strokes: &[sergi_edit::markup::Stroke], ctx: &Ctx) -> Option<ImageBitmap> {
     let Some(scene) = Scene::of(img) else {
         log("saving: the picture couldn't be made a bitmap");
         return None;
@@ -57,16 +57,16 @@ pub fn write(bitmap: &ImageBitmap, exif_from: &std::path::Path, profile: Option<
     let pixels = bitmap.pixels();
     if pixels.as_chunks::<4>().0.iter().any(|p| p[3] < 255) {
         let Some(img) = RgbaImage::from_raw(bitmap.width() as u32, bitmap.height() as u32, pixels.as_ref().clone()) else { return false };
-        return gallery_edit::write_image(img, exif_from, profile, out, quality).is_ok();
+        return sergi_edit::write_image(img, exif_from, profile, out, quality).is_ok();
     }
-    let exif = std::fs::read(exif_from).ok().and_then(|b| read_exif(&b)).map(gallery_edit::without_thumbnail);
+    let exif = std::fs::read(exif_from).ok().and_then(|b| read_exif(&b)).map(sergi_edit::without_thumbnail);
     let exif = exif.and_then(|e| exif_with_orientation(&e, ExifOrientation::NORMAL));
     let Some(jpeg) = bitmap.encode_jpeg(&JpegOptions::new(quality as i32).with_exif(exif)) else {
         log("saving: the JPEG couldn't be made");
         return false;
     };
     let jpeg = match profile {
-        Some(p) => match gallery_edit::with_color_profile(jpeg, p) {
+        Some(p) => match sergi_edit::with_color_profile(jpeg, p) {
             Ok(j) => j,
             Err(e) => {
                 log(&format!("saving: the colour profile couldn't be put in: {e}"));

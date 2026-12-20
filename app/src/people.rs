@@ -1,10 +1,10 @@
 //! People albums: every photo's faces found (YuNet) and turned into vectors (SFace) in the background from a 1024 px
 //! copy made for it (not kept), kept on disk (`faces.tsv`: id, change time, each face's box and vector) and grouped
-//! into people (`gallery_index::people`); a person's name kept in `people.tsv` (the app's data: the user's choice).
+//! into people (`sergi_index::people`); a person's name kept in `people.tsv` (the app's data: the user's choice).
 
 use crate::platform::bridge;
-use gallery_ai::{Feature, Models};
-use gallery_index::{MediaItem, MediaKind};
+use sergi_ai::{Feature, Models};
+use sergi_index::{MediaItem, MediaKind};
 use kompoz::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -122,7 +122,7 @@ fn index() -> &'static Index {
             people: mutable_state_of(Arc::from(Vec::new())),
             progress: mutable_state_of(Progress::default()),
         }));
-        std::thread::Builder::new().name("gallery-people".into()).spawn(move || work(index)).expect("people worker");
+        std::thread::Builder::new().name("sergi-people".into()).spawn(move || work(index)).expect("people worker");
         index
     })
 }
@@ -209,12 +209,12 @@ fn find(models: &Models, item: &MediaItem, tmp: &std::path::Path) -> Vec<Seen> {
     }
     let Ok(img) = ::image::open(tmp).map(|i| i.to_rgba8()) else { return Vec::new() };
     let (w, h) = (img.width() as f32, img.height() as f32);
-    let faces = gallery_ai::face::detect(models, &img).unwrap_or_default();
+    let faces = sergi_ai::face::detect(models, &img).unwrap_or_default();
     faces
         .iter()
         .filter(|f| f.rect[2].min(f.rect[3]) >= MIN_SIDE)
         .filter_map(|f| {
-            let vector = gallery_ai::face::embed(models, &img, f).ok()?;
+            let vector = sergi_ai::face::embed(models, &img, f).ok()?;
             Some(Seen { rect: [f.rect[0] / w, f.rect[1] / h, f.rect[2] / w, f.rect[3] / h], vector })
         })
         .collect()
@@ -257,7 +257,7 @@ fn regroup(index: &Index, items: &[MediaItem]) {
     let names = names();
     let _ = std::fs::create_dir_all(covers());
     let mut people = Vec::new();
-    for group in gallery_index::people::people(&vectors) {
+    for group in sergi_index::people::people(&vectors) {
         let keys: Vec<i64> = group.iter().map(|&i| all[i].0).collect();
         let key = *keys.iter().min().unwrap();
         let name = keys.iter().find_map(|k| names.get(k).cloned());

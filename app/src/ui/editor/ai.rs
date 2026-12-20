@@ -1,13 +1,13 @@
 //! The AI tab: remove the background, select by tapping (keep it or remove it), erase by painting, enhance,
-//! colorize, art styles, pencil drawing. Each makes a new base picture (full size, on a worker) that undo takes back; the models run on the device (gallery-ai).
+//! colorize, art styles, pencil drawing. Each makes a new base picture (full size, on a worker) that undo takes back; the models run on the device (sergi-ai).
 
 use super::Bases;
 use super::crop::fitted;
 use crate::Res;
 use crate::platform::bridge;
 use ::image::{GrayImage, Rgba, RgbaImage, imageops};
-use gallery_ai::{Feature, Models, Point, Style, background, colorize, enhance, erase, face, select::Segmenter, style};
-use gallery_edit::History;
+use sergi_ai::{Feature, Models, Point, Style, background, colorize, enhance, erase, face, select::Segmenter, style};
+use sergi_edit::History;
 use kompoz::prelude::*;
 use kompoz::ui::draw::DrawScope;
 use kompoz::ui::input::{PointerInputChange, PointerInputScope};
@@ -75,7 +75,7 @@ pub enum Action {
     Portrait(usize),
     /// Sky replacement: its mode, and a painted sky.
     Skies,
-    Sky(gallery_edit::sky::Sky),
+    Sky(sergi_edit::sky::Sky),
     Enhance,
     Upscale,
     Colorize,
@@ -149,7 +149,7 @@ fn run(
     history: &MutableState<History>,
     bases: &MutableState<Bases>,
     ai: &MutableState<AiState>,
-    job: impl FnOnce(&Models, Arc<RgbaImage>, &AiState) -> Result<RgbaImage, gallery_ai::Error> + Send + 'static,
+    job: impl FnOnce(&Models, Arc<RgbaImage>, &AiState) -> Result<RgbaImage, sergi_ai::Error> + Send + 'static,
 ) {
     let Some(base) = bases.get().full(history.get().current().base) else { return };
     let mut st = ai.get();
@@ -249,19 +249,19 @@ impl Tools {
             Action::Sky(sky) => {
                 let no_sky = self.no_sky.clone();
                 run(sc, h, b, a, move |m, base, _| {
-                    let mask = gallery_ai::sky::mask(m, &base)?;
+                    let mask = sergi_ai::sky::mask(m, &base)?;
                     // (too little sky to replace: say so)
                     let seen = mask.pixels().filter(|p| p[0] > 128).count();
                     if seen < (base.width() * base.height()) as usize / 50 {
                         return Err(no_sky.into());
                     }
-                    let painted = gallery_edit::sky::paint(sky, base.width(), base.height());
-                    Ok(gallery_edit::sky::replace(&base, &mask, &painted))
+                    let painted = sergi_edit::sky::paint(sky, base.width(), base.height());
+                    Ok(sergi_edit::sky::replace(&base, &mask, &painted))
                 })
             }
             Action::Portrait(n) => run(sc, h, b, a, move |m, base, _| {
                 let matte = background::matte(m, &base)?;
-                Ok(gallery_edit::portrait::blur_behind(&base, &matte, PORTRAIT[n]))
+                Ok(sergi_edit::portrait::blur_behind(&base, &matte, PORTRAIT[n]))
             }),
             Action::Background => run(sc, h, b, a, |m, base, _| {
                 let matte = background::matte(m, &base)?;
@@ -303,7 +303,7 @@ impl Tools {
                 })
             }
             Action::ApplyBrush => run(sc, h, b, a, |m, base, st| {
-                let mask = gallery_ai::brush::mask(&st.strokes, base.width(), base.height(), BRUSH);
+                let mask = sergi_ai::brush::mask(&st.strokes, base.width(), base.height(), BRUSH);
                 erase::erase(m, &base, &mask)
             }),
         }
@@ -472,7 +472,7 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
                     let t = tools.clone();
                     super::tiles::TileRow(Rc::new(move |this: &mut LazyListScope| {
                         use super::tiles::tint;
-                        use gallery_edit::sky::Sky;
+                        use sergi_edit::sky::Sky;
                         for sky in Sky::ALL {
                             let t = t.clone();
                             let (icon, label, color): (fn() -> ImageVector, _, _) = match sky {

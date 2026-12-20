@@ -1,9 +1,9 @@
-//! Another device's pictures through AirLink (API 5): its pages, the thumbnails and whole photos kept in the cache
+//! Another device's pictures through Konrul (API 5): its pages, the thumbnails and whole photos kept in the cache
 //! (`cache/remote/<device>/`), a video's stream, and a copy saved here. Every call blocks: on a worker thread.
 
-use crate::airlink::{self, RemoteItem};
+use crate::konrul::{self, RemoteItem};
 use serde_json::json;
-use gallery_index::airlink::{Transfer, TransferState};
+use sergi_index::konrul::{Transfer, TransferState};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -14,9 +14,9 @@ fn dir(device: &str) -> PathBuf {
 }
 
 /// A page of the device's photos and videos.
-pub fn page(device: &str, offset: usize) -> Result<airlink::Page, String> {
-    let v = airlink::call("media.list", json!({ "device": device, "kind": "visual", "offset": offset }))?;
-    airlink::page(&v).ok_or_else(|| "bad_answer".into())
+pub fn page(device: &str, offset: usize) -> Result<konrul::Page, String> {
+    let v = konrul::call("media.list", json!({ "device": device, "kind": "visual", "offset": offset }))?;
+    konrul::page(&v).ok_or_else(|| "bad_answer".into())
 }
 
 /// The file a thumbnail is kept in, fetched first if it isn't there yet.
@@ -25,8 +25,8 @@ pub fn thumb(device: &str, item: &RemoteItem, size: u32) -> Option<PathBuf> {
     if path.exists() {
         return Some(path);
     }
-    let v = airlink::call("media.thumb", json!({ "device": device, "kind": "visual", "id": item.id, "size": size })).ok()?;
-    write(&path, &airlink::base64(&v, "image")?)
+    let v = konrul::call("media.thumb", json!({ "device": device, "kind": "visual", "id": item.id, "size": size })).ok()?;
+    write(&path, &konrul::base64(&v, "image")?)
 }
 
 /// The whole photo, read in pieces into the cache (`progress`: 0..=1 as they come).
@@ -38,8 +38,8 @@ pub fn whole(device: &str, item: &RemoteItem, progress: &dyn Fn(f32)) -> Option<
     }
     let mut data = Vec::with_capacity(item.size as usize);
     loop {
-        let v = airlink::call("files.read", json!({ "device": device, "path": item.path, "offset": data.len() })).ok()?;
-        let piece = airlink::base64(&v, "data")?;
+        let v = konrul::call("files.read", json!({ "device": device, "path": item.path, "offset": data.len() })).ok()?;
+        let piece = konrul::base64(&v, "data")?;
         let size = v.get("size").and_then(|s| s.as_u64()).unwrap_or(0) as usize;
         data.extend_from_slice(&piece);
         progress(if size > 0 { data.len() as f32 / size as f32 } else { 1.0 });
@@ -60,7 +60,7 @@ fn write(path: &std::path::Path, bytes: &[u8]) -> Option<PathBuf> {
 
 /// An address a player plays the item from, without downloading it.
 pub fn stream(device: &str, item: &RemoteItem) -> Result<String, String> {
-    let v = airlink::call("files.stream", json!({ "device": device, "path": item.path }))?;
+    let v = konrul::call("files.stream", json!({ "device": device, "path": item.path }))?;
     v.get("url").and_then(|u| u.as_str()).map(String::from).ok_or_else(|| "bad_answer".into())
 }
 
@@ -75,10 +75,10 @@ fn save_dir() -> PathBuf {
     crate::platform::library_roots().first().cloned().unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Pictures")).join("Sergi")
 }
 
-/// Fetches the items into Pictures/Sergi here in the background (AirLink brings them); followed in [`saves`].
+/// Fetches the items into Pictures/Sergi here in the background (Konrul brings them); followed in [`saves`].
 pub fn save_here(device: &str, items: &[RemoteItem]) -> Result<(), String> {
     let paths: Vec<&str> = items.iter().map(|i| i.path.as_str()).collect();
-    let v = airlink::call("files.get", json!({ "device": device, "paths": paths, "dest": save_dir().to_string_lossy() }))?;
+    let v = konrul::call("files.get", json!({ "device": device, "paths": paths, "dest": save_dir().to_string_lossy() }))?;
     let id = v.get("transfer_id").and_then(|t| t.as_str()).filter(|t| !t.is_empty()).ok_or("bad_answer")?;
     let mut list = saves().get();
     list.push(Transfer { id: id.into(), name: String::new(), files_done: 0, files_total: items.len() as u32, bytes_done: 0, bytes_total: 0, state: TransferState::Queued, error: None });
@@ -93,20 +93,20 @@ pub fn saves() -> &'static kompoz::prelude::MutableState<Vec<Transfer>> {
     SAVES.get_or_init(|| kompoz::prelude::mutable_state_of(Vec::new()))
 }
 
-/// Reads the saves' rows from AirLink until they have all ended, then lets them go.
+/// Reads the saves' rows from Konrul until they have all ended, then lets them go.
 fn follow() {
     static FOLLOWING: AtomicBool = AtomicBool::new(false);
     if FOLLOWING.swap(true, Ordering::SeqCst) {
         return;
     }
     std::thread::spawn(|| {
-        // (how many looks in a row each save wasn't in AirLink's list: after 25, about 10 s, it has ended)
+        // (how many looks in a row each save wasn't in Konrul's list: after 25, about 10 s, it has ended)
         let mut missing = std::collections::HashMap::<String, u32>::new();
         loop {
             std::thread::sleep(std::time::Duration::from_millis(400));
-            let rows: Vec<Transfer> = airlink::call("transfers", json!({}))
+            let rows: Vec<Transfer> = konrul::call("transfers", json!({}))
                 .ok()
-                .and_then(|v| v.as_array().map(|a| a.iter().filter_map(airlink::transfer).collect()))
+                .and_then(|v| v.as_array().map(|a| a.iter().filter_map(konrul::transfer).collect()))
                 .unwrap_or_default();
             let list: Vec<Transfer> = saves()
                 .get()
@@ -159,7 +159,7 @@ pub fn summary(saves: &[Transfer]) -> Option<Progress> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gallery_index::airlink::{Transfer, TransferState};
+    use sergi_index::konrul::{Transfer, TransferState};
 
     fn t(id: &str, files: (u32, u32), bytes: (u64, u64), state: TransferState) -> Transfer {
         Transfer { id: id.into(), name: String::new(), files_done: files.0, files_total: files.1, bytes_done: bytes.0, bytes_total: bytes.1, state, error: None }

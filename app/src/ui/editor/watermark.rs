@@ -5,11 +5,11 @@ use super::tiles::ACCENT;
 use crate::Res;
 use crate::watermark::designs::{self, Category};
 use crate::watermark::draw::{Scene, picture_fitted};
-use gallery_edit::layers::Layer;
+use sergi_edit::layers::Layer;
 use crate::watermark::{Fonts, Info, Lines, lines};
 use ::image::RgbaImage;
-use gallery_edit::History;
-use gallery_edit::watermark::{Align, Badge, DateFormat, Font, Place, Settings, Theme, Watermark};
+use sergi_edit::History;
+use sergi_edit::watermark::{Align, Badge, DateFormat, Font, Place, Settings, Theme, Watermark};
 use kompoz::prelude::*;
 use crate::ui::slider::ValueSlider;
 use kompoz::ui::draw::DrawScope;
@@ -35,7 +35,7 @@ impl Ctx {
 }
 
 #[kompozable]
-pub fn remember_ctx(item: gallery_index::MediaItem) -> Ctx {
+pub fn remember_ctx(item: sergi_index::MediaItem) -> Ctx {
     let info = remember_keyed(item.id, || crate::watermark::info_of(&item));
     Ctx {
         info,
@@ -64,7 +64,7 @@ pub const PREVIEW_LAYER_SIDE: u32 = 1600;
 
 /// The picture with its layers and watermark, fitted in the space it is given.
 #[kompozable]
-pub fn PicturePreview(img: Arc<RgbaImage>, wm: Option<Watermark>, layers: Vec<Layer>, strokes: Vec<gallery_edit::markup::Stroke>, ctx: Ctx) {
+pub fn PicturePreview(img: Arc<RgbaImage>, wm: Option<Watermark>, layers: Vec<Layer>, strokes: Vec<sergi_edit::markup::Stroke>, ctx: Ctx) {
     let scene = remember_keyed(super::Same(img.clone()), || Scene::of(&img));
     let Some(scene) = scene else { return };
     let lines = wm.as_ref().map(|w| ctx.lines(&w.settings)).unwrap_or_default();
@@ -93,7 +93,7 @@ fn change(history: &MutableState<History>, live: bool, edit: impl FnOnce(&mut Se
 pub fn WatermarkTools(history: MutableState<History>, source: Option<Arc<RgbaImage>>, ctx: Ctx, editing: MutableState<bool>) {
     // the samples' photo: small
     let small: Option<Scene> = remember_keyed(source.as_ref().map_or(0, |s| Arc::as_ptr(s) as usize), || {
-        source.as_ref().and_then(|s| Scene::of(&gallery_edit::render(s, &gallery_edit::EditStack::default(), Some(320))))
+        source.as_ref().and_then(|s| Scene::of(&sergi_edit::render(s, &sergi_edit::EditStack::default(), Some(320))))
     });
     let current = history.get().shown().watermark.clone();
     let chosen_category = current.as_ref().and_then(|w| designs::design(w.design)).map(|d| d.category).unwrap_or(Category::Strip);

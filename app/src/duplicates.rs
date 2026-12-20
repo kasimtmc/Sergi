@@ -1,10 +1,10 @@
-//! Duplicate photos: each photo's difference hash (gallery-edit's `dupes`), made once in the background from its
+//! Duplicate photos: each photo's difference hash (sergi-edit's `dupes`), made once in the background from its
 //! 256 px thumbnail and kept on disk (`dupes.tsv`: id, change time, hash), the groups found among them, and which of
 //! a group to keep.
 
 use crate::platform::bridge;
-use gallery_edit::dupes;
-use gallery_index::{MediaItem, MediaKind};
+use sergi_edit::dupes;
+use sergi_index::{MediaItem, MediaKind};
 use kompoz::prelude::*;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -53,7 +53,7 @@ fn index() -> &'static Index {
             progress: mutable_state_of(Progress::default()),
             groups: mutable_state_of(Vec::new()),
         }));
-        std::thread::Builder::new().name("gallery-duplicates".into()).spawn(move || work(index)).expect("duplicates worker");
+        std::thread::Builder::new().name("sergi-duplicates".into()).spawn(move || work(index)).expect("duplicates worker");
         index
     })
 }
@@ -153,7 +153,7 @@ fn hash(item: &MediaItem) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gallery_index::media_from_rows;
+    use sergi_index::media_from_rows;
 
     fn photo(id: i64, w: u32, h: u32, size: u64, taken: i64) -> MediaItem {
         let row = format!("{id}\t/DCIM/{id}.jpg\timage/jpeg\tI\t{taken}\t{taken}\t{w}\t{h}\t{size}\t0\t9\tDCIM\t0\t0\t0");

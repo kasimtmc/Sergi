@@ -2,7 +2,7 @@
 //! perspective, bend, the picture's own corners pulled freely.
 
 use crate::Res;
-use gallery_edit::{Corner, EditStack, History, Rect01, centered_crop, move_corner, move_crop, warp};
+use sergi_edit::{Corner, EditStack, History, Rect01, centered_crop, move_corner, move_crop, warp};
 use kompoz::prelude::*;
 use crate::ui::slider::ValueSlider;
 use kompoz::ui::draw::DrawScope;

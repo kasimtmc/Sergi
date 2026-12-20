@@ -38,16 +38,16 @@ pub fn Root() {
                 }
                 let t = std::time::Instant::now();
                 let text = std::fs::read_to_string(b.cache_dir().join("library.tsv")).ok()?;
-                let items = gallery_index::media_from_rows(&text);
+                let items = sergi_index::media_from_rows(&text);
                 crate::perf::took(&format!("reading the kept library ({} items)", items.len()), t);
                 (!items.is_empty()).then_some((items, permission))
             })
             .await;
             if let Some((items, permission)) = kept {
-                library.set(Library { items: Arc::from(items), permission, loaded: true, airlink: None });
+                library.set(Library { items: Arc::from(items), permission, loaded: true, konrul: None });
             }
         }
-        let (items, permission, airlink) = with_context_background(Dispatchers::IO, || async {
+        let (items, permission, konrul) = with_context_background(Dispatchers::IO, || async {
             let b = bridge();
             let permission = b.permission();
             let t = std::time::Instant::now();
@@ -60,40 +60,40 @@ pub fn Root() {
                 let _ = std::fs::remove_file(&kept);
             } else {
                 let tmp = kept.with_extension("part");
-                if std::fs::write(&tmp, gallery_index::media_to_rows(&items)).is_ok() {
+                if std::fs::write(&tmp, sergi_index::media_to_rows(&items)).is_ok() {
                     let _ = std::fs::rename(&tmp, &kept);
                 }
             }
-            (items, permission, b.airlink_status())
+            (items, permission, b.konrul_status())
         })
         .await;
-        let items: Arc<[gallery_index::MediaItem]> = Arc::from(items);
+        let items: Arc<[sergi_index::MediaItem]> = Arc::from(items);
         crate::search::update(items.clone());
         crate::duplicates::update(items.clone());
         crate::texts::update(items.clone());
         crate::people::update(items.clone());
         crate::places::update(items.clone());
         crate::moving::update(items.clone());
-        library.set(Library { items, permission, loaded: true, airlink });
+        library.set(Library { items, permission, loaded: true, konrul });
     });
-    // A send through AirLink while it runs (and a few seconds after).
-    let transfer = remember(|| mutable_state_of(None::<gallery_index::airlink::Transfer>));
+    // A send through Konrul while it runs (and a few seconds after).
+    let transfer = remember(|| mutable_state_of(None::<sergi_index::konrul::Transfer>));
     DisposableEffect((), || {
         platform::set_on_transfer_changed(move |id| {
-            if let Some(t) = bridge().airlink_transfer(&id) {
+            if let Some(t) = bridge().konrul_transfer(&id) {
                 transfer.set(Some(t));
             }
         });
         on_dispose(|| {})
     });
-    // (on Linux a send through AirLink's API: its row read until it ends)
-    let sent = crate::airlink::sent().get();
+    // (on Linux a send through Konrul's API: its row read until it ends)
+    let sent = crate::konrul::sent().get();
     let following = transfer.clone();
     LaunchedEffect(sent.clone(), async move {
         let Some(id) = sent else { return };
         loop {
             let i = id.clone();
-            let t = with_context_background(Dispatchers::IO, move || async move { bridge().airlink_transfer(&i) }).await;
+            let t = with_context_background(Dispatchers::IO, move || async move { bridge().konrul_transfer(&i) }).await;
             let done = t.as_ref().is_some_and(|t| t.is_finished());
             if t.is_some() {
                 following.set(t);
@@ -105,7 +105,7 @@ pub fn Root() {
         }
     });
     let viewing = remember(|| mutable_state_of(None::<(Arc<[i64]>, usize)>));
-    // A video playing in Gallery's player: its source (a path or fd://N) and its name.
+    // A video playing in Sergi's player: its source (a path or fd://N) and its name.
     let playing = remember(|| mutable_state_of(None::<(String, String)>));
     // A photo open in the editor.
     let editing = editing_state().clone();
@@ -138,7 +138,7 @@ pub fn Root() {
     let crate::settings::Settings { hidden, locked, .. } = crate::settings::get();
     let locked_name = string_resource(Res::string::locked_album());
     let safe = crate::safe::state();
-    let (shown, kept_away): (Arc<[gallery_index::MediaItem]>, Arc<[gallery_index::MediaItem]>) =
+    let (shown, kept_away): (Arc<[sergi_index::MediaItem]>, Arc<[sergi_index::MediaItem]>) =
         remember_keyed((Arc::as_ptr(&lib.items) as *const u8 as usize, hidden.clone(), locked.clone(), locked_name.clone(), safe.version), || {
             if hidden.is_empty() && locked.is_empty() {
                 return (lib.items.clone(), safe.items.clone());
@@ -149,7 +149,7 @@ pub fn Root() {
         });
     crate::ui::filing::set_shown(shown.clone());
     // all of it, the encrypted ones too (while their area is open)
-    let whole: Arc<[gallery_index::MediaItem]> = remember_keyed((Arc::as_ptr(&lib.items) as *const u8 as usize, safe.version), || {
+    let whole: Arc<[sergi_index::MediaItem]> = remember_keyed((Arc::as_ptr(&lib.items) as *const u8 as usize, safe.version), || {
         if safe.items.is_empty() { lib.items.clone() } else { lib.items.iter().chain(safe.items.iter()).cloned().collect() }
     });
     // files encrypted or put back: the library is read again
@@ -172,7 +172,7 @@ pub fn Root() {
     // Opens the viewer on a grid's items (its order: indices into `items`).
     let open_in = {
         let viewing = viewing.clone();
-        move |items: Arc<[gallery_index::MediaItem]>| -> crate::ui::photos::OnOpen {
+        move |items: Arc<[sergi_index::MediaItem]>| -> crate::ui::photos::OnOpen {
             let viewing = viewing.clone();
             Rc::new(move |order: Rc<[usize]>, at: usize| {
                 let ids: Arc<[i64]> = order.iter().map(|&i| items[i].id).collect();
@@ -230,7 +230,7 @@ pub fn Root() {
                 ids,
                 at,
                 Rc::new(move || close.set(None)),
-                Rc::new(move |item: gallery_index::MediaItem| {
+                Rc::new(move |item: sergi_index::MediaItem| {
                     let name = item.path.rsplit('/').next().unwrap_or_default().to_string();
                     let source = if crate::safe::is_sealed(&item) { crate::safe::play(&item) } else { Some(item.path.clone()) };
                     if let Some(source) = source {
@@ -239,7 +239,7 @@ pub fn Root() {
                 }),
                 {
                     let edit = editing.clone();
-                    Rc::new(move |item: gallery_index::MediaItem| edit.set(Some(item)))
+                    Rc::new(move |item: sergi_index::MediaItem| edit.set(Some(item)))
                 },
             );
         }
@@ -284,7 +284,7 @@ pub fn Root() {
                 move || close.set(None)
             });
             // (a video: its own editor)
-            if item.kind == gallery_index::MediaKind::Video {
+            if item.kind == sergi_index::MediaKind::Video {
                 crate::ui::video_editor::VideoEditor(item.clone(), items.clone(), on_close);
             } else {
                 MaterialTheme(color_scheme = crate::settings::dark_scheme(), content = || Editor(item.clone(), items.clone(), on_close.clone()));
@@ -433,12 +433,12 @@ fn PartialBar() {
     );
 }
 
-fn editing_state() -> &'static MutableState<Option<gallery_index::MediaItem>> {
-    static EDITING: std::sync::OnceLock<MutableState<Option<gallery_index::MediaItem>>> = std::sync::OnceLock::new();
+fn editing_state() -> &'static MutableState<Option<sergi_index::MediaItem>> {
+    static EDITING: std::sync::OnceLock<MutableState<Option<sergi_index::MediaItem>>> = std::sync::OnceLock::new();
     EDITING.get_or_init(|| mutable_state_of(None))
 }
 
 /// Opens the photo in the editor (the grid's menu).
-pub fn edit(item: gallery_index::MediaItem) {
+pub fn edit(item: sergi_index::MediaItem) {
     editing_state().set(Some(item));
 }

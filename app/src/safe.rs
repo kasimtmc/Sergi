@@ -1,4 +1,4 @@
-//! The hidden albums' files encrypted, if the user wants it: each is sealed into the app's own folder (`gallery-vault`),
+//! The hidden albums' files encrypted, if the user wants it: each is sealed into the app's own folder (`sergi-vault`),
 //! read back and compared, and only then the system is asked to delete the original, so other apps no longer see it.
 //! Turning it off puts every file back.
 //!
@@ -10,8 +10,8 @@
 //! it.
 
 use crate::platform::{Original, ask_delete, bridge};
-use gallery_index::{MediaItem, MediaKind, media_from_rows, media_to_rows, thumb_key};
-use gallery_vault::{Entry, Key, Reader, Store, finish, holds_files, new_key, open_with_code, seal_with_code, sha_of};
+use sergi_index::{MediaItem, MediaKind, media_from_rows, media_to_rows, thumb_key};
+use sergi_vault::{Entry, Key, Reader, Store, finish, holds_files, new_key, open_with_code, seal_with_code, sha_of};
 use kompoz::prelude::*;
 use std::collections::HashMap;
 use std::fs::File;
@@ -769,7 +769,7 @@ mod tests {
 
     #[test]
     fn keys_are_read_as_written() {
-        let d = std::env::temp_dir().join(format!("gallery-keys-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("sergi-keys-{}", std::process::id()));
         let k = Keys { phone: vec![0, 255, 16], code: vec![7; 64] };
         assert!(k.write(&d));
         assert_eq!(Keys::read(&d), Some(k));

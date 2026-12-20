@@ -1,4 +1,4 @@
-//! Gallery's slider (KompozR's `StateSlider` with a look of its own): a thin line up to the value over a row of
+//! Sergi's slider (KompozR's `StateSlider` with a look of its own): a thin line up to the value over a row of
 //! dots, a round thumb; or, where the value isn't written elsewhere, a pill-shaped thumb with the value on it.
 
 use crate::ui::editor::tiles::ACCENT;

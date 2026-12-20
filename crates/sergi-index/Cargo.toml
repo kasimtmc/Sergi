@@ -1,0 +1,12 @@
+[package]
+name = "sergi-index"
+description = "Sergi's media index: items, day/month groups, albums, thumbnails' cache"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+kamadak-exif = "0.6"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

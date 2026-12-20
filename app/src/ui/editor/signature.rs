@@ -3,7 +3,7 @@
 
 use super::tiles::ACCENT;
 use crate::Res;
-use gallery_edit::markup::{Pen, Shape, Stroke};
+use sergi_edit::markup::{Pen, Shape, Stroke};
 use kompoz::prelude::*;
 use kompoz::ui::draw::{Canvas as DrawCanvas, DrawScope};
 use kompoz::ui::input::{PointerEventType, PointerInputScope};
