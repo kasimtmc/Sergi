@@ -78,8 +78,9 @@ jobs:
         with: { name: android, path: dist/*.apk, if-no-files-found: error }
 
   linux:
-    # the oldest Ubuntu LTS still supported: glibc 2.35 and newer run what is made here
-    runs-on: ubuntu-22.04
+    # (ONNX Runtime's prebuilt library, which ort links in, wants glibc 2.38: what is made here runs on glibc 2.39
+    # and newer)
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with: { path: Sergi }
