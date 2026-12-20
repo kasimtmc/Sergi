@@ -38,3 +38,5 @@ id = "com.plyg.sergi"
 summary = "Photos and videos, with AI editing tools"
 icons = ["icons/icon-16.png", "icons/icon-32.png", "icons/icon-48.png", "icons/icon-256.png"]
 categories = ["Graphics", "Photography"]
+# (libmpv not shipped: it would bring FFmpeg's own HEVC and VVC decoders; Sergi loads the system's where there is one)
+mpv = false
