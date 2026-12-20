@@ -394,6 +394,9 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
                 let (a, b, close) = (asking_discard.clone(), asking_discard.clone(), on_close.clone());
                 AlertDialog(
                     on_dismiss_request = move || a.set(false),
+                    modifier = crate::ui::glass::dialog(),
+                    container_color = Color::Transparent,
+                    tonal_elevation = 0.dp(),
                     title = Some(Rc::new(|| Text(string_resource(Res::string::discard_title())))),
                     confirm_button = move || {
                         let close = close.clone();

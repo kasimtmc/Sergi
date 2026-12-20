@@ -72,6 +72,15 @@ pub fn menu() -> Modifier {
     frosted(Modifier, RoundedCornerShape(MENU_CORNER.dp()), Pane::Panel)
 }
 
+/// A dialog's corners (Material's).
+pub const DIALOG_CORNER: f32 = 28.0;
+
+/// An alert dialog's glass: give it with `container_color = Color::Transparent` and no elevation.
+#[kompozable]
+pub fn dialog() -> Modifier {
+    frosted(Modifier, RoundedCornerShape(DIALOG_CORNER.dp()), Pane::Panel)
+}
+
 /// A bottom sheet's shape: its top corners round.
 pub fn sheet_shape() -> RoundedCornerShape {
     let (round, square) = (|| CornerSize::dp(SHEET_CORNER.dp()), || CornerSize::dp(0.dp()));

@@ -17,6 +17,8 @@ pub enum Filter {
     Between(i64, i64),
     /// A person's photos (`crate::people`'s key).
     Person(i64),
+    /// Where they came from (the albums' kinds): the camera's, screenshots, screen recordings, downloads, the rest.
+    From(gallery_index::source::Source),
 }
 
 impl Filter {
@@ -32,6 +34,7 @@ impl Filter {
             Filter::Videos => item.kind == MediaKind::Video,
             Filter::Between(from, until) => (from..until).contains(&item.sort_time_ms()),
             Filter::Person(key) => crate::people::has(key, item.id),
+            Filter::From(source) => gallery_index::source::source_of(&item.path) == source,
         }
     }
 }

@@ -69,6 +69,9 @@ fn RenameDialog(key: i64, name: String, renaming: MutableState<Option<(i64, Stri
     let (r1, r2, r3, t) = (renaming.clone(), renaming.clone(), renaming.clone(), text.clone());
     AlertDialog(
         on_dismiss_request = move || r1.set(None),
+        modifier = crate::ui::glass::dialog(),
+        container_color = Color::Transparent,
+        tonal_elevation = 0.dp(),
         title = Some(Rc::new(|| Text(string_resource(Res::string::people_rename())))),
         text = Some(Rc::new(move || {
             let set = t.clone();
@@ -111,6 +114,9 @@ pub fn PeopleModelsRow() {
     let size = format!("{} MB", (Feature::People.size() as f64 / 1_000_000.0).round() as u64);
     AlertDialog(
         on_dismiss_request = move || a1.set(false),
+        modifier = crate::ui::glass::dialog(),
+        container_color = Color::Transparent,
+        tonal_elevation = 0.dp(),
         title = Some(Rc::new(|| Text(string_resource(Res::string::people())))),
         text = Some(Rc::new(move || {
             let (job, size) = (job.clone(), size.clone());

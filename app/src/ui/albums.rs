@@ -33,16 +33,9 @@ struct Card {
 pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
     let items = library.items.clone();
     let list: Rc<Vec<Album>> = remember_keyed(Arc::as_ptr(&items) as *const u8 as usize, || Rc::new(albums(&items)));
-    let (all, camera, shots, vid, fav, trash, airlink) = (
-        string_resource(Res::string::all_photos()),
-        string_resource(Res::string::camera()),
-        string_resource(Res::string::screenshots()),
-        string_resource(Res::string::videos()),
-        string_resource(Res::string::favorites()),
-        string_resource(Res::string::trash()),
-        string_resource(Res::string::airlink_album()),
-    );
-    // the shortcuts: everything, the camera's, the screenshots, the videos, the favorites, AirLink's received
+    let (trash, airlink) = (string_resource(Res::string::trash()), string_resource(Res::string::airlink_album()));
+    // the kinds: where they came from (the camera, screenshots, screen recordings, downloads, the rest), the photos,
+    // the videos, the favorites
     let newest = |keep: &dyn Fn(&gallery_index::MediaItem) -> bool| -> (Option<gallery_index::MediaItem>, usize) {
         let mut n = 0;
         let mut best: Option<&gallery_index::MediaItem> = None;
@@ -54,22 +47,22 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
         }
         (best.cloned(), n)
     };
-    let folder = |needle: &str| list.iter().find(|a| items[a.cover].path.contains(needle)).map(|a| a.bucket_id);
+    use gallery_index::source::{Source, source_of};
     let mut cards = Vec::new();
-    let (c, n) = newest(&|_| true);
-    cards.push(Card { filter: Filter::All, title: all, icon: Icons::Filled::Collections(), cover: c, count: n });
-    if let Some(b) = folder("/DCIM/Camera/") {
-        let (c, n) = newest(&|i| i.bucket_id == b);
-        cards.push(Card { filter: Filter::Album(b), title: camera, icon: Icons::Filled::CameraAlt(), cover: c, count: n });
-    }
-    if let Some(b) = folder("/Screenshots/") {
-        let (c, n) = newest(&|i| i.bucket_id == b);
-        cards.push(Card { filter: Filter::Album(b), title: shots, icon: Icons::Filled::Screenshot(), cover: c, count: n });
-    }
-    let (c, n) = newest(&|i| i.kind == gallery_index::MediaKind::Video);
-    cards.push(Card { filter: Filter::Videos, title: vid, icon: Icons::Filled::Videocam(), cover: c, count: n });
-    let (c, n) = newest(&|i| i.favorite);
-    cards.push(Card { filter: Filter::Favorites, title: fav, icon: Icons::Filled::Favorite(), cover: c, count: n });
+    let mut kind = |filter: Filter, title: String, icon: ImageVector, always: bool| {
+        let (c, n) = newest(&|i| filter.keeps(i));
+        if always || n > 0 {
+            cards.push(Card { filter, title, icon, cover: c, count: n });
+        }
+    };
+    kind(Filter::From(Source::Camera), string_resource(Res::string::camera()), Icons::Filled::CameraAlt(), false);
+    kind(Filter::From(Source::Screenshot), string_resource(Res::string::screenshots()), Icons::Filled::Screenshot(), false);
+    kind(Filter::From(Source::ScreenRecording), string_resource(Res::string::screen_recordings()), Icons::Filled::Videocam(), false);
+    kind(Filter::From(Source::Download), string_resource(Res::string::downloads()), Icons::Filled::Download(), false);
+    kind(Filter::Photos, string_resource(Res::string::tab_photos()), Icons::Filled::Image(), true);
+    kind(Filter::Videos, string_resource(Res::string::videos()), Icons::Filled::Videocam(), true);
+    kind(Filter::Favorites, string_resource(Res::string::favorites()), Icons::Filled::Favorite(), true);
+    kind(Filter::From(Source::Other), string_resource(Res::string::other_kinds()), Icons::Filled::Folder(), false);
     // the pinned albums, as cards too (a long press unpins)
     for b in crate::pins::pinned() {
         if let Some(a) = list.iter().find(|a| a.bucket_id == b) {
@@ -79,10 +72,10 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
         }
     }
     let shortcut_buckets: Vec<i64> = cards.iter().filter_map(|c| if let Filter::Album(b) = c.filter { Some(b) } else { None }).collect();
-    // the other folders (AirLink's received under its own name)
+    // the other folders (Konrul's received under its own name; the camera's and the screenshots' are kinds above)
     let others: Vec<(Album, String)> = list
         .iter()
-        .filter(|a| !shortcut_buckets.contains(&a.bucket_id))
+        .filter(|a| !shortcut_buckets.contains(&a.bucket_id) && !matches!(source_of(&items[a.cover].path), Source::Camera | Source::Screenshot))
         .map(|a| (a.clone(), if is_airlink(a, &library) { airlink.clone() } else { a.name.clone() }))
         .collect();
     let trashed = items.iter().filter(|i| i.trashed).count();
@@ -98,7 +91,7 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
         content = move |this: &mut LazyListScope| {
             this.item(content = || {
                 Text(
-                    string_resource(Res::string::tab_albums()),
+                    string_resource(Res::string::kinds()),
                     style = MaterialTheme::typography().display_small,
                     modifier = Modifier.window_insets_padding(WindowInsets::status_bars()).padding_sides(start = 24.dp(), top = 64.dp(), end = 24.dp(), bottom = 16.dp()),
                 );
@@ -119,6 +112,50 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
                             }
                             if pair.len() == 1 {
                                 Spacer(modifier = Modifier.weight(1.0));
+                            }
+                        },
+                    );
+                });
+            }
+            // the albums (folders), and "+" for a new one level with their title
+            this.item(content = || {
+                Row(
+                    modifier = Modifier.fill_max_width().padding_sides(end = 16.dp()),
+                    vertical_alignment = Alignment::CenterVertically,
+                    content = || {
+                        Box(modifier = Modifier.weight(1.0), content = || SectionTitle(string_resource(Res::string::tab_albums())));
+                        Box(modifier = Modifier.padding_sides(top = 16.dp()), content = || crate::ui::filing::NewAlbumButton());
+                    },
+                );
+            });
+            if !others.is_empty() {
+                let (others, library, on) = (others.clone(), library.clone(), on_album.clone());
+                this.item(content = move || {
+                    let (others, library, on) = (others.clone(), library.clone(), on.clone());
+                    LazyRow(
+                        content_padding = PaddingValues::new(16.dp(), 0.dp(), 16.dp(), 0.dp()),
+                        horizontal_arrangement = Arrangement::spaced_by(12.dp()),
+                        content = move |row: &mut LazyListScope| {
+                            for (album, name) in others.clone() {
+                                let (library, on) = (library.clone(), on.clone());
+                                row.item(content = move || {
+                                    let item = library.items[album.cover].clone();
+                                    let (on, title, bucket) = (on.clone(), name.clone(), album.bucket_id);
+                                    Box(
+                                        modifier = Modifier.width(150.dp()),
+                                        content = move || {
+                                            let (on, title) = (on.clone(), title.clone());
+                                            // (a long press pins it: it moves up among the cards)
+                                            AlbumTile(
+                                                item.clone(),
+                                                title.clone(),
+                                                album.count as i32,
+                                                Rc::new(move || on(Filter::Album(bucket), title.clone())),
+                                                on_long_click = Some(Rc::new(move || crate::pins::toggle(bucket)) as Rc<dyn Fn()>),
+                                            );
+                                        },
+                                    );
+                                });
                             }
                         },
                     );
@@ -159,40 +196,6 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
                 this.item(content = || SectionTitle(string_resource(Res::string::people())));
                 let on = on_album.clone();
                 this.item(content = move || crate::ui::people::PeopleRow(people.clone(), on.clone()));
-            }
-            if !others.is_empty() {
-                this.item(content = || SectionTitle(string_resource(Res::string::tab_albums())));
-                let (others, library, on) = (others.clone(), library.clone(), on_album.clone());
-                this.item(content = move || {
-                    let (others, library, on) = (others.clone(), library.clone(), on.clone());
-                    LazyRow(
-                        content_padding = PaddingValues::new(16.dp(), 0.dp(), 16.dp(), 0.dp()),
-                        horizontal_arrangement = Arrangement::spaced_by(12.dp()),
-                        content = move |row: &mut LazyListScope| {
-                            for (album, name) in others.clone() {
-                                let (library, on) = (library.clone(), on.clone());
-                                row.item(content = move || {
-                                    let item = library.items[album.cover].clone();
-                                    let (on, title, bucket) = (on.clone(), name.clone(), album.bucket_id);
-                                    Box(
-                                        modifier = Modifier.width(150.dp()),
-                                        content = move || {
-                                            let (on, title) = (on.clone(), title.clone());
-                                            // (a long press pins it: it moves up among the cards)
-                                            AlbumTile(
-                                                item.clone(),
-                                                title.clone(),
-                                                album.count as i32,
-                                                Rc::new(move || on(Filter::Album(bucket), title.clone())),
-                                                on_long_click = Some(Rc::new(move || crate::pins::toggle(bucket)) as Rc<dyn Fn()>),
-                                            );
-                                        },
-                                    );
-                                });
-                            }
-                        },
-                    );
-                });
             }
             // another device's photos and videos, through AirLink (API 5): those online now
             let devices: Vec<gallery_index::airlink::Device> = library
@@ -354,7 +357,7 @@ fn ShortcutCard(card: Card, on_album: OnAlbum) {
                 content = {
                     let card = card.clone();
                     move || {
-                        Text(card.title.clone(), style = MaterialTheme::typography().title_medium, max_lines = 1);
+                        Text(card.title.clone(), style = MaterialTheme::typography().title_medium, max_lines = 2);
                         let icon = card.icon.clone();
                         let count = card.count;
                         Row(

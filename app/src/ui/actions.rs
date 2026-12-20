@@ -44,6 +44,12 @@ pub fn SelectionBar(
     let items = Rc::new(items);
     let deleting = remember(|| mutable_state_of(false));
     DeleteSealed(items.clone(), deleting.clone(), on_done.clone());
+    // into an album: moved (false) or copied (true)
+    let filing = remember(|| mutable_state_of(None::<bool>));
+    if let Some(keep) = filing.get() {
+        let f = filing.clone();
+        crate::ui::filing::AlbumSheet(items.clone(), keep, Rc::new(move || f.set(None)), on_done.clone());
+    }
     // frosted, as the viewer's bar: the grid passes blurred under it
     let veil = MaterialTheme::color_scheme().surface_container;
     Surface(
@@ -122,6 +128,11 @@ pub fn SelectionBar(
                                 let d2 = d2.clone();
                                 crate::platform::after_confirmation(move |ok| if ok { d2() });
                             }), modifier = Modifier.weight(1.0));
+                        if crate::ui::filing::can_file(&items) {
+                            let (f1, f2) = (filing.clone(), filing.clone());
+                            Action(Icons::AutoMirrored::Filled::DriveFileMove(), string_resource(Res::string::album_move()), Rc::new(move || f1.set(Some(false))), modifier = Modifier.weight(1.0));
+                            Action(Icons::Filled::FileCopy(), string_resource(Res::string::album_copy()), Rc::new(move || f2.set(Some(true))), modifier = Modifier.weight(1.0));
+                        }
                         // (into the locked album, or out of it when all of them are in it)
                         let (it, d4) = (items.clone(), d.clone());
                         if items.iter().all(crate::locked::is_locked) {
@@ -160,6 +171,9 @@ fn DeleteSealed(items: Rc<Vec<MediaItem>>, asking: MutableState<bool>, on_done: 
     let (a, b, c) = (asking.clone(), asking.clone(), asking.clone());
     AlertDialog(
         on_dismiss_request = move || a.set(false),
+        modifier = crate::ui::glass::dialog(),
+        container_color = Color::Transparent,
+        tonal_elevation = 0.dp(),
         title = Some(Rc::new(move || Text(plural_string_resource_formatted(Res::plurals::safe_delete_title(), n, &[&n])))),
         text = Some(Rc::new(|| Text(string_resource(Res::string::safe_delete_body())))),
         confirm_button = move || {
@@ -197,6 +211,11 @@ pub fn ViewerBar(
     let deleting = remember(|| mutable_state_of(false));
     let reading = remember(|| mutable_state_of(false));
     DeleteSealed(one.clone(), deleting.clone(), Rc::new(|| {}));
+    let filing = remember(|| mutable_state_of(None::<bool>));
+    if let Some(keep) = filing.get() {
+        let f = filing.clone();
+        crate::ui::filing::AlbumSheet(one.clone(), keep, Rc::new(move || f.set(None)), Rc::new(|| {}));
+    }
     if reading.get() {
         let r = reading.clone();
         crate::ui::text_sheet::TextSheet(item.clone(), Rc::new(move || r.set(false)));
@@ -248,12 +267,13 @@ pub fn ViewerBar(
             Action(Icons::Outlined::Delete(), string_resource(Res::string::delete()), Rc::new(move || bridge().trash(&c, true)), tint = ink);
             // more: details, AirLink, set as, open with
             let (m, info, it, st, p, rd) = (menu.clone(), on_info.clone(), item.clone(), airlink.clone(), picking.clone(), reading.clone());
+            let fl = filing.clone();
             Box(content = move || {
                 let m1 = m.clone();
                 Action(Icons::Filled::MoreHoriz(), string_resource(Res::string::more_actions()), Rc::new(move || m1.set(true)), tint = ink);
                 let (m2, m3, m4, m5, m6) = (m.clone(), m.clone(), m.clone(), m.clone(), m.clone());
                 let (info, it, st, p, rd) = (info.clone(), it.clone(), st.clone(), p.clone(), rd.clone());
-                let (m7, m8) = (m.clone(), m.clone());
+                let (m7, m8, m9, fl) = (m.clone(), m.clone(), m.clone(), fl.clone());
                 DropdownMenu(
                     expanded = m.get(),
                     on_dismiss_request = move || m2.set(false),
@@ -305,6 +325,19 @@ pub fn ViewerBar(
                                     bridge().set_as(&it);
                                 },
                             );
+                        }
+                        if crate::ui::filing::can_file(std::slice::from_ref(&it)) {
+                            for keep in [false, true] {
+                                let (f, m) = (fl.clone(), m9.clone());
+                                DropdownMenuItem(
+                                    text = move || Text(string_resource(if keep { Res::string::album_copy() } else { Res::string::album_move() })),
+                                    leading_icon = Some(Rc::new(move || VectorIcon(if keep { Icons::Filled::FileCopy() } else { Icons::AutoMirrored::Filled::DriveFileMove() }, None)) as Rc<dyn Fn()>),
+                                    on_click = move || {
+                                        m.set(false);
+                                        f.set(Some(keep));
+                                    },
+                                );
+                            }
                         }
                         {
                             let (it, m8) = (it.clone(), m8.clone());

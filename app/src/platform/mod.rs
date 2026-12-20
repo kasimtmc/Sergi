@@ -122,6 +122,13 @@ pub trait Bridge: Send + Sync {
     /// Into the trash (`true`) or back out of it.
     fn trash(&self, items: &[MediaItem], to_trash: bool);
     fn delete_forever(&self, items: &[MediaItem]);
+    /// The items put in the album folder `dir` (one there or a new one), copied when `keep`, else moved; the answer
+    /// as a confirmation's (REQUEST_MOVE, REQUEST_COPY), the library read again after it.
+    fn put_in_album(&self, _items: &[MediaItem], _dir: &Path, _keep: bool) {}
+    /// Where new albums are made (Pictures); none where albums can't be made.
+    fn albums_root(&self) -> Option<PathBuf> {
+        None
+    }
     /// An edited photo (a JPEG at `temp`) saved as a new photo beside `src`, named `name`: its id.
     fn save_copy(&self, src: &MediaItem, temp: &Path, name: &str) -> Option<i64>;
     /// The edit written over `src` after the system's confirmation; the answer comes as [`request_result`] 104.
@@ -400,10 +407,15 @@ thread_local! {
     static AFTER_CONFIRMATION: RefCell<Option<AfterConfirmation>> = const { RefCell::new(None) };
 }
 
-/// The request codes of a change to the library the system confirms: favorite, trash, delete.
-const LIBRARY_CHANGES: std::ops::RangeInclusive<i32> = 101..=103;
+/// Items moved into an album, and copied into one: their answers' request codes.
+pub const REQUEST_MOVE: i32 = 106;
+pub const REQUEST_COPY: i32 = 107;
 
-/// Runs `f` with the answer to the next confirmation of a change to the library (favorite, trash, delete; the
+/// The request codes of a change to the library the system confirms: favorite, trash, delete, moving or copying
+/// into an album.
+const LIBRARY_CHANGES: [i32; 5] = [101, 102, 103, REQUEST_MOVE, REQUEST_COPY];
+
+/// Runs `f` with the answer to the next confirmation of a change to the library (favorite, trash, delete, into an album; the
 /// selection is cleared only once it went through); right away where nothing was asked.
 pub fn after_confirmation(f: impl FnOnce(bool) + 'static) {
     // (Linux: only when Sergi itself asked)

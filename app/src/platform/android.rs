@@ -95,6 +95,12 @@ impl Android {
     }
 
     /// A bridge method taking the items' rows (and a flag, if `flag`).
+    /// A path the bridge's `name` (no arguments) gives.
+    fn path_call(&self, name: &CStr) -> Option<PathBuf> {
+        let text = self.call(name, c"()[B", |env, obj, m| env.utf8(env.call_object(obj, m, &[])?.object()))?;
+        (!text.is_empty()).then(|| PathBuf::from(text))
+    }
+
     fn rows_call(&self, name: &CStr, signature: &CStr, items: &[MediaItem], flag: Option<bool>) {
         let rows = super::action_rows(items);
         self.call(name, signature, |env, obj, m| {
@@ -162,6 +168,25 @@ impl Bridge for Android {
 
     fn delete_forever(&self, items: &[MediaItem]) {
         self.rows_call(c"deleteForever", c"([B)V", items, None);
+    }
+
+    fn albums_root(&self) -> Option<PathBuf> {
+        self.path_call(c"picturesDir")
+    }
+
+    fn put_in_album(&self, items: &[MediaItem], dir: &Path, keep: bool) {
+        let code = if keep { super::REQUEST_COPY } else { super::REQUEST_MOVE };
+        let items = gallery_index::filing::to_file(items, dir);
+        let place = self.path_call(c"storageRoot").and_then(|root| gallery_index::filing::relative_to(dir, &root));
+        let (Some(place), false) = (place, items.is_empty()) else {
+            super::log(&format!("into an album: nothing to put in {}", dir.display()));
+            return super::request_result(code, false);
+        };
+        let rows = super::action_rows(&items);
+        self.call(c"putInAlbum", c"([B[BZ)V", |env, obj, m| {
+            let (r, p) = (env.new_bytes(rows.as_bytes())?, env.new_bytes(place.as_bytes())?);
+            env.call_void(obj, m, &[jvalue::from(r.object()), jvalue::from(p.object()), jvalue::from(keep)]).then_some(())
+        });
     }
 
     fn airlink_status(&self) -> Option<gallery_index::airlink::AirLinkStatus> {

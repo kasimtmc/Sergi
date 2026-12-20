@@ -28,6 +28,9 @@ pub fn TextSheet(item: MediaItem, on_close: Rc<dyn Fn()>) {
     let (c1, c2) = (on_close.clone(), on_close.clone());
     AlertDialog(
         on_dismiss_request = move || c1(),
+        modifier = crate::ui::glass::dialog(),
+        container_color = Color::Transparent,
+        tonal_elevation = 0.dp(),
         title = Some(Rc::new(|| Text(string_resource(Res::string::text_read())))),
         text = Some(Rc::new(move || {
             if !ready {

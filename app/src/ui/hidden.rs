@@ -252,6 +252,9 @@ fn LockSettings(guard: Guard, page: MutableState<Page>) {
         let (a, b, c) = (turning_off.clone(), turning_off.clone(), turning_off.clone());
         AlertDialog(
             on_dismiss_request = move || a.set(false),
+            modifier = crate::ui::glass::dialog(),
+            container_color = Color::Transparent,
+            tonal_elevation = 0.dp(),
             title = Some(Rc::new(|| Text(string_resource(Res::string::hidden_lock_off_title())))),
             text = Some(Rc::new(|| Text(string_resource(if cfg!(target_os = "android") { Res::string::hidden_lock_off_body() } else { Res::string::hidden_lock_off_body_desktop() })))),
             confirm_button = move || {
@@ -413,6 +416,9 @@ fn FileSettings(guard: Guard, away: Arc<[MediaItem]>, page: MutableState<Page>) 
         let (a, b, c) = (turning_off.clone(), turning_off.clone(), turning_off.clone());
         AlertDialog(
             on_dismiss_request = move || a.set(false),
+            modifier = crate::ui::glass::dialog(),
+            container_color = Color::Transparent,
+            tonal_elevation = 0.dp(),
             title = Some(Rc::new(|| Text(string_resource(Res::string::safe_off_title())))),
             text = Some(Rc::new(|| Text(string_resource(Res::string::safe_off_body())))),
             confirm_button = move || {

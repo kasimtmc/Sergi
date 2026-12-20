@@ -147,6 +147,7 @@ pub fn Root() {
             away.extend(safe.items.iter().cloned());
             (Arc::from(shown), Arc::from(away))
         });
+    crate::ui::filing::set_shown(shown.clone());
     // all of it, the encrypted ones too (while their area is open)
     let whole: Arc<[gallery_index::MediaItem]> = remember_keyed((Arc::as_ptr(&lib.items) as *const u8 as usize, safe.version), || {
         if safe.items.is_empty() { lib.items.clone() } else { lib.items.iter().chain(safe.items.iter()).cloned().collect() }
@@ -303,6 +304,11 @@ pub fn Root() {
     // Sergi's own question before a change it can't take back (Linux: where Android's system asks)
     if platform::asked().is_some() {
         crate::ui::confirm::ConfirmDialog();
+    }
+    // a new album being filled (from the albums' "+")
+    if let Some(name) = crate::ui::filing::filling() {
+        let lib = shown.clone();
+        Over(Rc::new(move || crate::ui::filing::FillAlbumScreen(lib.clone(), name.clone())));
     }
     // the duplicates' screen (from the albums)
     if crate::ui::duplicates::is_open() {

@@ -222,6 +222,29 @@ impl Bridge for Desktop {
         let id = id.to_string();
         std::thread::spawn(move || crate::airlink::call("cancel", serde_json::json!({ "transfer_id": id })));
     }
+    fn albums_root(&self) -> Option<PathBuf> {
+        Some(roots().first().cloned().unwrap_or_else(|| home().join("Pictures")))
+    }
+    fn put_in_album(&self, items: &[MediaItem], dir: &Path, keep: bool) {
+        // (an offline item's disk isn't there: nothing to move)
+        let (mut favorite, mut gone) = (Vec::new(), Vec::new());
+        for i in gallery_index::filing::to_file(items, dir).iter().filter(|i| !i.offline) {
+            match gallery_index::filing::put_in(Path::new(&i.path), dir, keep) {
+                Ok(to) if i.favorite => {
+                    // (favourites are kept by path: the new file is one too, the moved one's old path isn't)
+                    favorite.push(to.to_string_lossy().into_owned());
+                    if !keep {
+                        gone.push(i.path.clone());
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => super::log(&format!("into {}: {}: {e}", dir.display(), i.path)),
+            }
+        }
+        super::linux_store::set(&self.data_dir(), &favorite, true);
+        super::linux_store::set(&self.data_dir(), &gone, false);
+        super::media_changed();
+    }
     fn save_copy(&self, src: &MediaItem, temp: &Path, name: &str) -> Option<i64> {
         let out = Path::new(&src.path).with_file_name(name);
         std::fs::copy(temp, &out).ok()?;

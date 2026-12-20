@@ -25,6 +25,9 @@ pub fn ConfirmDialog() {
     };
     AlertDialog(
         on_dismiss_request = || answer(false),
+        modifier = crate::ui::glass::dialog(),
+        container_color = Color::Transparent,
+        tonal_elevation = 0.dp(),
         title = Some(Rc::new(move || Text(title.clone()))),
         text = Some(Rc::new(move || Text(text.clone()))),
         confirm_button = move || {
