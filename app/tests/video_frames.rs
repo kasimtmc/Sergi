@@ -1,7 +1,7 @@
 //! A video's frames as JPEG files (the grid's thumbnails, the video editor's timeline), made by KompozR's engine:
 //! GStreamer on Linux, MediaCodec on Android.
 
-use gallery::player::{keep_frame_decoder, kompoz_frame};
+use sergi::player::{keep_frame_decoder, kompoz_frame};
 use std::path::Path;
 
 /// A clip of a red second, then a blue one (160 × 90, made with ffmpeg's colour source).

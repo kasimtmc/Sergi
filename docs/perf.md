@@ -46,6 +46,6 @@ years (21 923 grid entries with the day headings), cold starts with `adb shell a
 - Grouping by day: ~4 ms.
 - Scrolling: no late frame. The test images are small: the thumbnails are made on their own workers in any case.
 
-Building: Gradle's cargo-ndk was killed (SIGTERM) compiling `gallery` while memory was tight (other builds, Gradle's
-JVM); running the same `cargo ndk … rustc -p gallery --lib --crate-type cdylib --profile android` first, outside
+Building: Gradle's cargo-ndk was killed (SIGTERM) compiling `sergi` while memory was tight (other builds, Gradle's
+JVM); running the same `cargo ndk … rustc -p sergi --lib --crate-type cdylib --profile android` first, outside
 Gradle, works, and Gradle then finds it built.

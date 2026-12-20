@@ -17,12 +17,12 @@ fn main() -> ExitCode {
             .any(|e| path.to_lowercase().ends_with(e));
         let request = if video {
             let title = path.rsplit('/').next().unwrap_or_default().to_string();
-            gallery::platform::OpenRequest::Video { source: path, title }
+            sergi::platform::OpenRequest::Video { source: path, title }
         } else {
-            gallery::platform::OpenRequest::File { path: path.into(), mime: String::new() }
+            sergi::platform::OpenRequest::File { path: path.into(), mime: String::new() }
         };
-        gallery::platform::open_requested(request);
+        sergi::platform::open_requested(request);
     }
     // (its id Cargo.toml's: the one its packages have, so the desktop shows their name and icon for its window)
-    App::new(gallery::TITLE).id(kompoz::app_id!()).size(1280.dp(), 800.dp()).run(gallery::App)
+    App::new(sergi::TITLE).id(kompoz::app_id!()).size(1280.dp(), 800.dp()).run(sergi::App)
 }

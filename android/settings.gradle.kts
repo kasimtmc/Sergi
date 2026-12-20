@@ -34,7 +34,7 @@ val kompozPlatform: File = run {
     manifest.parentFile
 }
 
-rootProject.name = "gallery"
+rootProject.name = "sergi"
 include(":app")
 include(":kompoz")
 project(":kompoz").projectDir = kompozPlatform.resolve("android")

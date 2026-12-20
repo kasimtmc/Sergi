@@ -78,9 +78,9 @@ kendi `.cargo/config.toml`'unuzdaki bir `[patch]` ile yerel bir kopyayı kullan�
 
 ```bash
 cargo test --workspace
-cargo run -p gallery                      # masaüstü, geliştirme için: ~/Pictures'ı (ya da $GALLERY_DIR) gösterir
-cargo run -p gallery -- photo.jpg         # tek fotoğraf, "birlikte aç" gibi
-cargo ndk -t arm64-v8a --platform 30 rustc -p gallery --lib --crate-type cdylib --profile android
+cargo run -p sergi                      # masaüstü, geliştirme için: ~/Pictures'ı (ya da $GALLERY_DIR) gösterir
+cargo run -p sergi -- photo.jpg         # tek fotoğraf, "birlikte aç" gibi
+cargo ndk -t arm64-v8a --platform 30 rustc -p sergi --lib --crate-type cdylib --profile android
 cd android && ./gradlew installDebug      # telefonda
 ```
 

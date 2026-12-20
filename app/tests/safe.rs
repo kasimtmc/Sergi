@@ -1,8 +1,8 @@
 //! The hidden albums' files encrypted and put back, on the desktop's development side: one test, since the app's state
 //! is one for the process.
 
-use gallery::platform::bridge;
-use gallery::{safe, vault};
+use sergi::platform::bridge;
+use sergi::{safe, vault};
 use gallery_index::MediaItem;
 use std::path::Path;
 use std::time::{Duration, Instant};
