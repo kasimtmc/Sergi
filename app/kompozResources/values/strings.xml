@@ -46,7 +46,7 @@
     <string name="favorites">Favorites</string>
     <string name="videos">Videos</string>
     <string name="trash">Trash</string>
-    <string name="airlink_album">AirLink</string>
+    <string name="airlink_album">Konrul</string>
     <string name="back">Back</string>
     <string name="empty_album">Nothing here</string>
     <string name="info">Details</string>
@@ -171,12 +171,12 @@
     <string name="filter_drama">Drama</string>
     <string name="filter_film">Film</string>
     <string name="strength">Strength</string>
-    <string name="send_to_device">With AirLink</string>
+    <string name="send_to_device">With Konrul</string>
     <string name="choose_device">Send to which device?</string>
     <string name="device_offline">not connected</string>
-    <string name="sending">Sending with AirLink: %1$s (%2$d/%3$d)</string>
+    <string name="sending">Sending with Konrul: %1$s (%2$d/%3$d)</string>
     <string name="send_awaiting">Waiting for the other device to accept: %1$s</string>
-    <string name="sent">Sent with AirLink</string>
+    <string name="sent">Sent with Konrul</string>
     <string name="send_failed">Couldn't send: %1$s</string>
     <string name="cancel">Cancel</string>
     <string name="tab_ai">AI</string>
@@ -434,7 +434,7 @@
     <string name="settings_editor_info">Saving quality, as a copy or over the original</string>
     <string name="settings_videos">Videos</string>
     <string name="settings_videos_info">Player, gestures, subtitles</string>
-    <string name="settings_airlink">AirLink</string>
+    <string name="settings_airlink">Konrul</string>
     <string name="settings_airlink_info">Sending to your computer or phone</string>
     <string name="settings_features">Features</string>
     <string name="settings_columns">Columns</string>
@@ -479,7 +479,7 @@
     <string name="settings_device_auto">Automatic</string>
     <string name="settings_device_auto_info">The device that is connected; asks if there are several</string>
     <string name="settings_device_online">connected</string>
-    <string name="settings_airlink_missing">AirLink isn't installed, or no computer or phone is paired with it yet.</string>
+    <string name="settings_airlink_missing">Konrul isn't installed, or no computer or phone is paired with it yet.</string>
     <string name="settings_hidden_row">Which albums are hidden, their lock and encryption</string>
     <string name="settings_hidden_row_desktop">Which albums are hidden, and their lock</string>
     <string name="hidden_lock_heading">Lock</string>
@@ -587,8 +587,8 @@
     <string name="locked_move">Move to locked album</string>
     <string name="locked_take_out">Take out of locked album</string>
     <string name="remote_devices">On your devices</string>
-    <string name="remote_not_shared">This computer doesn't share its files. Turn on “Share my files with paired devices” in AirLink there.</string>
-    <string name="remote_no_permission">AirLink on that phone needs access to all files.</string>
+    <string name="remote_not_shared">This computer doesn't share its files. Turn on “Share my files with paired devices” in Konrul there.</string>
+    <string name="remote_no_permission">Konrul on that phone needs access to all files.</string>
     <string name="remote_offline">The device isn't reachable now.</string>
     <string name="remote_failed">Couldn't read it from the device.</string>
     <string name="remote_empty">No photos or videos there.</string>

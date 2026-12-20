@@ -7,7 +7,7 @@
 A gallery for project **𐰖𐰆𐰺𐱃 / Yurt**, written in Rust on [KompozR](https://github.com/kasimtmc/KompozR) (a
 cross-platform application framework for Rust that brings Jetpack Compose's runtime and Material 3 to Rust, with its
 own platform layers and GPU renderer). Android comes first; Linux and Windows will follow. It plays almost any video,
-edits photos with tools that run on the device, and works together with [AirLink](https://github.com/kasimtmc/AirLink).
+edits photos with tools that run on the device, and works together with [Konrul](https://github.com/kasimtmc/Konrul).
 
 Türkçesi: [README.tr.md](README.tr.md).
 
@@ -16,7 +16,7 @@ Türkçesi: [README.tr.md](README.tr.md).
 **Browsing**
 - Photos by day and month in a pinch-to-zoom grid; albums (folders), favourites, videos, the trash; pinned albums.
 - Memories: "on this day" and trips, found from where and when the photos were taken (places named on the device).
-- Selection by long press and drag; share, favourite, delete, restore, send to a computer with AirLink.
+- Selection by long press and drag; share, favourite, delete, restore, send to a computer with Konrul.
 - Search by what is in a photo or video, in words (an on-device image–text model).
 - Opening photos and videos from other apps ("open with").
 - A settings screen; the app in the system's colours (taken from the wallpaper), light, dark or as the system is.
@@ -61,7 +61,7 @@ crates/plyg-mpv/        libmpv bindings (the player, video frames and thumbnails
 android/                the Gradle project; Kotlin glue (GalleryBridge.kt: MediaStore, permissions, thumbnails,
                         the system's confirmations, opening from other apps)
 scripts/                building libmpv for Android, the places' data, the sticker packs; uploading the models
-docs/                   design and progress, the AirLink contract, measurements, licences of what the app carries
+docs/                   design and progress, the Konrul contract, measurements, licences of what the app carries
 ```
 
 ## Building

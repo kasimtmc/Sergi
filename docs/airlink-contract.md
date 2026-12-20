@@ -1,14 +1,14 @@
-# AirLink ↔ plyGround apps: the Android contract (v1)
+# Konrul ↔ plyGround apps: the Android contract (v1)
 
-This is what AirLink offers my other apps on Android (Sergi now, Player and File Manager later) and how an app
-uses it. I kept it small and explicit on purpose: nothing in it changes how AirLink works with any other app (system
+This is what Konrul offers my other apps on Android (Sergi now, Player and File Manager later) and how an app
+uses it. I kept it small and explicit on purpose: nothing in it changes how Konrul works with any other app (system
 and third-party galleries, music players, file managers keep exactly today's behaviour).
 
-Package ids: AirLink `com.plyg.airlink`; Sergi `com.plyg.sergi` (Player and File Manager later).
+Package ids: Konrul `com.plyg.airlink`; Sergi `com.plyg.sergi` (Player and File Manager later).
 
 ## 0. Protection
 
-AirLink declares a permission all three parts below are guarded by:
+Konrul declares a permission all three parts below are guarded by:
 
 ```xml
 <permission
@@ -16,31 +16,31 @@ AirLink declares a permission all three parts below are guarded by:
     android:protectionLevel="signature" />
 ```
 
-I sign my apps with AirLink's release key (`airlink-release.jks`; debug builds share my machine's debug key), so
+I sign my apps with Konrul's release key (`airlink-release.jks`; debug builds share my machine's debug key), so
 they get it and no other app does. Apps declare `<uses-permission android:name="com.plyg.permission.AIRLINK_API" />`.
 
-Every part carries a version so an app can tell an old AirLink: the status provider's `api_version` column
+Every part carries a version so an app can tell an old Konrul: the status provider's `api_version` column
 (this document: **1**). An app that finds no provider, or a lower version, hides what needs it.
 
 ## 1. Send to a computer (an app's "Send to computer" button)
 
-An exported activity of AirLink, invisible (as ShareReceiverActivity), guarded by the permission:
+An exported activity of Konrul, invisible (as ShareReceiverActivity), guarded by the permission:
 
 | | |
 |---|---|
 | Action | `com.plyg.airlink.action.SEND_TO_DEVICE` |
-| Data | `Intent.EXTRA_STREAM`: one `Uri` (or `ArrayList<Uri>` with `ACTION`… same action; AirLink reads both), `content://` uris the caller grants read on (`FLAG_GRANT_READ_URI_PERMISSION`, `ClipData` set for several) |
-| `com.plyg.airlink.extra.DEVICE_ID` | optional `String`: a device id from the status provider (§2). Missing: AirLink's fling target (the computer last used, today's rule) |
-| `com.plyg.airlink.extra.FROM_FLING` | optional `boolean`: AirLink behaves as for a fling (its short buzz, its "sent to …" note) |
+| Data | `Intent.EXTRA_STREAM`: one `Uri` (or `ArrayList<Uri>` with `ACTION`… same action; Konrul reads both), `content://` uris the caller grants read on (`FLAG_GRANT_READ_URI_PERMISSION`, `ClipData` set for several) |
+| `com.plyg.airlink.extra.DEVICE_ID` | optional `String`: a device id from the status provider (§2). Missing: Konrul's fling target (the computer last used, today's rule) |
+| `com.plyg.airlink.extra.FROM_FLING` | optional `boolean`: Konrul behaves as for a fling (its short buzz, its "sent to …" note) |
 
-AirLink copies the files while it holds the grant (as ShareReceiverActivity's fling path does) and sends them. The
-result is reported by AirLink as today (its notification / transfer list); the caller gets `RESULT_OK` if AirLink took
+Konrul copies the files while it holds the grant (as ShareReceiverActivity's fling path does) and sends them. The
+result is reported by Konrul as today (its notification / transfer list); the caller gets `RESULT_OK` if Konrul took
 the files, `RESULT_CANCELED` with `com.plyg.airlink.extra.ERROR` (`String`: `no_device`, `device_offline`,
 `not_paired`, `read_failed`) if not — the caller may start it with `startActivityForResult`.
 
 ## 2. Status
 
-A content provider of AirLink, authority `com.plyg.airlink.api`, read-only, guarded by the permission
+A content provider of Konrul, authority `com.plyg.airlink.api`, read-only, guarded by the permission
 (`android:readPermission`).
 
 `content://com.plyg.airlink.api/status` — one row:
@@ -55,32 +55,32 @@ A content provider of AirLink, authority `com.plyg.airlink.api`, read-only, guar
 
 | Column | Type | |
 |---|---|---|
-| `id` | string | AirLink's id of the device (what DEVICE_ID takes) |
-| `name` | string | as AirLink shows it |
+| `id` | string | Konrul's id of the device (what DEVICE_ID takes) |
+| `name` | string | as Konrul shows it |
 | `platform` | string | `linux` / `windows`; since API 4 also `android` for a paired phone, which Sergi sends to as well |
 | `online` | int (0/1) | reachable now |
 | `takes_fling` | int (0/1) | the device's own fling setting |
 
-AirLink notifies `content://com.plyg.airlink.api/` (`ContentResolver.notifyChange`) when any of it changes, so an
+Konrul notifies `content://com.plyg.airlink.api/` (`ContentResolver.notifyChange`) when any of it changes, so an
 app can keep its "Send to computer" list current.
 
 ## 3. Fling while a plyGround app is on screen
 
-AirLink keeps detecting flings itself (one detector, one setting: FlingDetector). Today, with another app on screen,
+Konrul keeps detecting flings itself (one detector, one setting: FlingDetector). Today, with another app on screen,
 ForegroundContent reads that app's screen through the accessibility service. For **plyGround's apps only**
-(`com.plyg.sergi`, later Player's and File Manager's), AirLink asks the app instead of reading its screen:
+(`com.plyg.sergi`, later Player's and File Manager's), Konrul asks the app instead of reading its screen:
 
 `content://<app package>.airlink/shown` (Sergi: `content://com.plyg.sergi.airlink/shown`), a provider of
-the app, exported, guarded by the same permission (AirLink holds it as the declaring app). Its rows: what the app
+the app, exported, guarded by the same permission (Konrul holds it as the declaring app). Its rows: what the app
 shows now, one row per item:
 
 | Column | Type | |
 |---|---|---|
-| `uri` | string | a `content://` uri AirLink can read: a MediaStore uri (AirLink has media access), or one of the app's provider (`content://com.plyg.sergi.airlink/file/<n>`, served by the same provider's `openFile`, for an item not in MediaStore) |
+| `uri` | string | a `content://` uri Konrul can read: a MediaStore uri (Konrul has media access), or one of the app's provider (`content://com.plyg.sergi.airlink/file/<n>`, served by the same provider's `openFile`, for an item not in MediaStore) |
 | `mime` | string | |
 | `name` | string | the file's name |
 
-No rows: nothing to send (AirLink says so, as today). Sergi's rows: the selection if there is one, else the photo or
+No rows: nothing to send (Konrul says so, as today). Sergi's rows: the selection if there is one, else the photo or
 video open in the viewer/player, else nothing (a grid alone sends nothing).
 
 Order in ForegroundContent for a plyGround app: this provider first; if it isn't there (an old app), today's path.
@@ -88,10 +88,10 @@ Every other app: unchanged.
 
 ## 3a. A send's progress (v1.1)
 
-A send's progress is shown while it runs: in AirLink's notification and in the app's own bar.
+A send's progress is shown while it runs: in Konrul's notification and in the app's own bar.
 
-- **AirLink's notification:** a send started through §1 shows AirLink's transfer notification with its progress (as
-  AirLink's own sends do), whether or not `FROM_FLING`.
+- **Konrul's notification:** a send started through §1 shows Konrul's transfer notification with its progress (as
+  Konrul's own sends do), whether or not `FROM_FLING`.
 - **The transfer's id:** `RESULT_OK` of §1 carries `com.plyg.airlink.extra.TRANSFER_ID` (`String`).
 - **Its progress:** `content://com.plyg.airlink.api/transfers/<id>` (same permission), one row:
 
@@ -105,11 +105,11 @@ A send's progress is shown while it runs: in AirLink's notification and in the a
 | `state` | string | `queued`, `running`, `done`, `failed`, `cancelled` |
 | `error` | string or null | why it failed |
 
-  AirLink notifies that uri on change (at most ~4 times a second while running, and once at the end). A finished
+  Konrul notifies that uri on change (at most ~4 times a second while running, and once at the end). A finished
   transfer's row stays readable for a minute. Unknown id: no row.
 - **Cancel (optional):** action `com.plyg.airlink.action.CANCEL_TRANSFER` with `TRANSFER_ID`, same protection as §1.
 
-`api_version` becomes **2** once these are there; an app reading 1 shows no progress (AirLink's notification only).
+`api_version` becomes **2** once these are there; an app reading 1 shows no progress (Konrul's notification only).
 
 ## 4. Later (not in v1)
 
@@ -118,7 +118,7 @@ with Sergi's desktop version.
 
 ## Testing it
 
-Sergi's side lands after AirLink ships v1; until then Sergi hides "Send to computer". A quick check of AirLink's
+Sergi's side lands after Konrul ships v1; until then Sergi hides "Send to computer". A quick check of Konrul's
 side without Sergi: `adb shell content query --uri content://com.plyg.airlink.api/status` (from a shell, which
-doesn't hold the permission, it is refused — run it from an app signed with the key, or temporarily from AirLink's
+doesn't hold the permission, it is refused — run it from an app signed with the key, or temporarily from Konrul's
 own debug build).
