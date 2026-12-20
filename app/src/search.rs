@@ -1,10 +1,10 @@
-//! Content search's index: every photo's and video's vector (gallery-ai's SigLIP 2), made once in the background
+//! Content search's index: every photo's and video's vector (sergi-ai's SigLIP 2), made once in the background
 //! from its 256 px thumbnail (the grid's own, so no extra decoding), kept on disk (`search/<id>_<modified>.vec`,
 //! 3 KB each) and in memory; and the search itself (a text's vector against them all).
 
 use crate::platform::bridge;
-use gallery_ai::{Models, search};
-use gallery_index::MediaItem;
+use sergi_ai::{Models, search};
+use sergi_index::MediaItem;
 use kompoz::prelude::*;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -50,7 +50,7 @@ fn index() -> &'static Index {
             vectors: Mutex::new(HashMap::new()),
             progress: mutable_state_of(Progress::default()),
         }));
-        std::thread::Builder::new().name("gallery-search-index".into()).spawn(move || work(index)).expect("search index worker");
+        std::thread::Builder::new().name("sergi-search-index".into()).spawn(move || work(index)).expect("search index worker");
         index
     })
 }

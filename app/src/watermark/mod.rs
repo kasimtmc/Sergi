@@ -5,8 +5,8 @@ pub mod designs;
 pub mod draw;
 
 use crate::Res;
-use gallery_edit::watermark::{DateFormat, Settings};
-use gallery_index::MediaItem;
+use sergi_edit::watermark::{DateFormat, Settings};
+use sergi_index::MediaItem;
 use kompoz::prelude::*;
 use std::sync::OnceLock;
 
@@ -35,7 +35,7 @@ fn device_name() -> Option<&'static (String, String)> {
 
 /// What `item` says (its EXIF, its time, its place's name).
 pub fn info_of(item: &MediaItem) -> Info {
-    let exif = gallery_index::read_exif(std::path::Path::new(&item.path)).unwrap_or_default();
+    let exif = sergi_index::read_exif(std::path::Path::new(&item.path)).unwrap_or_default();
     let model = exif.camera.map(|c| match device_name() {
         Some((code, sold)) if c.eq_ignore_ascii_case(code) || code.ends_with(&c) => sold.clone(),
         _ => c,
@@ -84,7 +84,7 @@ fn coordinates((lat, lon): (f64, f64)) -> String {
 pub fn lines(info: &Info, settings: &Settings, months: &[String]) -> Lines {
     use chrono::{Datelike, Timelike};
     let custom = settings.custom_text.trim().to_string();
-    let signature = matches!(settings.badge, gallery_edit::watermark::Badge::Signature) && !custom.is_empty();
+    let signature = matches!(settings.badge, sergi_edit::watermark::Badge::Signature) && !custom.is_empty();
     let title = if settings.show_model {
         if !custom.is_empty() && !signature { custom.clone() } else { info.model.clone().unwrap_or_default() }
     } else if !signature {

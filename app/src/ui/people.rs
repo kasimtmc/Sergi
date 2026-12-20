@@ -5,7 +5,7 @@ use crate::Res;
 use crate::people::Person;
 use crate::ui::albums::{ListRow, OnAlbum};
 use crate::ui::filter::Filter;
-use gallery_ai::Feature;
+use sergi_ai::Feature;
 use kompoz::prelude::*;
 use std::rc::Rc;
 use std::sync::Arc;

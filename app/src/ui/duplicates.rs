@@ -4,7 +4,7 @@
 use crate::Res;
 use crate::platform::bridge;
 use crate::thumbs::{ThumbState, remember_thumbnail};
-use gallery_index::MediaItem;
+use sergi_index::MediaItem;
 use kompoz::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;

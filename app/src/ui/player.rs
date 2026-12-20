@@ -53,7 +53,7 @@ pub fn PlayerScreen(source: String, title: String, on_close: Rc<dyn Fn()>) {
         NotHereScreen(source.clone(), title.clone(), on_close.clone());
         return;
     }
-    // AirLink's fling sends the video (a file; one another app gave as a descriptor can't be passed on).
+    // Konrul's fling sends the video (a file; one another app gave as a descriptor can't be passed on).
     let shown_source = source.clone();
     DisposableEffect(source.clone(), || {
         // (what the screen under it showed, put back as it closes)

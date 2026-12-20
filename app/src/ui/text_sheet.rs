@@ -1,9 +1,9 @@
-//! The viewer's "read text": the photo's text read (gallery-ai's PP-OCRv5) from the photo itself, shown to select from
+//! The viewer's "read text": the photo's text read (sergi-ai's PP-OCRv5) from the photo itself, shown to select from
 //! and copied whole. Its models are asked for here the first time.
 
 use crate::Res;
-use gallery_ai::Feature;
-use gallery_index::MediaItem;
+use sergi_ai::Feature;
+use sergi_index::MediaItem;
 use kompoz::prelude::*;
 use std::rc::Rc;
 

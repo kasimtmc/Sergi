@@ -1,11 +1,11 @@
 //! The settings screen: the look (theme, the system's colours), the AI models, a page each for the grid, the editor,
-//! the videos and AirLink, the hidden albums (`hidden.rs`), and about the app (its version, the licences of what it carries).
+//! the videos and Konrul, the hidden albums (`hidden.rs`), and about the app (its version, the licences of what it carries).
 
 use crate::Res;
 use crate::platform::bridge;
 use crate::settings::{self, QUALITIES, SEEK_STEPS, SUBTITLE_SIZES, SaveAs, Theme};
-use gallery_index::airlink::AirLinkStatus;
-use gallery_index::COLUMN_STEPS;
+use sergi_index::konrul::KonrulStatus;
+use sergi_index::COLUMN_STEPS;
 use kompoz::prelude::*;
 use std::rc::Rc;
 
@@ -15,7 +15,7 @@ enum Page {
     Grid,
     Editor,
     Videos,
-    AirLink,
+    Konrul,
 }
 
 #[kompozable]
@@ -29,7 +29,7 @@ pub fn SettingsScreen(on_back: Rc<dyn Fn()>) {
         Page::Grid => Res::string::settings_grid(),
         Page::Editor => Res::string::settings_editor(),
         Page::Videos => Res::string::settings_videos(),
-        Page::AirLink => Res::string::settings_airlink(),
+        Page::Konrul => Res::string::settings_konrul(),
     };
     let up = page.clone();
     // (over the home screen as a pane of glass: what is under it blurred and veiled, taps and keys kept from it)
@@ -80,7 +80,7 @@ pub fn SettingsScreen(on_back: Rc<dyn Fn()>) {
                             Page::Grid => GridPage(),
                             Page::Editor => EditorPage(),
                             Page::Videos => VideosPage(),
-                            Page::AirLink => AirLinkPage(),
+                            Page::Konrul => KonrulPage(),
                         }
                         Spacer(modifier = Modifier.height(24.dp()));
                     },
@@ -132,9 +132,9 @@ fn MainPage(page: MutableState<Page>) {
         (Page::Grid, Res::string::settings_grid(), Res::string::settings_grid_info()),
         (Page::Editor, Res::string::settings_editor(), Res::string::settings_editor_info()),
         (Page::Videos, Res::string::settings_videos(), Res::string::settings_videos_info()),
-        (Page::AirLink, Res::string::settings_airlink(), Res::string::settings_airlink_info()),
+        (Page::Konrul, Res::string::settings_konrul(), Res::string::settings_konrul_info()),
     ] {
-        if to == Page::AirLink && !crate::platform::bridge().has(crate::platform::Feature::AirLink) {
+        if to == Page::Konrul && !crate::platform::bridge().has(crate::platform::Feature::Konrul) {
             continue;
         }
         let page = page.clone();
@@ -241,21 +241,21 @@ fn VideosPage() {
     SystemMpvRow();
 }
 
-/// The device "Send to device" goes to, among AirLink's paired ones (asked of AirLink as the page opens).
+/// The device "Send to device" goes to, among Konrul's paired ones (asked of Konrul as the page opens).
 #[kompozable]
-fn AirLinkPage() {
+fn KonrulPage() {
     // (none: not answered yet)
-    let status = remember(|| mutable_state_of(None::<Option<AirLinkStatus>>));
+    let status = remember(|| mutable_state_of(None::<Option<KonrulStatus>>));
     let answer = status.clone();
     LaunchedEffect((), async move {
-        let s = with_context_background(Dispatchers::IO, || async { bridge().airlink_status() }).await;
+        let s = with_context_background(Dispatchers::IO, || async { bridge().konrul_status() }).await;
         answer.set(Some(s));
     });
     let Some(status) = status.get() else { return };
     let devices = status.map(|s| s.devices).unwrap_or_default();
     if devices.is_empty() {
         Text(
-            string_resource(Res::string::settings_airlink_missing()),
+            string_resource(Res::string::settings_konrul_missing()),
             color = MaterialTheme::color_scheme().on_surface_variant,
             modifier = Modifier.padding(16.dp()),
         );

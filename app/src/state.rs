@@ -1,7 +1,7 @@
 //! The library as the UI sees it: the items, read again whenever the platform says they changed.
 
 use crate::platform::Permission;
-use gallery_index::MediaItem;
+use sergi_index::MediaItem;
 use std::sync::Arc;
 
 #[derive(Clone, PartialEq)]
@@ -10,12 +10,12 @@ pub struct Library {
     pub permission: Permission,
     /// False until the first read is in.
     pub loaded: bool,
-    /// AirLink's status (None: not installed, or an older one).
-    pub airlink: Option<gallery_index::airlink::AirLinkStatus>,
+    /// Konrul's status (None: not installed, or an older one).
+    pub konrul: Option<sergi_index::konrul::KonrulStatus>,
 }
 
 impl Default for Library {
     fn default() -> Library {
-        Library { items: Arc::from(Vec::new()), permission: Permission::None, loaded: false, airlink: None }
+        Library { items: Arc::from(Vec::new()), permission: Permission::None, loaded: false, konrul: None }
     }
 }

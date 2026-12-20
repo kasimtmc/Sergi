@@ -57,13 +57,13 @@ Bir şeyi değiştirmeden önce okumakta yarar var.
 app/                    uygulama (KompozR üzerinde): ekranlar, düzenleyici, oynatıcı, platform köprüsü,
                         küçük resimler
   kompozResources/      metinler (İngilizce, Türkçe), yazı tipleri
-crates/gallery-index/   platformdan bağımsız medya dizini: öğeler, gruplar, albümler, seçim, EXIF, yerler, anılar,
+crates/sergi-index/   platformdan bağımsız medya dizini: öğeler, gruplar, albümler, seçim, EXIF, yerler, anılar,
                         küçük resim önbelleği
-crates/gallery-edit/    veri ve piksel olarak fotoğraf düzenleme: düzenleme yığını, görüntü üretme, kırpma, renk, katmanlar,
+crates/sergi-edit/    veri ve piksel olarak fotoğraf düzenleme: düzenleme yığını, görüntü üretme, kırpma, renk, katmanlar,
                         çizimler, filigranlar, güzelleştirme, kolajlar, dışa aktarma
-crates/gallery-ai/      cihazda çalışan yapay zekâ araçları (ONNX Runtime) ve modellerinin kataloğu
+crates/sergi-ai/      cihazda çalışan yapay zekâ araçları (ONNX Runtime) ve modellerinin kataloğu
 crates/plyg-mpv/        libmpv bağlamaları (oynatıcı, video kareleri ve küçük resimleri)
-android/                Gradle projesi; Kotlin yapıştırıcısı (GalleryBridge.kt: MediaStore, izinler, küçük
+android/                Gradle projesi; Kotlin yapıştırıcısı (SergiBridge.kt: MediaStore, izinler, küçük
                         resimler, sistemin onayları, başka uygulamalardan açma)
 scripts/                Android için libmpv derleme, yer verisi, çıkartma paketleri; modelleri yükleme
 docs/                   tasarım ve ilerleme, Konrul sözleşmesi, ölçümler, uygulamanın taşıdıklarının lisansları
@@ -78,7 +78,7 @@ kendi `.cargo/config.toml`'unuzdaki bir `[patch]` ile yerel bir kopyayı kullan�
 
 ```bash
 cargo test --workspace
-cargo run -p sergi                      # masaüstü, geliştirme için: ~/Pictures'ı (ya da $GALLERY_DIR) gösterir
+cargo run -p sergi                      # masaüstü, geliştirme için: ~/Pictures'ı (ya da $SERGI_DIR) gösterir
 cargo run -p sergi -- photo.jpg         # tek fotoğraf, "birlikte aç" gibi
 cargo ndk -t arm64-v8a --platform 30 rustc -p sergi --lib --crate-type cdylib --profile android
 cd android && ./gradlew installDebug      # telefonda
@@ -86,7 +86,7 @@ cd android && ./gradlew installDebug      # telefonda
 
 ## Veri ve lisanslar
 
-- Yerler: `crates/gallery-index/data/places.bin`, `scripts/build-places.py` ile
+- Yerler: `crates/sergi-index/data/places.bin`, `scripts/build-places.py` ile
   [GeoNames](https://www.geonames.org)'in `cities5000` ve `admin1CodesASCII` verilerinden üretilir
   ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 - Yapay zekâ modelleri: [kasimtmc/plyg-models](https://huggingface.co/kasimtmc/plyg-models) deposundan indirilir;

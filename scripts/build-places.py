@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds crates/gallery-index/data/places.bin: GeoNames' places of 5000 people or more (cities5000.txt) with their
+"""Builds crates/sergi-index/data/places.bin: GeoNames' places of 5000 people or more (cities5000.txt) with their
 first-level division's name (admin1CodesASCII.txt), for naming where a photo was taken without the network.
 
 Data: GeoNames (https://www.geonames.org), CC BY 4.0. Download both files from https://download.geonames.org/export/dump/
@@ -43,7 +43,7 @@ for country, name in divisions:
 for lat, lon, d in places:
     out += struct.pack("<ffH", lat, lon, d)
 
-target = Path(__file__).resolve().parent.parent / "crates/gallery-index/data/places.bin"
+target = Path(__file__).resolve().parent.parent / "crates/sergi-index/data/places.bin"
 target.parent.mkdir(parents=True, exist_ok=True)
 target.write_bytes(out)
 print(f"{len(places)} places, {len(divisions)} divisions, {len(out)} bytes -> {target}")

@@ -5,8 +5,8 @@ use crate::Res;
 use crate::state::Library;
 use crate::thumbs::{ThumbState, remember_thumbnail};
 use crate::ui::filter::Filter;
-use gallery_index::memories::{MemoryKind, memories};
-use gallery_index::{Album, albums};
+use sergi_index::memories::{MemoryKind, memories};
+use sergi_index::{Album, albums};
 use kompoz::prelude::*;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -14,8 +14,8 @@ use std::sync::Arc;
 /// Opens a grid of the items a filter takes, under a title.
 pub type OnAlbum = Rc<dyn Fn(Filter, String)>;
 
-/// MediaStore's folder of what AirLink receives (Download/AirLink) is shown as "AirLink".
-fn is_airlink(album: &Album, library: &Library) -> bool {
+/// MediaStore's folder of what Konrul receives (Download/AirLink) is shown as "Konrul".
+fn is_konrul(album: &Album, library: &Library) -> bool {
     library.items[album.cover].path.contains("/Download/AirLink/")
 }
 
@@ -25,7 +25,7 @@ struct Card {
     filter: Filter,
     title: String,
     icon: ImageVector,
-    cover: Option<gallery_index::MediaItem>,
+    cover: Option<sergi_index::MediaItem>,
     count: usize,
 }
 
@@ -33,12 +33,12 @@ struct Card {
 pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
     let items = library.items.clone();
     let list: Rc<Vec<Album>> = remember_keyed(Arc::as_ptr(&items) as *const u8 as usize, || Rc::new(albums(&items)));
-    let (trash, airlink) = (string_resource(Res::string::trash()), string_resource(Res::string::airlink_album()));
+    let (trash, konrul) = (string_resource(Res::string::trash()), string_resource(Res::string::konrul_album()));
     // the kinds: where they came from (the camera, screenshots, screen recordings, downloads, the rest), the photos,
     // the videos, the favorites
-    let newest = |keep: &dyn Fn(&gallery_index::MediaItem) -> bool| -> (Option<gallery_index::MediaItem>, usize) {
+    let newest = |keep: &dyn Fn(&sergi_index::MediaItem) -> bool| -> (Option<sergi_index::MediaItem>, usize) {
         let mut n = 0;
-        let mut best: Option<&gallery_index::MediaItem> = None;
+        let mut best: Option<&sergi_index::MediaItem> = None;
         for i in items.iter().filter(|i| !i.trashed && keep(i)) {
             n += 1;
             if best.is_none_or(|b| i.sort_time_ms() > b.sort_time_ms()) {
@@ -47,7 +47,7 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
         }
         (best.cloned(), n)
     };
-    use gallery_index::source::{Source, source_of};
+    use sergi_index::source::{Source, source_of};
     let mut cards = Vec::new();
     let mut kind = |filter: Filter, title: String, icon: ImageVector, always: bool| {
         let (c, n) = newest(&|i| filter.keeps(i));
@@ -66,7 +66,7 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
     // the pinned albums, as cards too (a long press unpins)
     for b in crate::pins::pinned() {
         if let Some(a) = list.iter().find(|a| a.bucket_id == b) {
-            let name = if is_airlink(a, &library) { airlink.clone() } else { a.name.clone() };
+            let name = if is_konrul(a, &library) { konrul.clone() } else { a.name.clone() };
             let (c, n) = newest(&|i| i.bucket_id == b);
             cards.push(Card { filter: Filter::Album(b), title: name, icon: Icons::Filled::PushPin(), cover: c, count: n });
         }
@@ -76,7 +76,7 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
     let others: Vec<(Album, String)> = list
         .iter()
         .filter(|a| !shortcut_buckets.contains(&a.bucket_id) && !matches!(source_of(&items[a.cover].path), Source::Camera | Source::Screenshot))
-        .map(|a| (a.clone(), if is_airlink(a, &library) { airlink.clone() } else { a.name.clone() }))
+        .map(|a| (a.clone(), if is_konrul(a, &library) { konrul.clone() } else { a.name.clone() }))
         .collect();
     let trashed = items.iter().filter(|i| i.trashed).count();
     // the memories: this day in the years before, the trips (named as places come in)
@@ -197,11 +197,11 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
                 let on = on_album.clone();
                 this.item(content = move || crate::ui::people::PeopleRow(people.clone(), on.clone()));
             }
-            // another device's photos and videos, through AirLink (API 5): those online now
-            let devices: Vec<gallery_index::airlink::Device> = library
-                .airlink
+            // another device's photos and videos, through Konrul (API 5): those online now
+            let devices: Vec<sergi_index::konrul::Device> = library
+                .konrul
                 .as_ref()
-                .filter(|a| a.api_version >= crate::airlink::API_VERSION)
+                .filter(|a| a.api_version >= crate::konrul::API_VERSION)
                 .map(|a| a.devices.iter().filter(|d| d.online).cloned().collect())
                 .unwrap_or_default();
             if !devices.is_empty() {
@@ -252,14 +252,14 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
 /// A memory as the albums show it: its cover, what it is, how many it holds, the grid it opens.
 #[derive(Clone)]
 struct MemoryTile {
-    cover: gallery_index::MediaItem,
+    cover: sergi_index::MediaItem,
     kind: MemoryKind,
     count: usize,
     filter: Filter,
 }
 
 /// The library's memories as of `today`, each opening its days (a trip: from its first day to its last).
-fn memory_tiles(items: &[gallery_index::MediaItem], today: chrono::NaiveDate) -> Vec<MemoryTile> {
+fn memory_tiles(items: &[sergi_index::MediaItem], today: chrono::NaiveDate) -> Vec<MemoryTile> {
     let tz = chrono::Local;
     let start = |d: chrono::NaiveDate| {
         d.and_hms_opt(0, 0, 0).and_then(|t| t.and_local_timezone(tz).earliest()).map_or(0, |t| t.timestamp_millis())
@@ -272,12 +272,12 @@ fn memory_tiles(items: &[gallery_index::MediaItem], today: chrono::NaiveDate) ->
         }
     }
     let home = countries.into_iter().max_by_key(|(_, n)| *n).map(|(c, _)| c);
-    let place = |i: &gallery_index::MediaItem| {
+    let place = |i: &sergi_index::MediaItem| {
         crate::places::place_of(i.id).map(|p| {
             if home.as_ref() == Some(&p.country) {
                 crate::places::label(&p)
             } else {
-                crate::places::label(&gallery_index::places::Place { country: p.country, division: None })
+                crate::places::label(&sergi_index::places::Place { country: p.country, division: None })
             }
         })
     };
@@ -405,7 +405,7 @@ pub(crate) fn ListRow(icon: ImageVector, label: String, count: Option<usize>, on
 
 /// An item's thumbnail filling its box (a broken picture if it couldn't be made).
 #[kompozable]
-fn Cover(item: gallery_index::MediaItem, size: u32) {
+fn Cover(item: sergi_index::MediaItem, size: u32) {
     let thumb = remember_thumbnail(item, size);
     match thumb {
         ThumbState::Ready(path) => AsyncImage(path.to_string_lossy().to_string(), None, modifier = Modifier.fill_max_size(), content_scale = ContentScale::Crop),
@@ -419,7 +419,7 @@ fn Cover(item: gallery_index::MediaItem, size: u32) {
 }
 
 #[kompozable]
-pub(crate) fn AlbumTile(cover: gallery_index::MediaItem, name: String, count: i32, on_click: Rc<dyn Fn()>, #[default(None)] on_long_click: Option<Rc<dyn Fn()>>) {
+pub(crate) fn AlbumTile(cover: sergi_index::MediaItem, name: String, count: i32, on_click: Rc<dyn Fn()>, #[default(None)] on_long_click: Option<Rc<dyn Fn()>>) {
     let thumb = remember_thumbnail(cover, 512);
     Column(
         modifier = Modifier.combined_clickable(on_long_click = on_long_click, on_click = move || on_click()),

@@ -2,7 +2,7 @@
 # tag (v0.1.0, matching VERSION) makes a draft pre-release with them; the release is published by hand. Run it from
 # the Actions tab to only build the files.
 #
-# Android signing secrets (Konrul's key: the plyGround apps share it, docs/airlink-contract.md; without them the APK
+# Android signing secrets (Konrul's key: the plyGround apps share it, docs/konrul-contract.md; without them the APK
 # is unsigned): ANDROID_KEYSTORE_BASE64 (the .jks, base64), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
 # ANDROID_KEY_PASSWORD.
 name: Release

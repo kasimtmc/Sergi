@@ -8,9 +8,9 @@ use super::tiles::{ACCENT, TileRow, ToolTile, tint};
 use crate::Res;
 use crate::platform::bridge;
 use crate::watermark::draw::{fit, frame_of};
-use gallery_ai::{Feature, Models};
-use gallery_edit::History;
-use gallery_edit::beauty::{FacePoints, Push, Touch};
+use sergi_ai::{Feature, Models};
+use sergi_edit::History;
+use sergi_edit::beauty::{FacePoints, Push, Touch};
 use kompoz::prelude::*;
 use crate::ui::slider::ValueSlider;
 use kompoz::ui::draw::DrawScope;
@@ -90,7 +90,7 @@ pub fn FindFaces(history: MutableState<History>, bases: MutableState<Bases>, ui:
         faces.set(Faces::Finding(base));
         let found = with_context_background(Dispatchers::Default, move || async move {
             let (w, h) = (img.width() as f32, img.height() as f32);
-            gallery_ai::face::detect(&models(), &img)
+            sergi_ai::face::detect(&models(), &img)
                 .map(|all| {
                     all.into_iter()
                         .map(|f| FacePoints {
@@ -159,7 +159,7 @@ pub fn BeautyOverlay(history: MutableState<History>, ui: BeautyUi, picture: (u32
                             let (radius, tool) = (ui.brush.get(), ui.body.get());
                             let mut pushes = base.beauty.pushes.clone();
                             let mut last = first.position;
-                            let show = |stack: gallery_edit::EditStack| {
+                            let show = |stack: sergi_edit::EditStack| {
                                 let mut hist = history.get();
                                 hist.set_live(stack);
                                 history.set(hist);

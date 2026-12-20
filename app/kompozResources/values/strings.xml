@@ -46,7 +46,7 @@
     <string name="favorites">Favorites</string>
     <string name="videos">Videos</string>
     <string name="trash">Trash</string>
-    <string name="airlink_album">Konrul</string>
+    <string name="konrul_album">Konrul</string>
     <string name="back">Back</string>
     <string name="empty_album">Nothing here</string>
     <string name="info">Details</string>
@@ -434,8 +434,8 @@
     <string name="settings_editor_info">Saving quality, as a copy or over the original</string>
     <string name="settings_videos">Videos</string>
     <string name="settings_videos_info">Player, gestures, subtitles</string>
-    <string name="settings_airlink">Konrul</string>
-    <string name="settings_airlink_info">Sending to your computer or phone</string>
+    <string name="settings_konrul">Konrul</string>
+    <string name="settings_konrul_info">Sending to your computer or phone</string>
     <string name="settings_features">Features</string>
     <string name="settings_columns">Columns</string>
     <string name="settings_columns_info">How the grids open; a pinch changes them until the app closes</string>
@@ -479,7 +479,7 @@
     <string name="settings_device_auto">Automatic</string>
     <string name="settings_device_auto_info">The device that is connected; asks if there are several</string>
     <string name="settings_device_online">connected</string>
-    <string name="settings_airlink_missing">Konrul isn't installed, or no computer or phone is paired with it yet.</string>
+    <string name="settings_konrul_missing">Konrul isn't installed, or no computer or phone is paired with it yet.</string>
     <string name="settings_hidden_row">Which albums are hidden, their lock and encryption</string>
     <string name="settings_hidden_row_desktop">Which albums are hidden, and their lock</string>
     <string name="hidden_lock_heading">Lock</string>

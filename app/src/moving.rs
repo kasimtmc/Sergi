@@ -5,8 +5,8 @@
 //! (`motion.tsv`: id, change time, 1 or 0).
 
 use crate::platform::bridge;
-use gallery_index::motion::motion_video;
-use gallery_index::{MediaItem, MediaKind};
+use sergi_index::motion::motion_video;
+use sergi_index::{MediaItem, MediaKind};
 use kompoz::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
@@ -60,7 +60,7 @@ fn motion() -> &'static Motion {
             known: Mutex::new(HashMap::new()),
             version: mutable_state_of(0),
         }));
-        std::thread::Builder::new().name("gallery-motion".into()).spawn(move || work(motion)).expect("motion worker");
+        std::thread::Builder::new().name("sergi-motion".into()).spawn(move || work(motion)).expect("motion worker");
         motion
     })
 }

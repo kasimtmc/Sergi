@@ -1,20 +1,20 @@
-//! "Send to device" through AirLink (docs/airlink-contract.md): to the computer or phone chosen in the settings, else straight to the one device online, a sheet to
-//! pick when there are several, AirLink's own choice when none is online (it says why if it can't).
+//! "Send to device" through Konrul (docs/konrul-contract.md): to the computer or phone chosen in the settings, else straight to the one device online, a sheet to
+//! pick when there are several, Konrul's own choice when none is online (it says why if it can't).
 
 use crate::Res;
 use crate::platform::bridge;
-use gallery_index::MediaItem;
-use gallery_index::airlink::{AirLinkStatus, SendTarget, send_target, send_target_to};
+use sergi_index::MediaItem;
+use sergi_index::konrul::{KonrulStatus, SendTarget, send_target, send_target_to};
 use kompoz::prelude::*;
 use std::rc::Rc;
 
-/// Whether the button shows: AirLink is there with a paired device.
-pub fn can_send(status: &Option<AirLinkStatus>) -> bool {
+/// Whether the button shows: Konrul is there with a paired device.
+pub fn can_send(status: &Option<KonrulStatus>) -> bool {
     status.as_ref().is_some_and(|s| send_target(s) != SendTarget::Hidden)
 }
 
 /// What the button does; `pick` opens the sheet.
-pub fn send(status: &Option<AirLinkStatus>, items: &[MediaItem], pick: &dyn Fn()) {
+pub fn send(status: &Option<KonrulStatus>, items: &[MediaItem], pick: &dyn Fn()) {
     let Some(s) = status else { return };
     match send_target_to(s, crate::settings::get().device.as_deref()) {
         SendTarget::Hidden => {}
@@ -25,7 +25,7 @@ pub fn send(status: &Option<AirLinkStatus>, items: &[MediaItem], pick: &dyn Fn()
 }
 
 #[kompozable]
-pub fn DeviceSheet(status: AirLinkStatus, items: Vec<MediaItem>, on_done: Rc<dyn Fn()>) {
+pub fn DeviceSheet(status: KonrulStatus, items: Vec<MediaItem>, on_done: Rc<dyn Fn()>) {
     let dismiss = on_done.clone();
     crate::ui::glass::GlassSheet(
         dismiss,

@@ -4,7 +4,7 @@
 use super::designs::{Bg, Design, Face, Layout, Ornament};
 use super::{Fonts, Lines};
 use ::image::RgbaImage;
-use gallery_edit::watermark::{Align, Badge, Font, Place, Settings, Theme, Watermark};
+use sergi_edit::watermark::{Align, Badge, Font, Place, Settings, Theme, Watermark};
 use kompoz::prelude::*;
 use kompoz::ui::draw::DrawScope;
 
@@ -21,7 +21,7 @@ pub struct Scene {
 impl Scene {
     pub fn of(img: &RgbaImage) -> Option<Scene> {
         let photo = ImageBitmap::from_pixels(img.width() as i32, img.height() as i32, img.as_raw().clone())?;
-        let small = gallery_edit::render(img, &gallery_edit::EditStack::default(), Some(24));
+        let small = sergi_edit::render(img, &sergi_edit::EditStack::default(), Some(24));
         let n = (small.width() * small.height()).max(1) as f32;
         let (mut r, mut g, mut b) = (0.0, 0.0, 0.0);
         for p in small.pixels() {
@@ -683,8 +683,8 @@ pub fn picture(
     scene: &Scene,
     lines: &Lines,
     wm: Option<&Watermark>,
-    layers: &[gallery_edit::layers::Layer],
-    strokes: &[gallery_edit::markup::Stroke],
+    layers: &[sergi_edit::layers::Layer],
+    strokes: &[sergi_edit::markup::Stroke],
     images: &dyn Fn(&str) -> Option<ImageBitmap>,
 ) {
     let look = crate::layers::draw::Look { measurer, fonts, images };
@@ -717,8 +717,8 @@ pub fn picture_fitted(
     scene: &Scene,
     lines: &Lines,
     wm: Option<&Watermark>,
-    layers: &[gallery_edit::layers::Layer],
-    strokes: &[gallery_edit::markup::Stroke],
+    layers: &[sergi_edit::layers::Layer],
+    strokes: &[sergi_edit::markup::Stroke],
     images: &dyn Fn(&str) -> Option<ImageBitmap>,
 ) {
     let (pw, ph) = scene.size();

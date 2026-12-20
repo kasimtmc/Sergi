@@ -9,7 +9,7 @@ use plyg_mpv::player::{OBSERVED, PlayerState};
 use plyg_mpv::{Mpv, MpvError};
 use std::sync::{Arc, Mutex};
 
-/// mpv's options for Gallery (Plan 2's Global Constraints).
+/// mpv's options for Sergi (Plan 2's Global Constraints).
 fn options() -> Vec<(&'static str, String)> {
     let mut o: Vec<(&'static str, &'static str)> = vec![
         ("keep-open", "yes"),
@@ -154,7 +154,7 @@ impl Player {
     }
 
     /// Only `part` of the picture shown (fractions of the picture as stored, before any turn), or all of it.
-    pub fn set_crop(&self, part: Option<gallery_edit::Rect01>) {
+    pub fn set_crop(&self, part: Option<sergi_edit::Rect01>) {
         let (w, h) = self.state.get().video_size;
         let crop = match part {
             Some(r) if w > 0 && h > 0 => {

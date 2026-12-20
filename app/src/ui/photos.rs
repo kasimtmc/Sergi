@@ -5,7 +5,7 @@ use crate::state::Library;
 use crate::ui::filter::Filter;
 use crate::ui::grid::MediaGrid;
 use crate::ui::actions::SelectionBar;
-use gallery_index::{GridEntry, MediaItem, Selection, day_entries, group_by_day_where, group_by_month_where, month_entries, shows_months};
+use sergi_index::{GridEntry, MediaItem, Selection, day_entries, group_by_day_where, group_by_month_where, month_entries, shows_months};
 use kompoz::prelude::*;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -32,7 +32,7 @@ pub fn FilteredGrid(
     let entries = remember_keyed(key, || {
         // (each photo's day by the local time on its own date: summer time counted)
         let offset = chrono::Local;
-        let keep = move |i: &gallery_index::MediaItem| filter.keeps(i);
+        let keep = move |i: &sergi_index::MediaItem| filter.keeps(i);
         let t = std::time::Instant::now();
         let entries = Rc::new(if months {
             month_entries(&group_by_month_where(&items, &offset, keep))
@@ -56,7 +56,7 @@ pub fn FilteredGrid(
             selection.set(s);
         }
     });
-    // AirLink's fling sends the selection.
+    // Konrul's fling sends the selection.
     let ids_now = selection.get().ids();
     let shown_items = items.clone();
     LaunchedEffect(ids_now.clone(), async {
@@ -103,7 +103,7 @@ pub fn FilteredGrid(
                 SelectionBar(
                     selected.clone(),
                     filter == Filter::Trash,
-                    library.airlink.clone(),
+                    library.konrul.clone(),
                     Rc::new(move || sel.set(Selection::default())),
                     modifier = Modifier.align(Alignment::BottomCenter),
                 );

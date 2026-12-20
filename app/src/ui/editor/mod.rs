@@ -1,4 +1,4 @@
-//! The photo editor: crop, adjust, filters on a preview made by gallery-edit (the same code that saves, from a
+//! The photo editor: crop, adjust, filters on a preview made by sergi-edit (the same code that saves, from a
 //! smaller copy of the photo); undo, redo, a look at the original; save as a copy or over the original.
 
 pub(crate) mod adjust;
@@ -19,8 +19,8 @@ pub mod tiles;
 use crate::Res;
 use crate::platform::{self, bridge};
 use crate::settings::SaveAs;
-use gallery_edit::{EditStack, History, export_image, load_oriented, render};
-use gallery_index::MediaItem;
+use sergi_edit::{EditStack, History, export_image, load_oriented, render};
+use sergi_index::MediaItem;
 use ::image::RgbaImage;
 use kompoz::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -180,7 +180,7 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
                 let Some((src, stack, whole)) = next else { break };
                 let t = std::time::Instant::now();
                 let out = with_context_background(Dispatchers::IO, move || async move {
-                    Arc::new(if whole { gallery_edit::warp::whole(&render(&src, &stack.flat(), None), &stack) } else { gallery_edit::preview(&src, &stack) })
+                    Arc::new(if whole { sergi_edit::warp::whole(&render(&src, &stack.flat(), None), &stack) } else { sergi_edit::preview(&src, &stack) })
                 })
                 .await;
                 crate::perf::took("an edit's preview", t);
@@ -223,7 +223,7 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
             saving.set(Saving::Busy);
             let (item, saving, close) = (item.clone(), saving.clone(), close.clone());
             // a cut-out is saved as PNG (it keeps the see-through parts)
-            let png = gallery_edit::has_clear_parts(&base);
+            let png = sergi_edit::has_clear_parts(&base);
             let scope_item = item.clone();
             let wm_ctx = wm_ctx.clone();
             scope.launch(async move {
@@ -234,7 +234,7 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
                     let (wm, layers, strokes) = (stack.watermark.clone(), stack.layers.clone(), stack.strokes.clone());
                     // the edit rendered aside, the watermark drawn over it here (KompozR draws on this thread), then
                     // written with the photo's EXIF
-                    let plain = gallery_edit::EditStack { watermark: None, layers: Vec::new(), strokes: Vec::new(), ..stack.clone() };
+                    let plain = sergi_edit::EditStack { watermark: None, layers: Vec::new(), strokes: Vec::new(), ..stack.clone() };
                     let read = layers.clone();
                     let rendered = with_context_background(Dispatchers::IO, move || async move {
                         save::read_layers(&read);
@@ -244,7 +244,7 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
                     match save::draw_over(&rendered, wm.as_ref(), &layers, &strokes, &wm_ctx) {
                         Some(bitmap) => with_context_background(Dispatchers::IO, {
                             let (tmp, src) = (tmp.clone(), src.clone());
-                            move || async move { save::write(&bitmap, &src, gallery_edit::color_profile(&src), &tmp, quality) }
+                            move || async move { save::write(&bitmap, &src, sergi_edit::color_profile(&src), &tmp, quality) }
                         })
                         .await,
                         None => false,
@@ -289,7 +289,7 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
             }
             TopBar(history.clone(), leave.clone(), save.clone(), saving.get() == Saving::Busy);
             // a wide window: the picture on the left, the tools in a column on the right
-            let wide = gallery_index::wide::is_wide(crate::ui::rail::window_width_dp());
+            let wide = sergi_index::wide::is_wide(crate::ui::rail::window_width_dp());
             let area = || {
             Box(
                 modifier = if wide { Modifier.weight(1.0).fill_max_height() } else { Modifier.fill_max_width().weight(1.0) },

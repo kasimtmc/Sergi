@@ -2,7 +2,7 @@
 //! KompozR's renderer, AAudio for the sound; no ExoPlayer). What it can't play goes to mpv (`ui/player.rs` decides).
 
 use super::engine::{Engine, Zoom};
-use gallery_index::video_format::{Hdr, VideoFormat};
+use sergi_index::video_format::{Hdr, VideoFormat};
 use kompoz::media_engine::{AndroidEngine, DynamicRange, MediaProbe, MediaTrack, TrackType, probe_media, set_default_android_engine};
 use kompoz::media_player::{SubtitleTrack, VideoPlayerState};
 use kompoz::prelude::*;

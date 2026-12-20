@@ -5,14 +5,14 @@ plugins {
     id("com.android.application")
 }
 
-// Gallery on Android: KompozActivity (the `:kompoz` module) showing the app's library, libsergi.so — the
+// Sergi on Android: KompozActivity (the `:kompoz` module) showing the app's library, libsergi.so — the
 // workspace's `sergi` crate (app/) built as a cdylib by cargo-ndk for each ABI (`cargoNdk` below), from the
 // Cargo workspace one folder up.
 val kompozrWorkspace: File = rootProject.file("..").canonicalFile
 val rustAbis: List<String> =
     providers.gradleProperty("kompozr.abis").get().split(',').map(String::trim).filter(String::isNotEmpty)
 val rustCrate = "sergi"
-// VERSION at the repository's root, for every platform; the code grows with it (0.1.0 -> 100), as AirLink's.
+// VERSION at the repository's root, for every platform; the code grows with it (0.1.0 -> 100), as Konrul's.
 val appVersion: String = rootProject.file("../VERSION").readText().trim()
 val appVersionCode: Int = appVersion.split(".").map { it.takeWhile(Char::isDigit).toInt() }
     .let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
@@ -51,7 +51,7 @@ android {
     }
 
     // The release signed with Konrul's key, as the plyGround apps are (Konrul's API permission is granted by
-    // signature: docs/airlink-contract.md): SERGI_KEYSTORE (the .jks), SERGI_KEYSTORE_PASSWORD, SERGI_KEY_ALIAS,
+    // signature: docs/konrul-contract.md): SERGI_KEYSTORE (the .jks), SERGI_KEYSTORE_PASSWORD, SERGI_KEY_ALIAS,
     // SERGI_KEY_PASSWORD (the keystore's password if unset). Without them the release APK is unsigned.
     val keystore = System.getenv("SERGI_KEYSTORE")?.takeIf(String::isNotEmpty)?.let(::File)
     signingConfigs {

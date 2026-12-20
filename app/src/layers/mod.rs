@@ -38,8 +38,8 @@ pub fn version() -> u64 {
 
 /// The picture at `path` no bigger than `max` on its longer side (its EXIF turn applied), read now.
 pub fn read(path: &str, max: u32) -> Option<RgbaImage> {
-    let img = gallery_edit::load_oriented(std::path::Path::new(path)).ok()?;
-    Some(gallery_edit::render(&img, &gallery_edit::EditStack::default(), Some(max)))
+    let img = sergi_edit::load_oriented(std::path::Path::new(path)).ok()?;
+    Some(sergi_edit::render(&img, &sergi_edit::EditStack::default(), Some(max)))
 }
 
 /// Keeps a picture read elsewhere (in the background) for [`bitmap`].

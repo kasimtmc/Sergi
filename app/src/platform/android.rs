@@ -1,10 +1,10 @@
-//! Android's side: GalleryBridge (android/…/GalleryBridge.kt) called through KompozR's JNI binding. The bridge
+//! Android's side: SergiBridge (android/…/SergiBridge.kt) called through KompozR's JNI binding. The bridge
 //! object is kept as a global reference from `nativeInit`; calls come from the UI thread or the workers (attached).
 
 #![allow(unsafe_code)]
 
 use super::{Bridge, Permission};
-use gallery_index::{MediaItem, MediaKind, media_from_rows};
+use sergi_index::{MediaItem, MediaKind, media_from_rows};
 use kompoz::platform::android::jni::{Env, Global, JNIEnv, JObject, MethodId, Vm, jclass, jvalue};
 use std::ffi::CStr;
 use std::fs::File;
@@ -49,12 +49,12 @@ impl Bridge for NotReady {
     }
     fn open_external(&self, _: &MediaItem) {}
     fn share_opened(&self) {}
-    fn airlink_status(&self) -> Option<gallery_index::airlink::AirLinkStatus> {
+    fn konrul_status(&self) -> Option<sergi_index::konrul::KonrulStatus> {
         None
     }
     fn send_to_device(&self, _: &[MediaItem], _: Option<&str>) {}
     fn set_shown(&self, _: &[super::Shown]) {}
-    fn airlink_transfer(&self, _: &str) -> Option<gallery_index::airlink::Transfer> {
+    fn konrul_transfer(&self, _: &str) -> Option<sergi_index::konrul::Transfer> {
         None
     }
     fn cancel_transfer(&self, _: &str) {}
@@ -176,8 +176,8 @@ impl Bridge for Android {
 
     fn put_in_album(&self, items: &[MediaItem], dir: &Path, keep: bool) {
         let code = if keep { super::REQUEST_COPY } else { super::REQUEST_MOVE };
-        let items = gallery_index::filing::to_file(items, dir);
-        let place = self.path_call(c"storageRoot").and_then(|root| gallery_index::filing::relative_to(dir, &root));
+        let items = sergi_index::filing::to_file(items, dir);
+        let place = self.path_call(c"storageRoot").and_then(|root| sergi_index::filing::relative_to(dir, &root));
         let (Some(place), false) = (place, items.is_empty()) else {
             super::log(&format!("into an album: nothing to put in {}", dir.display()));
             return super::request_result(code, false);
@@ -189,9 +189,9 @@ impl Bridge for Android {
         });
     }
 
-    fn airlink_status(&self) -> Option<gallery_index::airlink::AirLinkStatus> {
-        let text = self.call(c"airlinkStatus", c"()[B", |env, obj, m| env.utf8(env.call_object(obj, m, &[])?.object()))?;
-        gallery_index::airlink::parse_status(&text)
+    fn konrul_status(&self) -> Option<sergi_index::konrul::KonrulStatus> {
+        let text = self.call(c"konrulStatus", c"()[B", |env, obj, m| env.utf8(env.call_object(obj, m, &[])?.object()))?;
+        sergi_index::konrul::parse_status(&text)
     }
 
     fn send_to_device(&self, items: &[MediaItem], device: Option<&str>) {
@@ -203,16 +203,16 @@ impl Bridge for Android {
         });
     }
 
-    fn airlink_transfer(&self, id: &str) -> Option<gallery_index::airlink::Transfer> {
-        let text = self.call(c"airlinkTransfer", c"([B)[B", |env, obj, m| {
+    fn konrul_transfer(&self, id: &str) -> Option<sergi_index::konrul::Transfer> {
+        let text = self.call(c"konrulTransfer", c"([B)[B", |env, obj, m| {
             let i = env.new_bytes(id.as_bytes())?;
             env.utf8(env.call_object(obj, m, &[jvalue::from(i.object())])?.object())
         })?;
-        gallery_index::airlink::parse_transfer(&text)
+        sergi_index::konrul::parse_transfer(&text)
     }
 
-    fn airlink_call(&self, line: &str) -> Option<String> {
-        let back = self.call(c"airlinkCall", c"([B)[B", |env, obj, m| {
+    fn konrul_call(&self, line: &str) -> Option<String> {
+        let back = self.call(c"konrulCall", c"([B)[B", |env, obj, m| {
             let l = env.new_bytes(line.as_bytes())?;
             env.utf8(env.call_object(obj, m, &[jvalue::from(l.object())])?.object())
         })?;
@@ -378,7 +378,7 @@ impl Bridge for Android {
         .unwrap_or(false)
     }
 
-    fn stream(&self, reader: gallery_vault::Reader) -> Option<OwnedFd> {
+    fn stream(&self, reader: sergi_vault::Reader) -> Option<OwnedFd> {
         let size = reader.size as i64;
         // (the Kotlin side gives it back through nativeVaultClose as the last reader closes)
         let handle = Box::into_raw(Box::new(reader)) as i64;
@@ -423,7 +423,7 @@ impl Bridge for Android {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeInit(env: *mut JNIEnv, _: jclass, bridge: JObject) {
+pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeInit(env: *mut JNIEnv, _: jclass, bridge: JObject) {
     // SAFETY: the env of this native call.
     let env = unsafe { Env::from_raw(env) };
     let (Some(vm), Some(object)) = (env.vm(), env.new_global(bridge)) else { return };
@@ -432,17 +432,17 @@ pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeInit(env: *mut JN
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeMediaChanged(_: *mut JNIEnv, _: jclass) {
+pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeMediaChanged(_: *mut JNIEnv, _: jclass) {
     super::media_changed();
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeFrontChanged(_: *mut JNIEnv, _: jclass, front: u8) {
+pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeFrontChanged(_: *mut JNIEnv, _: jclass, front: u8) {
     crate::ui::privacy::front_changed(front != 0);
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeRequestResult(
+pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeRequestResult(
     _: *mut JNIEnv,
     _: jclass,
     request: i32,
@@ -453,12 +453,12 @@ pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeRequestResult(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeOpenMedia(_: *mut JNIEnv, _: jclass, id: i64) {
+pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeOpenMedia(_: *mut JNIEnv, _: jclass, id: i64) {
     super::open_requested(super::OpenRequest::Media(id));
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeOpenFile(
+pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeOpenFile(
     env: *mut JNIEnv,
     _: jclass,
     path: JObject,
@@ -472,7 +472,7 @@ pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeOpenFile(
 
 /// Bytes of an encrypted video at `offset`; null if they can't be read.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeVaultRead(
+pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeVaultRead(
     env: *mut JNIEnv,
     _: jclass,
     handle: i64,
@@ -482,15 +482,15 @@ pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeVaultRead(
     // SAFETY: the env of this native call.
     let env = unsafe { Env::from_raw(env) };
     // SAFETY: `stream`'s reader, alive until nativeVaultClose; both come one after the other on one thread.
-    let reader = unsafe { &*(handle as *const gallery_vault::Reader) };
+    let reader = unsafe { &*(handle as *const sergi_vault::Reader) };
     let read = reader.read_at(offset.max(0) as u64, size.max(0) as usize).ok();
     read.and_then(|b| env.new_bytes(&b)).map_or(JObject::null(), |b| b.into_object())
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeVaultClose(_: *mut JNIEnv, _: jclass, handle: i64) {
+pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeVaultClose(_: *mut JNIEnv, _: jclass, handle: i64) {
     // SAFETY: `stream`'s reader, given back once.
-    drop(unsafe { Box::from_raw(handle as *mut gallery_vault::Reader) });
+    drop(unsafe { Box::from_raw(handle as *mut sergi_vault::Reader) });
 }
 
 /// FFmpeg's Java VM, once (plyg-mpv: av_jni_set_java_vm).
@@ -510,15 +510,15 @@ unsafe extern "C" {
     fn __android_log_write(priority: i32, tag: *const std::ffi::c_char, text: *const std::ffi::c_char) -> i32;
 }
 
-/// A line in logcat (tag "gallery", info).
+/// A line in logcat (tag "sergi", info).
 pub fn log(text: &str) {
     let text = std::ffi::CString::new(text.replace('\0', "")).unwrap_or_default();
     // SAFETY: liblog's function with NUL-terminated strings.
-    unsafe { __android_log_write(4, c"gallery".as_ptr(), text.as_ptr()) };
+    unsafe { __android_log_write(4, c"sergi".as_ptr(), text.as_ptr()) };
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeOpenVideo(env: *mut JNIEnv, _: jclass, fd: i32, name: JObject) {
+pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeOpenVideo(env: *mut JNIEnv, _: jclass, fd: i32, name: JObject) {
     // SAFETY: the env of this native call.
     let env = unsafe { Env::from_raw(env) };
     let title = env.utf8(name).unwrap_or_default();
@@ -526,7 +526,7 @@ pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeOpenVideo(env: *m
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_plyg_sergi_GalleryBridge_nativeTransferChanged(env: *mut JNIEnv, _: jclass, id: JObject) {
+pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeTransferChanged(env: *mut JNIEnv, _: jclass, id: JObject) {
     // SAFETY: the env of this native call.
     let env = unsafe { Env::from_raw(env) };
     if let Some(id) = env.utf8(id) {

@@ -5,8 +5,8 @@
 use super::tiles::{ACCENT, TileRow, ToolTile, tint};
 use crate::Res;
 use crate::watermark::draw::{fit, frame_of};
-use gallery_edit::markup::{Pen, Shape, Stroke};
-use gallery_edit::{History, Watermark};
+use sergi_edit::markup::{Pen, Shape, Stroke};
+use sergi_edit::{History, Watermark};
 use kompoz::prelude::*;
 use crate::ui::slider::ValueSlider;
 use kompoz::ui::input::{PointerEventType, PointerInputScope};
@@ -86,7 +86,7 @@ pub fn MarkupOverlay(history: MutableState<History>, ui: MarkupUi, picture: (u32
                             Stroke::new(ui.pen.get(), ui.shape.get(), ui.color.get(), ui.width.get(), ui.opacity.get(), frac(first.position));
                         // what is left after erasing where the finger has been
                         let mut kept = base.strokes.clone();
-                        let show = |stack: gallery_edit::EditStack| {
+                        let show = |stack: sergi_edit::EditStack| {
                             let mut hist = history.get();
                             hist.set_live(stack);
                             history.set(hist);

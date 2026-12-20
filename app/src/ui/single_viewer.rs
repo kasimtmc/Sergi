@@ -1,4 +1,4 @@
-//! A photo another app opened in Gallery that isn't in the library (a file shared from elsewhere): shown alone,
+//! A photo another app opened in Sergi that isn't in the library (a file shared from elsewhere): shown alone,
 //! zoomable, with only Share.
 
 use crate::Res;

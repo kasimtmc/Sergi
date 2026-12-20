@@ -9,10 +9,10 @@ use crate::stickers::Kind;
 use crate::layers::{draw as ldraw, shapes};
 use crate::thumbs::{ThumbState, remember_thumbnail};
 use crate::watermark::draw::{fit, frame_of};
-use gallery_edit::History;
-use gallery_edit::Watermark;
-use gallery_edit::layers::{Blend, Content, Layer, TextFace};
-use gallery_index::{MediaItem, MediaKind};
+use sergi_edit::History;
+use sergi_edit::Watermark;
+use sergi_edit::layers::{Blend, Content, Layer, TextFace};
+use sergi_index::{MediaItem, MediaKind};
 use kompoz::prelude::*;
 use crate::ui::slider::ValueSlider;
 use kompoz::ui::draw::DrawScope;
@@ -827,8 +827,8 @@ pub(super) fn trimmed(img: &::image::RgbaImage) -> Option<::image::RgbaImage> {
 
 /// The photo's subject cut out by the AI (its background gone), kept as a sticker file, laid over the picture.
 fn cut_out(scope: &CoroutineScope, history: &MutableState<History>, ui: &LayerUi, item: MediaItem) {
-    let models = gallery_ai::Models::at(crate::platform::bridge().models_dir());
-    if !models.has(gallery_ai::Feature::Background) {
+    let models = sergi_ai::Models::at(crate::platform::bridge().models_dir());
+    if !models.has(sergi_ai::Feature::Background) {
         ui.error.set(Some(Res::string::layer_cutout_needs_model()));
         return;
     }
@@ -839,8 +839,8 @@ fn cut_out(scope: &CoroutineScope, history: &MutableState<History>, ui: &LayerUi
         let path = item.path.clone();
         let made = with_context_background(Dispatchers::Default, move || async move {
             let img = crate::layers::read(&path, 1600)?;
-            let matte = gallery_ai::background::matte(&models, &img).ok()?;
-            let cut = gallery_ai::background::cut_out(&img, &matte);
+            let matte = sergi_ai::background::matte(&models, &img).ok()?;
+            let cut = sergi_ai::background::cut_out(&img, &matte);
             // (only what is left of it: its see-through margins cropped)
             let cropped = trimmed(&cut)?;
             let dir = crate::platform::bridge().data_dir().join("stickers");

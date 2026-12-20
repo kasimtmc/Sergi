@@ -3,8 +3,8 @@
 
 use crate::Res;
 use crate::platform::bridge;
-use gallery_index::MediaItem;
-use gallery_index::filing::{album_dir, album_name};
+use sergi_index::MediaItem;
+use sergi_index::filing::{album_dir, album_name};
 use kompoz::prelude::*;
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -37,7 +37,7 @@ fn file(items: &[MediaItem], dir: PathBuf, keep: bool, on_done: Rc<dyn Fn()>) {
 /// The albums to choose from (their folder, name, how many), the one of the items asked about last.
 fn choices(konrul: &str) -> Vec<(PathBuf, String, usize)> {
     let shown = SHOWN.with(|s| s.borrow().clone());
-    gallery_index::albums(&shown)
+    sergi_index::albums(&shown)
         .into_iter()
         .filter_map(|a| {
             let dir = album_dir(&shown, a.bucket_id)?;
@@ -61,7 +61,7 @@ pub fn AlbumSheet(items: Rc<Vec<MediaItem>>, keep: bool, on_close: Rc<dyn Fn()>,
         }));
         return;
     }
-    let konrul = string_resource(Res::string::airlink_album());
+    let konrul = string_resource(Res::string::konrul_album());
     let list = remember(|| Rc::new(choices(&konrul)));
     let dismiss = on_close.clone();
     crate::ui::glass::GlassSheet(
@@ -191,11 +191,11 @@ pub fn FillAlbumScreen(items: Arc<[MediaItem]>, name: String) {
     let close = || new_album_state().1.set(None);
     BackHandler(on_back = close);
     let columns = remember(|| mutable_state_of(4u32));
-    let selection = remember(|| mutable_state_of(gallery_index::Selection::default()));
+    let selection = remember(|| mutable_state_of(sergi_index::Selection::default()));
     let key = Arc::as_ptr(&items) as *const u8 as usize;
     let entries = remember_keyed(key, || {
         let fits = |i: &MediaItem| can_file(std::slice::from_ref(i));
-        Rc::new(gallery_index::day_entries(&gallery_index::group_by_day_where(&items, &chrono::Local, fits)))
+        Rc::new(sergi_index::day_entries(&sergi_index::group_by_day_where(&items, &chrono::Local, fits)))
     });
     let chosen: Vec<MediaItem> = {
         let s = selection.get();

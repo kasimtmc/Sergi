@@ -4,8 +4,8 @@
 use super::tiles::ACCENT;
 use crate::Res;
 use crate::ui::slider::ValueSlider;
-use gallery_edit::grade::HUES;
-use gallery_edit::{EditStack, History};
+use sergi_edit::grade::HUES;
+use sergi_edit::{EditStack, History};
 use kompoz::prelude::*;
 use kompoz::ui::draw::DrawScope;
 use kompoz::ui::input::{PointerEventType, PointerInputScope};

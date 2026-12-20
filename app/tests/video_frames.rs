@@ -16,7 +16,7 @@ fn look(jpeg: &Path) -> ((u32, u32), [u8; 3]) {
 
 #[test]
 fn a_frame_is_the_one_at_its_time_fitted_to_its_size() {
-    let dir = std::env::temp_dir().join(format!("gallery-frames-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("sergi-frames-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (red, blue) = (dir.join("red.jpg"), dir.join("blue.jpg"));
     // (on the UI thread as the platform starts: Linux's engine, then the app keeps its frame decoder)

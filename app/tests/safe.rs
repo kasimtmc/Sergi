@@ -3,7 +3,7 @@
 
 use sergi::platform::bridge;
 use sergi::{safe, vault};
-use gallery_index::MediaItem;
+use sergi_index::MediaItem;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -29,18 +29,18 @@ fn files(dir: &Path, ext: &str) -> usize {
 
 #[test]
 fn files_go_in_and_come_back_the_same() {
-    // ($GALLERY_TEST_DIR: kept, to look at it in the app)
-    let keep = std::env::var_os("GALLERY_TEST_DIR");
-    let root = keep.clone().map_or_else(|| std::env::temp_dir().join(format!("gallery-safe-{}", std::process::id())), Into::into);
+    // ($SERGI_TEST_DIR: kept, to look at it in the app)
+    let keep = std::env::var_os("SERGI_TEST_DIR");
+    let root = keep.clone().map_or_else(|| std::env::temp_dir().join(format!("sergi-safe-{}", std::process::id())), Into::into);
     let (pics, home) = (root.join("pics"), root.join("home"));
     let album = pics.join("Gizli");
     std::fs::create_dir_all(&album).unwrap();
     std::fs::create_dir_all(&home).unwrap();
     // SAFETY: the only test of this process, before any other thread reads them.
     unsafe {
-        std::env::set_var("GALLERY_DIR", &pics);
+        std::env::set_var("SERGI_DIR", &pics);
         // (the development vault: on Linux encryption waits for the system's keyring)
-        std::env::set_var("GALLERY_DEV_VAULT", "1");
+        std::env::set_var("SERGI_DEV_VAULT", "1");
         std::env::set_var("HOME", &home);
         std::env::set_var("TMPDIR", &home);
     }
@@ -59,7 +59,7 @@ fn files_go_in_and_come_back_the_same() {
     let sealed = |name: &str| safe::state().items.iter().find(|i| i.path.ends_with(name)).cloned().unwrap();
 
     vault::enter();
-    let code = gallery_vault::new_code().unwrap();
+    let code = sergi_vault::new_code().unwrap();
     assert!(!safe::state().on && safe::turn_on(&code) && safe::state().on);
     assert!(!safe::turn_on(&code), "never over a key in use");
 
@@ -108,7 +108,7 @@ fn files_go_in_and_come_back_the_same() {
     std::fs::write(vault_dir.join("key.txt"), keys.lines().find(|l| l.starts_with("code")).unwrap()).unwrap();
     vault::enter();
     until("the code is asked for", || safe::state().needs_code);
-    assert!(!safe::turn_off() && !safe::recover(&gallery_vault::new_code().unwrap()) && safe::is_code(&code) && safe::recover(&code));
+    assert!(!safe::turn_off() && !safe::recover(&sergi_vault::new_code().unwrap()) && safe::is_code(&code) && safe::recover(&code));
     until("listed with the code", || safe::state().items.len() == 2 && safe::state().job.is_none());
 
     // out: the same bytes, and nothing left behind
@@ -117,6 +117,6 @@ fn files_go_in_and_come_back_the_same() {
     assert_eq!((r.done, r.left, r.why), (2, 0, None));
     assert_eq!(std::fs::read(album.join("iki.mp4")).unwrap(), video);
     assert_eq!(std::fs::read(album.join("hareketli.gif")).unwrap(), GIF);
-    assert!(!safe::state().on && safe::state().items.is_empty() && !gallery_vault::holds_files(&vault_dir));
+    assert!(!safe::state().on && safe::state().items.is_empty() && !sergi_vault::holds_files(&vault_dir));
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -1,6 +1,6 @@
 //! Which items a grid shows: all, the photos, the moving pictures, an album's, the favorites, the videos, the trash, a memory's days.
 
-use gallery_index::{MediaItem, MediaKind};
+use sergi_index::{MediaItem, MediaKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Filter {
@@ -18,7 +18,7 @@ pub enum Filter {
     /// A person's photos (`crate::people`'s key).
     Person(i64),
     /// Where they came from (the albums' kinds): the camera's, screenshots, screen recordings, downloads, the rest.
-    From(gallery_index::source::Source),
+    From(sergi_index::source::Source),
 }
 
 impl Filter {
@@ -34,7 +34,7 @@ impl Filter {
             Filter::Videos => item.kind == MediaKind::Video,
             Filter::Between(from, until) => (from..until).contains(&item.sort_time_ms()),
             Filter::Person(key) => crate::people::has(key, item.id),
-            Filter::From(source) => gallery_index::source::source_of(&item.path) == source,
+            Filter::From(source) => sergi_index::source::source_of(&item.path) == source,
         }
     }
 }

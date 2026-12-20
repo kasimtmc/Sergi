@@ -1,9 +1,9 @@
-//! What Gallery needs of the platform: the library's items, the permission to read them, thumbnails, the cache's
-//! folder. Android's through GalleryBridge (Kotlin, `android.rs`); the desktop's a folder scanned (`desktop.rs`, for
+//! What Sergi needs of the platform: the library's items, the permission to read them, thumbnails, the cache's
+//! folder. Android's through SergiBridge (Kotlin, `android.rs`); the desktop's a folder scanned (`desktop.rs`, for
 //! development until the desktop version has its own index).
 
-use gallery_index::MediaItem;
-use gallery_index::airlink::AirLinkStatus;
+use sergi_index::MediaItem;
+use sergi_index::konrul::KonrulStatus;
 use std::cell::RefCell;
 use std::fs::File;
 use std::os::fd::OwnedFd;
@@ -17,7 +17,7 @@ mod android;
 mod desktop;
 #[cfg(not(target_os = "android"))]
 mod linux_store;
-/// The library's folders on Linux (`$GALLERY_DIR`, else the chosen ones, else Pictures and Videos).
+/// The library's folders on Linux (`$SERGI_DIR`, else the chosen ones, else Pictures and Videos).
 #[cfg(not(target_os = "android"))]
 pub fn library_roots() -> Vec<PathBuf> {
     desktop::roots()
@@ -33,16 +33,16 @@ pub fn test_env() -> (std::sync::MutexGuard<'static, ()>, PathBuf) {
     let guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let base = BASE
         .get_or_init(|| {
-            let base = std::env::temp_dir().join(format!("gallery-test-{}", std::process::id()));
+            let base = std::env::temp_dir().join(format!("sergi-test-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&base);
             std::fs::create_dir_all(base.join("root")).unwrap();
             // (SAFETY: set once, under the lock, before any bridge call of these tests)
             unsafe {
-                std::env::set_var("GALLERY_DIR", base.join("root"));
+                std::env::set_var("SERGI_DIR", base.join("root"));
                 std::env::set_var("XDG_DATA_HOME", base.join("data"));
                 std::env::set_var("XDG_CACHE_HOME", base.join("cache"));
                 // (the development vault off, even where the developer has it on)
-                std::env::remove_var("GALLERY_DEV_VAULT");
+                std::env::remove_var("SERGI_DEV_VAULT");
             }
             base
         })
@@ -64,7 +64,7 @@ pub enum Permission {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Feature {
     /// Sending to a paired device and its settings.
-    AirLink,
+    Konrul,
     /// The system's share sheet.
     Share,
     /// The window's picture blurred in the recent apps.
@@ -83,7 +83,7 @@ pub enum Feature {
 
 impl Feature {
     pub const ALL: [Feature; 8] = [
-        Feature::AirLink,
+        Feature::Konrul,
         Feature::Share,
         Feature::RecentsBlur,
         Feature::PhoneLock,
@@ -133,22 +133,22 @@ pub trait Bridge: Send + Sync {
     fn save_copy(&self, src: &MediaItem, temp: &Path, name: &str) -> Option<i64>;
     /// The edit written over `src` after the system's confirmation; the answer comes as [`request_result`] 104.
     fn overwrite(&self, src: &MediaItem, temp: &Path);
-    /// Shares the photo another app opened in Gallery (by its own uri).
+    /// Shares the photo another app opened in Sergi (by its own uri).
     fn share_opened(&self);
-    /// AirLink's status and paired devices, or `None` if AirLink isn't there (docs/airlink-contract.md).
-    fn airlink_status(&self) -> Option<AirLinkStatus>;
-    /// The items to a computer or phone through AirLink (`None`: AirLink's own choice); its answer comes as request 105.
+    /// Konrul's status and paired devices, or `None` if Konrul isn't there (docs/konrul-contract.md).
+    fn konrul_status(&self) -> Option<KonrulStatus>;
+    /// The items to a computer or phone through Konrul (`None`: Konrul's own choice); its answer comes as request 105.
     fn send_to_device(&self, items: &[MediaItem], device: Option<&str>);
-    /// A send's progress (contract §3a), or `None` if AirLink has no row for it.
-    fn airlink_transfer(&self, id: &str) -> Option<gallery_index::airlink::Transfer>;
-    /// One line of AirLink's local API (API 5) and its answer; `None` when AirLink isn't there.
-    fn airlink_call(&self, _line: &str) -> Option<String> {
+    /// A send's progress (contract §3a), or `None` if Konrul has no row for it.
+    fn konrul_transfer(&self, id: &str) -> Option<sergi_index::konrul::Transfer>;
+    /// One line of Konrul's local API (API 5) and its answer; `None` when Konrul isn't there.
+    fn konrul_call(&self, _line: &str) -> Option<String> {
         None
     }
     fn cancel_transfer(&self, id: &str);
-    /// What Gallery shows now (AirLink's fling asks for it).
+    /// What Sergi shows now (Konrul's fling asks for it).
     fn set_shown(&self, shown: &[Shown]);
-    /// Opens the item in another app (a video in the system's player until Gallery has its own).
+    /// Opens the item in another app (a video in the system's player until Sergi has its own).
     fn open_external(&self, item: &MediaItem);
     /// A video's edited copy (from `start_ms` to `end_ms`, turned `rotation` degrees more, without sound if `mute`),
     /// put next to it under `name`, without re-encoding: its id, or none (a format that can't be written, a
@@ -178,7 +178,7 @@ pub trait Bridge: Send + Sync {
     fn device_name(&self) -> Option<(String, String)> {
         None
     }
-    /// Whether Gallery left the front for something of the system's it opened itself (a delete's question, the share
+    /// Whether Sergi left the front for something of the system's it opened itself (a delete's question, the share
     /// sheet, a permission).
     fn system_screen_open(&self) -> bool {
         false
@@ -221,7 +221,7 @@ pub trait Bridge: Send + Sync {
         false
     }
     /// A descriptor that reads an encrypted video's content, opened piece by piece as it is read.
-    fn stream(&self, _reader: gallery_vault::Reader) -> Option<OwnedFd> {
+    fn stream(&self, _reader: sergi_vault::Reader) -> Option<OwnedFd> {
         None
     }
 }
@@ -234,12 +234,12 @@ pub enum Original {
     Unknown,
 }
 
-/// A line in the platform's log (Android: logcat, tag "gallery"; elsewhere stderr).
+/// A line in the platform's log (Android: logcat, tag "sergi"; elsewhere stderr).
 pub fn log(text: &str) {
     #[cfg(target_os = "android")]
     android::log(text);
     #[cfg(not(target_os = "android"))]
-    eprintln!("gallery: {text}");
+    eprintln!("sergi: {text}");
 }
 
 /// Before the first video player: Android gives FFmpeg the Java VM (MediaCodec decoding, the video output).
@@ -277,20 +277,20 @@ thread_local! {
     static ON_CHANGE: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
 }
 
-/// An item Gallery shows, for AirLink's fling.
+/// An item Sergi shows, for Konrul's fling.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shown {
     Media(MediaItem),
-    /// A file of Gallery's own (another app's photo opened here).
+    /// A file of Sergi's own (another app's photo opened here).
     File { path: PathBuf, mime: String },
 }
 
 thread_local! {
-    /// What was last told to AirLink as shown (a screen over another puts it back as it closes).
+    /// What was last told to Konrul as shown (a screen over another puts it back as it closes).
     static SHOWN: RefCell<Vec<Shown>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Tells AirLink what Gallery shows now (and keeps it: [`shown_now`]).
+/// Tells Konrul what Sergi shows now (and keeps it: [`shown_now`]).
 pub fn set_shown(shown: &[Shown]) {
     // (an encrypted item has no file to send)
     let shown = shown.iter().filter(|s| !matches!(s, Shown::Media(i) if crate::safe::is_sealed(i))).cloned().collect();
@@ -298,7 +298,7 @@ pub fn set_shown(shown: &[Shown]) {
     tell_shown();
 }
 
-/// Tells AirLink what is shown, or nothing while the hidden albums' lock is over it.
+/// Tells Konrul what is shown, or nothing while the hidden albums' lock is over it.
 pub fn tell_shown() {
     if crate::vault::area() == crate::vault::Area::Locked {
         bridge().set_shown(&[]);
@@ -307,21 +307,21 @@ pub fn tell_shown() {
     }
 }
 
-/// What was last told to AirLink as shown.
+/// What was last told to Konrul as shown.
 pub fn shown_now() -> Vec<Shown> {
     SHOWN.with(|s| s.borrow().clone())
 }
 
 /// The rows the Kotlin side's `setShown` takes.
 pub fn shown_rows(shown: &[Shown]) -> String {
-    let clean = gallery_index::clean_field;
+    let clean = sergi_index::clean_field;
     shown
         .iter()
         .map(|s| match s {
             Shown::Media(i) => format!(
                 "M\t{}\t{}\t{}\t{}\n",
                 i.id,
-                if i.kind == gallery_index::MediaKind::Video { 'V' } else { 'I' },
+                if i.kind == sergi_index::MediaKind::Video { 'V' } else { 'I' },
                 clean(&i.mime),
                 clean(i.path.rsplit('/').next().unwrap_or_default())
             ),
@@ -335,7 +335,7 @@ pub fn shown_rows(shown: &[Shown]) -> String {
         .collect()
 }
 
-/// Another app asked Gallery to show something.
+/// Another app asked Sergi to show something.
 #[derive(Clone, Debug, PartialEq)]
 pub enum OpenRequest {
     /// One of the library's items.
@@ -459,12 +459,12 @@ thread_local! {
     static ON_TRANSFER: RefCell<OnTransfer> = const { RefCell::new(None) };
 }
 
-/// Told when a send through AirLink changed (its transfer id).
+/// Told when a send through Konrul changed (its transfer id).
 pub fn set_on_transfer_changed(f: impl Fn(String) + 'static) {
     ON_TRANSFER.with(|c| *c.borrow_mut() = Some(Box::new(f)));
 }
 
-/// On the UI thread: AirLink's transfer `id` changed.
+/// On the UI thread: Konrul's transfer `id` changed.
 pub fn transfer_changed(id: String) {
     ON_TRANSFER.with(|c| {
         if let Some(f) = c.borrow().as_ref() {
@@ -490,6 +490,6 @@ pub fn media_changed() {
 pub fn action_rows(items: &[MediaItem]) -> String {
     items
         .iter()
-        .map(|i| format!("{}\t{}\n", i.id, if i.kind == gallery_index::MediaKind::Video { 'V' } else { 'I' }))
+        .map(|i| format!("{}\t{}\n", i.id, if i.kind == sergi_index::MediaKind::Video { 'V' } else { 'I' }))
         .collect()
 }

@@ -11,7 +11,7 @@ use crate::ui::filter::Filter;
 use crate::ui::photos::{FilteredGrid, OnOpen};
 use crate::ui::settings::{Heading, Item, Toggle};
 use crate::vault::{self, Guard, Try};
-use gallery_index::{Album, MediaItem, albums};
+use sergi_index::{Album, MediaItem, albums};
 use kompoz::prelude::*;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -475,7 +475,7 @@ fn FileSettings(guard: Guard, away: Arc<[MediaItem]>, page: MutableState<Page>) 
 /// Before encrypting starts: what it means, and the recovery code, whose last group is typed to show it was kept.
 #[kompozable]
 fn Encrypt(files: Vec<MediaItem>, on_done: Rc<dyn Fn()>) {
-    let code = remember(|| gallery_vault::new_code().unwrap_or_default());
+    let code = remember(|| sergi_vault::new_code().unwrap_or_default());
     let typed = remember(|| mutable_state_of(String::new()));
     let failed = remember(|| mutable_state_of(false));
     let clipboard = LocalClipboardManager.current();
@@ -509,7 +509,7 @@ fn Encrypt(files: Vec<MediaItem>, on_done: Rc<dyn Fn()>) {
             // (read as a whole code: the same letters may be typed several ways)
             let last = code.len().saturating_sub(5);
             let same = !code.is_empty()
-                && gallery_vault::normal_code(&format!("{}{}", &code[..last], typed.get())) == gallery_vault::normal_code(&code);
+                && sergi_vault::normal_code(&format!("{}{}", &code[..last], typed.get())) == sergi_vault::normal_code(&code);
             let (code, files, failed2, on_done) = (code.clone(), files.clone(), failed.clone(), on_done.clone());
             Button(
                 on_click = move || {
@@ -557,7 +557,7 @@ fn EnterCode(open: Rc<dyn Fn(&str) -> bool>) {
             }
             let (code, wrong, open) = (typed.get(), wrong.clone(), open.clone());
             Button(
-                enabled = gallery_vault::normal_code(&code).is_some(),
+                enabled = sergi_vault::normal_code(&code).is_some(),
                 on_click = move || wrong.set(!open(&code)),
                 modifier = Modifier.fill_max_width(),
                 content = || Text(string_resource(Res::string::hidden_unlock())),
@@ -613,7 +613,7 @@ pub fn KeepSecret() {
 }
 
 /// The lock: the PIN's pad, or the phone's prompt (shown by itself once, then by its button). `give_up`: back to
-/// Gallery's other screens.
+/// Sergi's other screens.
 #[kompozable]
 pub fn LockScreen(give_up: Rc<dyn Fn()>) {
     let g = give_up.clone();

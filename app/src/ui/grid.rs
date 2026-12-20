@@ -3,7 +3,7 @@
 
 use crate::thumbs::{ThumbState, remember_thumbnail};
 use crate::ui::labels::header_text;
-use gallery_index::{GridEntry, MediaItem, MediaKind, Selection, next_columns};
+use sergi_index::{GridEntry, MediaItem, MediaKind, Selection, next_columns};
 use kompoz::coil::ImageData;
 use kompoz::prelude::*;
 use kompoz::ui::draw::ContentDrawScope;
@@ -73,7 +73,7 @@ pub fn MediaGrid(
     let fr = focus_requester.clone();
     // (when it is what is on screen: not under the viewer or another screen; again when they close)
     let shown = take_focus
-        && gallery_index::wide::is_wide(crate::ui::rail::window_width_dp())
+        && sergi_index::wide::is_wide(crate::ui::rail::window_width_dp())
         && crate::ui::root::on_top(crate::ui::root::LocalLayer.current())
         && crate::ui::flight::away().is_none();
     LaunchedEffect(shown, async move {
@@ -189,14 +189,14 @@ pub fn MediaGrid(
                 _ => None,
             };
             let moved = match e.key {
-                Key::DirectionLeft => Some(gallery_index::wide::Key::Left),
-                Key::DirectionRight => Some(gallery_index::wide::Key::Right),
-                Key::DirectionUp => Some(gallery_index::wide::Key::Up),
-                Key::DirectionDown => Some(gallery_index::wide::Key::Down),
-                Key::MoveHome => Some(gallery_index::wide::Key::Home),
-                Key::MoveEnd => Some(gallery_index::wide::Key::End),
-                Key::PageUp => Some(gallery_index::wide::Key::PageUp),
-                Key::PageDown => Some(gallery_index::wide::Key::PageDown),
+                Key::DirectionLeft => Some(sergi_index::wide::Key::Left),
+                Key::DirectionRight => Some(sergi_index::wide::Key::Right),
+                Key::DirectionUp => Some(sergi_index::wide::Key::Up),
+                Key::DirectionDown => Some(sergi_index::wide::Key::Down),
+                Key::MoveHome => Some(sergi_index::wide::Key::Home),
+                Key::MoveEnd => Some(sergi_index::wide::Key::End),
+                Key::PageUp => Some(sergi_index::wide::Key::PageUp),
+                Key::PageDown => Some(sergi_index::wide::Key::PageDown),
                 _ => None,
             };
             if let Some(k) = moved {
@@ -204,7 +204,7 @@ pub fn MediaGrid(
                 let cell = info.visible_items_info().first().map_or(1, |i| i.size().height.max(1));
                 let page = (info.viewport_size().height / cell).max(1) as u32;
                 let old = focus.get();
-                let to = gallery_index::wide::move_focus(old.unwrap_or(usize::MAX), k, &entries, n, page);
+                let to = sergi_index::wide::move_focus(old.unwrap_or(usize::MAX), k, &entries, n, page);
                 let Some(x) = item_of(to) else { return true };
                 focus.set(Some(to));
                 if e.is_shift_pressed() {
@@ -302,7 +302,7 @@ pub fn MediaGrid(
             let (Some(a), Some(b)) = (cell_at_point(&grid, start, n, before, w), cell_at_point(&grid, end, n, before, w)) else { return };
             // (what was selected before the box, and what it covers)
             let mut sel = box_before.get();
-            for i in gallery_index::wide::cells_in_box(&entries, n, a, b) {
+            for i in sergi_index::wide::cells_in_box(&entries, n, a, b) {
                 if let GridEntry::Item(x) = entries[i]
                     && !sel.contains(items[x].id)
                 {
@@ -545,7 +545,7 @@ fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, focused
             }
             if video {
                 Text(
-                    gallery_index::cell_length(duration),
+                    sergi_index::cell_length(duration),
                     color = Color::White,
                     style = MaterialTheme::typography().label_small,
                     modifier = Modifier.align(Alignment::TopEnd).padding(4.dp()),
@@ -712,7 +712,7 @@ pub(crate) fn click_effect(sel: &Selection, id: i64, order: &[i64], ctrl: bool, 
     Click::Select(s)
 }
 
-/// The grid's (row, column) under `at` (the grid's own px), its rows those of [`gallery_index::wide`] (a header a row
+/// The grid's (row, column) under `at` (the grid's own px), its rows those of [`sergi_index::wide`] (a header a row
 /// of its own): from what is laid out, a point above or below it taken to the nearest row.
 fn cell_at_point(state: &LazyGridState, at: Offset, columns: u32, before: i32, width: f32) -> Option<(usize, usize)> {
     let infos = state.layout_info().visible_items_info();

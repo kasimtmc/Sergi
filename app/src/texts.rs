@@ -1,10 +1,10 @@
-//! Text recognition's index: every photo's text (gallery-ai's PP-OCRv5), read once in the background from a 1280 px
+//! Text recognition's index: every photo's text (sergi-ai's PP-OCRv5), read once in the background from a 1280 px
 //! picture of it (made for the reading, not kept), kept on disk (`texts.tsv`: id, change time, text) and in memory;
 //! search finds a photo by its words ("fatura", "seker" for "Şeker").
 
 use crate::platform::bridge;
-use gallery_ai::{Feature, Models};
-use gallery_index::{MediaItem, MediaKind};
+use sergi_ai::{Feature, Models};
+use sergi_index::{MediaItem, MediaKind};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -116,7 +116,7 @@ fn index() -> &'static Index {
         let texts = std::fs::read_to_string(file()).map(|f| parse(&f)).unwrap_or_default();
         let index: &'static Index =
             Box::leak(Box::new(Index { items: Mutex::new((Arc::from(Vec::new()), false)), wake: Condvar::new(), texts: Mutex::new(texts) }));
-        std::thread::Builder::new().name("gallery-texts".into()).spawn(move || work(index)).expect("text index worker");
+        std::thread::Builder::new().name("sergi-texts".into()).spawn(move || work(index)).expect("text index worker");
         index
     })
 }
@@ -146,9 +146,9 @@ pub fn find(query: &str) -> Vec<i64> {
 
 /// The photo's text, read now from the photo itself (the viewer's): on a worker.
 pub fn read_now(item: &MediaItem) -> Result<String, String> {
-    let img = gallery_edit::load_oriented(Path::new(&item.path)).map_err(|e| e.to_string())?;
-    let lines = gallery_ai::text::read(&models(), &img).map_err(|e| e.to_string())?;
-    Ok(gallery_ai::text::joined(&lines))
+    let img = sergi_edit::load_oriented(Path::new(&item.path)).map_err(|e| e.to_string())?;
+    let lines = sergi_ai::text::read(&models(), &img).map_err(|e| e.to_string())?;
+    Ok(sergi_ai::text::joined(&lines))
 }
 
 fn save(texts: &Texts) {
@@ -190,7 +190,7 @@ fn work(index: &'static Index) {
             let text = if bridge().thumbnail(item, READ_SIZE, &tmp)
                 && let Ok(img) = ::image::open(&tmp)
             {
-                gallery_ai::text::read(&models, &img.to_rgba8()).map(|l| gallery_ai::text::joined(&l)).unwrap_or_default()
+                sergi_ai::text::read(&models, &img.to_rgba8()).map(|l| sergi_ai::text::joined(&l)).unwrap_or_default()
             } else {
                 String::new()
             };

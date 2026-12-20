@@ -1,10 +1,10 @@
-//! A send through AirLink while it runs (contract §3a): the file, how many, a progress bar (waiting for the other
+//! A send through Konrul while it runs (contract §3a): the file, how many, a progress bar (waiting for the other
 //! device to accept first, if it asks); then "sent" or why it
 //! failed, for a few seconds.
 
 use crate::Res;
 use crate::platform::bridge;
-use gallery_index::airlink::{Transfer, TransferState};
+use sergi_index::konrul::{Transfer, TransferState};
 use kompoz::prelude::*;
 
 #[kompozable]

@@ -3,7 +3,7 @@
 
 use crate::Res;
 use crate::platform::bridge;
-use gallery_index::MediaItem;
+use sergi_index::MediaItem;
 use kompoz::prelude::*;
 use kompoz::ui::draw::BlurType;
 use std::rc::Rc;
@@ -26,14 +26,14 @@ fn Action(icon: ImageVector, label: String, on_click: Rc<dyn Fn()>, #[default(Co
 pub fn SelectionBar(
     items: Vec<MediaItem>,
     in_trash: bool,
-    airlink: Option<gallery_index::airlink::AirLinkStatus>,
+    konrul: Option<sergi_index::konrul::KonrulStatus>,
     on_done: Rc<dyn Fn()>,
     #[default(Modifier)] modifier: Modifier,
 ) {
     let n = items.len() as i32;
     let picking = remember(|| mutable_state_of(false));
     if picking.get()
-        && let Some(status) = airlink.clone()
+        && let Some(status) = konrul.clone()
     {
         let (p, d) = (picking.clone(), on_done.clone());
         crate::ui::send::DeviceSheet(status, items.clone(), Rc::new(move || {
@@ -113,8 +113,8 @@ pub fn SelectionBar(
                                 d();
                             }), modifier = Modifier.weight(1.0));
                         }
-                        if crate::ui::send::can_send(&airlink) {
-                            let (it, st, p) = (items.clone(), airlink.clone(), picking.clone());
+                        if crate::ui::send::can_send(&konrul) {
+                            let (it, st, p) = (items.clone(), konrul.clone(), picking.clone());
                             Action(Icons::AutoMirrored::Filled::Send(), string_resource(Res::string::send_to_device()), Rc::new(move || {
                                 let p = p.clone();
                                 crate::ui::send::send(&st, &it, &move || p.set(true));
@@ -195,12 +195,12 @@ fn DeleteSealed(items: Rc<Vec<MediaItem>>, asking: MutableState<bool>, on_done: 
     );
 }
 
-/// The viewer's bar for the item on screen: share, edit, favorite, delete and more (details, AirLink, read text, set
+/// The viewer's bar for the item on screen: share, edit, favorite, delete and more (details, Konrul, read text, set
 /// as, open with); in the trash: restore, delete forever.
 #[kompozable]
 pub fn ViewerBar(
     item: MediaItem,
-    airlink: Option<gallery_index::airlink::AirLinkStatus>,
+    konrul: Option<sergi_index::konrul::KonrulStatus>,
     on_edit: Rc<dyn Fn(MediaItem)>,
     on_info: Rc<dyn Fn()>,
     #[default(Modifier)] modifier: Modifier,
@@ -221,7 +221,7 @@ pub fn ViewerBar(
         crate::ui::text_sheet::TextSheet(item.clone(), Rc::new(move || r.set(false)));
     }
     if picking.get()
-        && let Some(status) = airlink.clone()
+        && let Some(status) = konrul.clone()
     {
         let p = picking.clone();
         crate::ui::send::DeviceSheet(status, vec![item.clone()], Rc::new(move || p.set(false)));
@@ -254,7 +254,7 @@ pub fn ViewerBar(
                 let a = a.clone();
                 Action(Icons::Outlined::Share(), string_resource(Res::string::share()), Rc::new(move || bridge().share(&a)), tint = ink);
             }
-            if item.kind != gallery_index::MediaKind::Video || bridge().has(crate::platform::Feature::VideoEditing) {
+            if item.kind != sergi_index::MediaKind::Video || bridge().has(crate::platform::Feature::VideoEditing) {
                 let (edit, it) = (on_edit.clone(), item.clone());
                 Action(Icons::Outlined::Edit(), string_resource(Res::string::edit()), Rc::new(move || edit(it.clone())), tint = ink);
             }
@@ -265,8 +265,8 @@ pub fn ViewerBar(
                 tint = ink,
             );
             Action(Icons::Outlined::Delete(), string_resource(Res::string::delete()), Rc::new(move || bridge().trash(&c, true)), tint = ink);
-            // more: details, AirLink, set as, open with
-            let (m, info, it, st, p, rd) = (menu.clone(), on_info.clone(), item.clone(), airlink.clone(), picking.clone(), reading.clone());
+            // more: details, Konrul, set as, open with
+            let (m, info, it, st, p, rd) = (menu.clone(), on_info.clone(), item.clone(), konrul.clone(), picking.clone(), reading.clone());
             let fl = filing.clone();
             Box(content = move || {
                 let m1 = m.clone();
@@ -304,7 +304,7 @@ pub fn ViewerBar(
                                 },
                             );
                         }
-                        if it.kind == gallery_index::MediaKind::Image {
+                        if it.kind == sergi_index::MediaKind::Image {
                             let (rd, m7) = (rd.clone(), m7.clone());
                             DropdownMenuItem(
                                 text = || Text(string_resource(Res::string::text_read())),
@@ -315,7 +315,7 @@ pub fn ViewerBar(
                                 },
                             );
                         }
-                        if it.kind == gallery_index::MediaKind::Image && bridge().has(crate::platform::Feature::SetAs) {
+                        if it.kind == sergi_index::MediaKind::Image && bridge().has(crate::platform::Feature::SetAs) {
                             let (it, m5) = (it.clone(), m5.clone());
                             DropdownMenuItem(
                                 text = || Text(string_resource(Res::string::set_as())),

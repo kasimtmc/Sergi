@@ -1,7 +1,7 @@
 //! How the grid's headers and cells word dates and lengths, in the UI's language.
 
 use crate::Res;
-use gallery_index::{DayLabel, GridEntry, day_label, format_duration};
+use sergi_index::{DayLabel, GridEntry, day_label, format_duration};
 use kompoz::prelude::*;
 
 /// Today in the device's time zone.

@@ -1,4 +1,4 @@
-//! Gallery as a desktop (or web) program: one window showing the app.
+//! Sergi as a desktop (or web) program: one window showing the app.
 //!
 //! ```text
 //! cargo run
@@ -9,8 +9,8 @@ use kompoz::prelude::*;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    // `gallery <photo>`: the photo shown alone, as another app's "open with" does on Android.
-    // (a video: Gallery's player)
+    // `sergi <photo>`: the photo shown alone, as another app's "open with" does on Android.
+    // (a video: Sergi's player)
     if let Some(path) = std::env::args().nth(1) {
         let video = [".mp4", ".mkv", ".webm", ".avi", ".mov", ".wmv", ".flv", ".m4v"]
             .iter()

@@ -1,4 +1,4 @@
-//! Gallery: plyGround's photo and video gallery. Its UI (KompozR), shown by the desktop's program (main.rs) and by
+//! Sergi: plyGround's photo and video gallery. Its UI (KompozR), shown by the desktop's program (main.rs) and by
 //! Android's activity (`android_app!`: the library Android loads).
 
 #![allow(non_snake_case)]
@@ -6,7 +6,7 @@
 pub mod downloads;
 pub mod duplicates;
 pub mod gfonts;
-pub mod airlink;
+pub mod konrul;
 pub mod collage;
 pub mod layers;
 pub mod lock;

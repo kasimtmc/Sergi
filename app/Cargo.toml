@@ -9,11 +9,11 @@ publish.workspace = true
 
 [dependencies]
 kompoz.workspace = true
-gallery-index = { path = "../crates/gallery-index" }
-gallery-vault = { path = "../crates/gallery-vault" }
+sergi-index = { path = "../crates/sergi-index" }
+sergi-vault = { path = "../crates/sergi-vault" }
 plyg-mpv = { path = "../crates/plyg-mpv" }
-gallery-edit = { path = "../crates/gallery-edit" }
-gallery-ai = { path = "../crates/gallery-ai" }
+sergi-edit = { path = "../crates/sergi-edit" }
+sergi-ai = { path = "../crates/sergi-ai" }
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 # A downloaded model's SHA-256.
