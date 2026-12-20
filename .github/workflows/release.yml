@@ -100,7 +100,8 @@ jobs:
           key: flatpak-freedesktop
       - name: Package
         working-directory: KompozR
-        run: cargo xtask package linux --manifest-path ../Sergi/app/Cargo.toml --flatpak --deb --rpm --aur --out ../dist
+        # (the AUR's PKGBUILD written without makepkg, which Ubuntu hasn't: --aur would want it)
+        run: cargo xtask package linux --manifest-path ../Sergi/app/Cargo.toml --flatpak --deb --rpm --out ../dist
       - name: The files
         run: |
           version=$(cat Sergi/VERSION)
