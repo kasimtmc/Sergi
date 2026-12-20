@@ -490,12 +490,11 @@ fn TopBar(item: Option<MediaItem>, on_back: Rc<dyn Fn()>) {
         Some(i) => full_date(i.sort_time_ms()),
         None => (String::new(), String::new()),
     };
-    // "19:45 | Türkiye, Çorum" (the place once known)
+    // "13 Aralık, 2026  23:31" (the time smaller) over "IMG_1234.jpg  |  Malta, Ħal Għargħur" (the place once
+    // known), the name scrolling when it doesn't fit
     let _ = crate::places::version();
-    let time = match item.as_ref().and_then(|i| crate::places::place_of(i.id)) {
-        Some(p) => format!("{time}  |  {}", crate::places::label(&p)),
-        None => time,
-    };
+    let place = item.as_ref().and_then(|i| crate::places::place_of(i.id)).map(|p| crate::places::label(&p));
+    let under = item.as_ref().map(|i| name_line(&i.path, place.as_deref())).unwrap_or_default();
     Row(
         modifier = Modifier
             .fill_max_width()
@@ -519,12 +518,43 @@ fn TopBar(item: Option<MediaItem>, on_back: Rc<dyn Fn()>) {
             Column(
                 modifier = Modifier.weight(1.0).padding_sides(start = 8.dp()),
                 content = move || {
-                    Text(date.clone(), color = MaterialTheme::color_scheme().on_surface, style = MaterialTheme::typography().headline_small, max_lines = 1);
-                    Text(time.clone(), color = MaterialTheme::color_scheme().on_surface_variant, style = MaterialTheme::typography().body_medium);
+                    let (date, time) = (date.clone(), time.clone());
+                    Row(
+                        content = move || {
+                            Text(date.clone(), modifier = Modifier.align_by_baseline(), color = MaterialTheme::color_scheme().on_surface, font_size = DATE_SP.sp(), max_lines = 1);
+                            Text(
+                                time.clone(),
+                                modifier = Modifier.align_by_baseline().padding_sides(start = 8.dp()),
+                                color = MaterialTheme::color_scheme().on_surface,
+                                font_size = (DATE_SP * TIME_SHARE).sp(),
+                                max_lines = 1,
+                            );
+                        },
+                    );
+                    Text(
+                        under.clone(),
+                        modifier = Modifier.basic_marquee(iterations = i32::MAX),
+                        color = MaterialTheme::color_scheme().on_surface_variant,
+                        style = MaterialTheme::typography().body_medium,
+                        max_lines = 1,
+                    );
                 },
             );
         },
     );
+}
+
+/// The top bar's date, and its time beside it at this share of the date's size.
+const DATE_SP: f32 = 18.0;
+const TIME_SHARE: f32 = 0.7;
+
+/// The top bar's second line: the file's name (its extension too), with the place once known.
+fn name_line(path: &str, place: Option<&str>) -> String {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    match place {
+        Some(p) => format!("{name}  |  {p}"),
+        None => name.to_string(),
+    }
 }
 
 /// An item's thumbnail where the item will be.
@@ -756,6 +786,13 @@ fn wheel_zoom(dy: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_files_name_under_the_date_its_time_smaller() {
+        assert_eq!(name_line("/storage/emulated/0/DCIM/Camera/IMG_1234.jpg", None), "IMG_1234.jpg");
+        assert_eq!(name_line("/home/k/Pictures/deniz.mp4", Some("Malta, Ħal Għargħur")), "deniz.mp4  |  Malta, Ħal Għargħur");
+        assert!((DATE_SP * TIME_SHARE - 12.6).abs() < 1e-4);
+    }
 
     #[test]
     fn a_notch_zooms_by_a_quarter_a_touchpad_by_its_share() {
