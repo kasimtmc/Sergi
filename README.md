@@ -72,9 +72,9 @@ local copy through a `[patch]` in your own `.cargo/config.toml`), and for Androi
 
 ```bash
 cargo test --workspace
-cargo run -p gallery                      # desktop, for development: shows ~/Pictures (or $GALLERY_DIR)
-cargo run -p gallery -- photo.jpg         # one photo, as "open with" does
-cargo ndk -t arm64-v8a --platform 30 rustc -p gallery --lib --crate-type cdylib --profile android
+cargo run -p sergi                      # desktop, for development: shows ~/Pictures (or $GALLERY_DIR)
+cargo run -p sergi -- photo.jpg         # one photo, as "open with" does
+cargo ndk -t arm64-v8a --platform 30 rustc -p sergi --lib --crate-type cdylib --profile android
 cd android && ./gradlew installDebug      # on the phone
 ```
 

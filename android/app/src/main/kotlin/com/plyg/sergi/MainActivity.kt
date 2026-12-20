@@ -5,7 +5,7 @@ import android.content.IntentSender
 import android.os.Bundle
 import dev.kompozr.KompozActivity
 
-/** Gallery's activity: drawn by KompozR (libgallery.so); GalleryBridge is what the Rust side calls for Android's media. */
+/** Gallery's activity: drawn by KompozR (libsergi.so); GalleryBridge is what the Rust side calls for Android's media. */
 class MainActivity : KompozActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

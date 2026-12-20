@@ -1,8 +1,8 @@
 //! The hidden albums behind the phone's own lock (KompozR's authentication prompt), and the window kept out of
 //! screenshots while they are open: one test, since the app's state is one for the process.
 
-use gallery::settings::{self, LockWith};
-use gallery::{lock, vault};
+use sergi::settings::{self, LockWith};
+use sergi::{lock, vault};
 use kompoz::prelude::*;
 use kompoz::test::KompozTestRule;
 use kompoz::ui::authentication::{
@@ -44,9 +44,9 @@ impl PlatformCallbacks for Prompt {
 #[kompozable]
 fn Hidden() {
     lock::Watch();
-    gallery::ui::hidden::KeepSecret();
+    sergi::ui::hidden::KeepSecret();
     if vault::area() == vault::Area::Asking {
-        gallery::ui::hidden::LockScreen(Rc::new(vault::leave));
+        sergi::ui::hidden::LockScreen(Rc::new(vault::leave));
     }
 }
 

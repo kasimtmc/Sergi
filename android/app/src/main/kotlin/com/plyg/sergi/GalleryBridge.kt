@@ -17,7 +17,7 @@ import java.io.File
 /**
  * What the Rust side (app/src/android/) calls for Android's media: the library's rows, the permission, thumbnails.
  * Text crosses as UTF-8 byte arrays (KompozR's way). The natives are `Java_com_plyg_sergi_GalleryBridge_*`
- * exports of libgallery.so.
+ * exports of libsergi.so.
  */
 object GalleryBridge {
     private lateinit var activity: Activity
