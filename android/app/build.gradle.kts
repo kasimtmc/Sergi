@@ -80,6 +80,7 @@ android {
 
 dependencies {
     implementation(project(":kompoz"))
+    implementation(project(":kompoz-authentication"))
     // ONNX Runtime (Microsoft's, MIT): only its libonnxruntime.so, taken out of the AAR (`ortJniLibs` below). The
     // AAR itself isn't a dependency: it would add the INTERNET permission and a telemetry initializer.
     onnxruntime("com.microsoft.onnxruntime:onnxruntime-android:1.32.0@aar")

@@ -545,7 +545,11 @@ there is no MediaStore to ask.
   Sergi's own PIN, and the AppImage. What's left of Linux waits on KompozR (the list under [Linux](#linux)).
 
 **Waiting on KompozR**
-- Linux's remaining pieces, listed under [Linux](#linux), most of them in KompozR's stage 19.
+- On KompozR 0.4.0 now (its libraries are features of `kompoz`: Sergi takes `material3`, `resources`, `icons-filled`,
+  `icons-outlined`, `coil`, `zoomable`, `media`, `media-codecs` and `authentication`). Linux's remaining pieces, listed
+  under [Linux](#linux), are in 0.4.0 and come next.
+- The phone's video engine: in 0.4.0 its Kotlin side moved into the module that brings ExoPlayer, which Sergi doesn't
+  take; KompozR is splitting it out.
 
 **Next**
 - Later: heavy AI work sent to the user's own computer.
@@ -554,7 +558,7 @@ there is no MediaStore to ask.
 - Done: the PIN's salt from the system's random numbers (`getrandom`, as the vault does), not from std's hasher seeds;
   the vault's format tested against broken files (empty, cut short at many lengths, a bit changed anywhere in the start,
   impossible lengths); every test that reads the platform's environment checked to take the test lock (they all do).
-- KompozR comes from its Git repository at a release tag (`git` + `tag = "v0.2.0"`, kompoz and kompoz-platform
+- KompozR comes from its Git repository at a release tag (`git` + `tag = "v0.4.0"`, kompoz and kompoz-platform
   alike), not from a path on my disk. My local KompozR is used through a `[patch."https://github.com/kasimtmc/KompozR"]`
   in `.cargo/config.toml`, which is no longer in the repository (each developer's own, with the `kompoz` alias);
   with the patch on, Cargo writes the local crates into `Cargo.lock`, so that change is not committed.

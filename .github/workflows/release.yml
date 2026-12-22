@@ -17,9 +17,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # KompozR's packager (its xtask) at the tag that makes the .deb, the .rpm and the AUR's package; the app itself
-  # builds with the KompozR its Cargo.toml names.
-  KOMPOZR_PACKAGER: v0.3.0
+  # KompozR's packager (its xtask, which runs the kompoz tool it pins) at the tag that makes the .deb, the .rpm and
+  # the AUR's package; the app itself builds with the KompozR its Cargo.toml names.
+  KOMPOZR_PACKAGER: v0.4.0
 
 jobs:
   android:
@@ -101,7 +101,9 @@ jobs:
       - name: Package
         working-directory: KompozR
         # (the AUR's PKGBUILD written without makepkg, which Ubuntu hasn't: --aur would want it)
-        run: cargo xtask package linux --manifest-path ../Sergi/app/Cargo.toml --flatpak --deb --rpm --out ../dist
+        run: |
+          cargo xtask tool install
+          cargo xtask package linux --manifest-path ../Sergi/app/Cargo.toml --flatpak --deb --rpm --out ../dist
       - name: The files
         run: |
           version=$(cat Sergi/VERSION)

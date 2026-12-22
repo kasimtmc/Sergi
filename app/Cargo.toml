@@ -8,7 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-kompoz.workspace = true
+kompoz = { workspace = true, features = ["material3", "resources", "icons-filled", "icons-outlined", "coil", "zoomable", "media", "media-codecs", "authentication"] }
 sergi-index = { path = "../crates/sergi-index" }
 sergi-vault = { path = "../crates/sergi-vault" }
 plyg-mpv = { path = "../crates/plyg-mpv" }

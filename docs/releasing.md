@@ -9,8 +9,8 @@ a draft pre-release with every file; I check it and publish it by hand.
 | `linux` | Ubuntu 24.04 | `sergi-<v>-linux-x86_64` `.tar.gz`, `.AppImage`, `.flatpak`, `.deb`, `.rpm`, and `sergi-<v>-PKGBUILD` |
 | `release` | Ubuntu 24.04 | the draft release with the files and `SHA256SUMS` |
 
-The Linux files are made by KompozR's packager (`cargo xtask package linux`) at the tag `KOMPOZR_PACKAGER` names in
-the workflow; the app builds with the KompozR its `Cargo.toml` names. It runs on Ubuntu 24.04 because ONNX Runtime's
+The Linux files are made by KompozR's packager (`cargo xtask package linux`, which runs the `kompoz` tool KompozR pins;
+`cargo xtask tool install` installs it) at the tag `KOMPOZR_PACKAGER` names in the workflow; the app builds with the KompozR its `Cargo.toml` names. It runs on Ubuntu 24.04 because ONNX Runtime's
 prebuilt library, linked into the program, wants glibc 2.38: the packages run on glibc 2.39 and newer (Ubuntu 24.04,
 Debian 13, Fedora 40 and later, Arch); the Flatpak brings its own. libmpv isn't shipped on Linux (`mpv = false` in
 `[package.metadata.kompoz]`): it would bring FFmpeg's own HEVC and VVC decoders.
