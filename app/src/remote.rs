@@ -30,6 +30,151 @@ pub fn page(device: &str, offset: usize) -> Result<konrul::Page, String> {
     konrul::page(&v).ok_or_else(|| "bad_answer".into())
 }
 
+/// A thumbnail's file in the cache, if it is there already (looked at on the UI thread: a file's metadata).
+pub fn cached_thumb(device: &str, item: &RemoteItem, size: u32) -> Option<PathBuf> {
+    Some(dir(device).join(format!("{}_{size}.img", item.key()))).filter(|p| p.exists())
+}
+
+/// Thumbnails waiting to be fetched, each with who waits for it: the one asked for last first (the cells on the
+/// screen now), one fetch for all who wait for the same, and none for one no one waits for any more (a cell scrolled
+/// away before its turn).
+struct Waiting<W> {
+    // (oldest first)
+    list: Vec<(String, Vec<(u64, W)>)>,
+}
+
+impl<W> Default for Waiting<W> {
+    fn default() -> Self {
+        Waiting { list: Vec::new() }
+    }
+}
+
+impl<W> Waiting<W> {
+    fn want(&mut self, key: &str, ticket: u64, waiter: W) {
+        let mut waiters = match self.list.iter().position(|(k, _)| k == key) {
+            Some(i) => self.list.remove(i).1,
+            None => Vec::new(),
+        };
+        waiters.push((ticket, waiter));
+        self.list.push((key.to_string(), waiters));
+    }
+
+    fn unwant(&mut self, key: &str, ticket: u64) {
+        if let Some(i) = self.list.iter().position(|(k, _)| k == key) {
+            self.list[i].1.retain(|(t, _)| *t != ticket);
+            if self.list[i].1.is_empty() {
+                self.list.remove(i);
+            }
+        }
+    }
+
+    fn next(&mut self) -> Option<(String, Vec<(u64, W)>)> {
+        self.list.pop()
+    }
+}
+
+type ThumbDone = Box<dyn FnOnce(Option<PathBuf>) + Send>;
+
+struct ThumbJob {
+    device: String,
+    item: RemoteItem,
+    size: u32,
+    done: ThumbDone,
+}
+
+/// The thumbnails' own workers (two: a computer's Konrul makes one at a time), apart from the app's background
+/// workers, which a call waiting up to 25 s for Konrul would hold.
+fn thumbs() -> &'static (std::sync::Mutex<Waiting<ThumbJob>>, std::sync::Condvar) {
+    static THUMBS: std::sync::OnceLock<(std::sync::Mutex<Waiting<ThumbJob>>, std::sync::Condvar)> = std::sync::OnceLock::new();
+    THUMBS.get_or_init(|| {
+        for _ in 0..2 {
+            std::thread::spawn(|| {
+                let (lock, ready) = thumbs();
+                loop {
+                    let (_, waiters) = {
+                        let mut q = lock.lock().unwrap();
+                        loop {
+                            if let Some(next) = q.next() {
+                                break next;
+                            }
+                            q = ready.wait(q).unwrap();
+                        }
+                    };
+                    let Some((_, first)) = waiters.first() else { continue };
+                    let got = thumb(&first.device, &first.item, first.size);
+                    for (_, job) in waiters {
+                        (job.done)(got.clone());
+                    }
+                }
+            });
+        }
+        (std::sync::Mutex::new(Waiting::default()), std::sync::Condvar::new())
+    })
+}
+
+/// Asks for a thumbnail in the background: `done` gets its file (none if it couldn't be had), unless
+/// [`unwant_thumb`] with the ticket this gives comes before its turn.
+pub fn want_thumb(device: &str, item: &RemoteItem, size: u32, done: impl FnOnce(Option<PathBuf>) + Send + 'static) -> u64 {
+    use std::sync::atomic::AtomicU64;
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let ticket = NEXT.fetch_add(1, Ordering::Relaxed);
+    let (lock, ready) = thumbs();
+    let job = ThumbJob { device: device.to_string(), item: item.clone(), size, done: Box::new(done) };
+    lock.lock().unwrap().want(&thumb_key(device, item, size), ticket, job);
+    ready.notify_one();
+    ticket
+}
+
+/// No longer waiting for a thumbnail asked for with [`want_thumb`].
+pub fn unwant_thumb(device: &str, item: &RemoteItem, size: u32, ticket: u64) {
+    thumbs().0.lock().unwrap().unwant(&thumb_key(device, item, size), ticket);
+}
+
+/// A thumbnail asked for with [`want_thumb`], as a future: dropped before it is done (the cell's coroutine cancelled,
+/// the cell scrolled away or the screen left), it is no longer waited for.
+pub struct ThumbLater {
+    shared: std::sync::Arc<std::sync::Mutex<(Option<Option<PathBuf>>, Option<std::task::Waker>)>>,
+    asked: (String, RemoteItem, u32, u64),
+}
+
+pub fn thumb_later(device: &str, item: &RemoteItem, size: u32) -> ThumbLater {
+    let shared = std::sync::Arc::new(std::sync::Mutex::new((None, None::<std::task::Waker>)));
+    let s = shared.clone();
+    let ticket = want_thumb(device, item, size, move |got| {
+        let mut st = s.lock().unwrap();
+        st.0 = Some(got);
+        if let Some(w) = st.1.take() {
+            w.wake();
+        }
+    });
+    ThumbLater { shared, asked: (device.to_string(), item.clone(), size, ticket) }
+}
+
+impl std::future::Future for ThumbLater {
+    type Output = Option<PathBuf>;
+    fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Self::Output> {
+        let mut st = self.shared.lock().unwrap();
+        match st.0.take() {
+            Some(got) => std::task::Poll::Ready(got),
+            None => {
+                st.1 = Some(cx.waker().clone());
+                std::task::Poll::Pending
+            }
+        }
+    }
+}
+
+impl Drop for ThumbLater {
+    fn drop(&mut self) {
+        let (device, item, size, ticket) = &self.asked;
+        unwant_thumb(device, item, *size, *ticket);
+    }
+}
+
+fn thumb_key(device: &str, item: &RemoteItem, size: u32) -> String {
+    format!("{device}/{}/{size}", item.key())
+}
+
 /// The file a thumbnail is kept in, fetched first if it isn't there yet.
 pub fn thumb(device: &str, item: &RemoteItem, size: u32) -> Option<PathBuf> {
     let path = dir(device).join(format!("{}_{size}.img", item.key()));
@@ -231,5 +376,39 @@ mod tests {
         let base64 = PIECE.div_ceil(3) * 4;
         assert!(2 * base64 + 16 * 1024 < 1024 * 1024, "{PIECE} bytes come as {} bytes", 2 * base64);
         assert!(PIECE >= 128 * 1024);
+    }
+
+    #[test]
+    fn the_thumbnail_asked_for_last_comes_first() {
+        let mut q = Waiting::default();
+        q.want("a", 1, 'a');
+        q.want("b", 2, 'b');
+        q.want("c", 3, 'c');
+        assert_eq!(q.next().map(|(k, w)| (k, w)), Some(("c".to_string(), vec![(3, 'c')])));
+        assert_eq!(q.next().map(|(k, _)| k), Some("b".to_string()));
+    }
+
+    #[test]
+    fn a_thumbnail_asked_for_twice_is_fetched_once_for_both() {
+        let mut q = Waiting::default();
+        q.want("a", 1, 'x');
+        q.want("b", 2, 'y');
+        q.want("a", 3, 'z');
+        // (asked again: to the front, with both waiting for it)
+        assert_eq!(q.next(), Some(("a".to_string(), vec![(1, 'x'), (3, 'z')])));
+        assert_eq!(q.next(), Some(("b".to_string(), vec![(2, 'y')])));
+        assert_eq!(q.next(), None);
+    }
+
+    #[test]
+    fn a_thumbnail_no_one_waits_for_any_more_is_not_fetched() {
+        let mut q = Waiting::default();
+        q.want("a", 1, 'x');
+        q.want("a", 2, 'y');
+        q.want("b", 3, 'z');
+        q.unwant("b", 3);
+        q.unwant("a", 1);
+        assert_eq!(q.next(), Some(("a".to_string(), vec![(2, 'y')])));
+        assert_eq!(q.next(), None);
     }
 }

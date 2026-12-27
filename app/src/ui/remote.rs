@@ -167,13 +167,18 @@ pub fn RemoteScreen(device: String, name: String) {
 /// A cell's picture, fetched into the cache.
 #[kompozable]
 fn Thumb(device: String, item: RemoteItem) {
-    let path = remember_keyed(item.key(), || mutable_state_of(None::<Option<String>>));
+    // (one in the cache shown at once: a cell scrolled back to is composed anew)
+    let (d0, i0) = (device.clone(), item.clone());
+    let path = remember_keyed(item.key(), move || {
+        mutable_state_of(crate::remote::cached_thumb(&d0, &i0, 256).map(|f| Some(f.to_string_lossy().to_string())))
+    });
     let (p, d, it) = (path.clone(), device.clone(), item.clone());
     LaunchedEffect(item.key(), async move {
         if p.get().is_some() {
             return;
         }
-        let got = with_context_background(Dispatchers::IO, move || async move { crate::remote::thumb(&d, &it, 256) }).await;
+        // (the thumbnails' own queue, newest first: not the background workers, which the page needs)
+        let got = crate::remote::thumb_later(&d, &it, 256).await;
         p.set(Some(got.map(|f| f.to_string_lossy().to_string())));
     });
     match path.get() {
