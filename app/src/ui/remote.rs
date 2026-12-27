@@ -69,6 +69,11 @@ pub fn RemoteScreen(device: String, name: String) {
         }
         l.set(now);
     });
+    // (the cache of files gone from that device, or changed on it, swept once the screen opens)
+    let swept = device.clone();
+    LaunchedEffect(device.clone(), async move {
+        with_context_background(Dispatchers::IO, move || async move { crate::remote::sweep(&swept) }).await;
+    });
     let state = loaded.get();
     Scaffold(
         top_bar = {

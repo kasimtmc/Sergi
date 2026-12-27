@@ -32,7 +32,56 @@ pub fn page(device: &str, offset: usize) -> Result<konrul::Page, String> {
 
 /// A thumbnail's file in the cache, if it is there already (looked at on the UI thread: a file's metadata).
 pub fn cached_thumb(device: &str, item: &RemoteItem, size: u32) -> Option<PathBuf> {
-    Some(dir(device).join(format!("{}_{size}.img", item.key()))).filter(|p| p.exists())
+    Some(dir(device).join(thumb_name(item, size))).filter(|p| p.exists())
+}
+
+/// What the files kept of an item start with: its key, its date and its size, so a file changed on the other device
+/// (another date or size) gets new ones, and the old ones are left over for [`forget_gone`].
+fn stamp(item: &RemoteItem) -> String {
+    format!("{}_{}-{}", item.key(), item.date_ms, item.size)
+}
+
+fn thumb_name(item: &RemoteItem, size: u32) -> String {
+    format!("{}_{size}.img", stamp(item))
+}
+
+fn whole_name(item: &RemoteItem) -> String {
+    let ext = std::path::Path::new(&item.name).extension().and_then(|e| e.to_str()).unwrap_or("img");
+    format!("{}.{ext}", stamp(item))
+}
+
+/// The files of the cache that belong to none of `items`: an item gone from the other device, or changed on it.
+fn left_over(on_disk: &[String], items: &[RemoteItem]) -> Vec<String> {
+    let stamps: std::collections::HashSet<String> = items.iter().map(stamp).collect();
+    on_disk
+        .iter()
+        // (a stamp ends where its name goes on with `_size` or `.ext`)
+        .filter(|name| !name.match_indices(['_', '.']).any(|(i, _)| stamps.contains(&name[..i])))
+        .cloned()
+        .collect()
+}
+
+/// A device's whole list read, page by page, and then its cache swept with [`forget_gone`]; nothing deleted if a
+/// page doesn't come (a list read only in part would make the rest look gone).
+pub fn sweep(device: &str) {
+    let mut items = Vec::new();
+    let mut offset = Some(0);
+    while let Some(o) = offset {
+        let Ok(p) = page(device, o) else { return };
+        offset = konrul::next_offset(&p);
+        items.extend(p.items);
+    }
+    forget_gone(device, &items);
+}
+
+/// The cache of a device's files, once its whole list is known: what belongs to no item of it any more deleted.
+pub fn forget_gone(device: &str, items: &[RemoteItem]) {
+    let dir = dir(device);
+    let Ok(read) = std::fs::read_dir(&dir) else { return };
+    let on_disk: Vec<String> = read.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
+    for name in left_over(&on_disk, items) {
+        let _ = std::fs::remove_file(dir.join(name));
+    }
 }
 
 /// Thumbnails waiting to be fetched, each with who waits for it: the one asked for last first (the cells on the
@@ -177,7 +226,7 @@ fn thumb_key(device: &str, item: &RemoteItem, size: u32) -> String {
 
 /// The file a thumbnail is kept in, fetched first if it isn't there yet.
 pub fn thumb(device: &str, item: &RemoteItem, size: u32) -> Option<PathBuf> {
-    let path = dir(device).join(format!("{}_{size}.img", item.key()));
+    let path = dir(device).join(thumb_name(item, size));
     if path.exists() {
         return Some(path);
     }
@@ -203,8 +252,7 @@ pub fn thumb(device: &str, item: &RemoteItem, size: u32) -> Option<PathBuf> {
 
 /// The whole photo, read in pieces into the cache (`progress`: 0..=1 as they come).
 pub fn whole(device: &str, item: &RemoteItem, progress: &dyn Fn(f32)) -> Option<PathBuf> {
-    let ext = std::path::Path::new(&item.name).extension().and_then(|e| e.to_str()).unwrap_or("img");
-    let path = dir(device).join(format!("{}.{ext}", item.key()));
+    let path = dir(device).join(whole_name(item));
     if path.exists() {
         return Some(path);
     }
@@ -410,5 +458,42 @@ mod tests {
         q.unwant("a", 1);
         assert_eq!(q.next(), Some(("a".to_string(), vec![(2, 'y')])));
         assert_eq!(q.next(), None);
+    }
+
+    fn item(id: &str, date_ms: i64, size: u64) -> RemoteItem {
+        RemoteItem {
+            id: kompoz::prelude::Json.parse_to_json_element(&format!("\"{id}\"")),
+            name: format!("{id}.jpg"),
+            path: format!("/p/{id}.jpg"),
+            album: String::new(),
+            size,
+            date_ms,
+            video: false,
+            width: 0,
+            height: 0,
+            duration_ms: 0,
+        }
+    }
+
+    #[test]
+    fn a_changed_file_gets_a_thumbnail_of_its_own() {
+        let before = item("a", 1000, 50);
+        assert_eq!(thumb_name(&before, 256), thumb_name(&item("a", 1000, 50), 256));
+        assert_ne!(thumb_name(&before, 256), thumb_name(&item("a", 2000, 50), 256));
+        assert_ne!(thumb_name(&before, 256), thumb_name(&item("a", 1000, 60), 256));
+        assert_ne!(whole_name(&before), whole_name(&item("a", 2000, 50)));
+    }
+
+    #[test]
+    fn only_the_files_of_items_gone_or_changed_are_left_over() {
+        let (a, b, b_now) = (item("a", 1, 1), item("b", 1, 1), item("b", 2, 1));
+        let kept = vec![thumb_name(&a, 256), whole_name(&a), thumb_name(&b_now, 256)];
+        let old = vec![thumb_name(&b, 256), whole_name(&b), thumb_name(&item("gone", 1, 1), 256)];
+        let on_disk: Vec<String> = kept.iter().chain(&old).cloned().collect();
+        let mut left = left_over(&on_disk, &[a, b_now]);
+        left.sort();
+        let mut want = old.clone();
+        want.sort();
+        assert_eq!(left, want);
     }
 }
