@@ -215,8 +215,10 @@ fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
     LaunchedEffect((item.key(), hd), async move {
         if it.video {
             let (d2, i2) = (d.clone(), it.clone());
-            match with_context_background(Dispatchers::IO, move || async move { crate::remote::stream(&d2, &i2) }).await {
+            let low = !hd_chosen().get();
+            match with_context_background(Dispatchers::IO, move || async move { crate::remote::stream(&d2, &i2, low) }).await {
                 Ok(url) => {
+                    playing().set(Some(Playing { device: d.clone(), item: it.clone(), source: url.clone() }));
                     crate::platform::open_requested(crate::platform::OpenRequest::Video { source: url, title: it.name.clone() });
                     done();
                 }
@@ -311,7 +313,7 @@ fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
                     );
                     SaveLine();
                     if !item.video {
-                        Box(modifier = Modifier.fill_max_width(), content_alignment = Alignment::TopEnd, content = || QualitySwitch());
+                        Box(modifier = Modifier.fill_max_width(), content_alignment = Alignment::TopEnd, content = || QualitySwitch(Rc::new(|_| {})));
                     }
                     });
                 });
@@ -320,26 +322,65 @@ fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
     );
 }
 
-/// Whether the viewer shows another device's photos whole (HD) or at a screen's size (SD); kept while Sergi runs.
+/// Whether another device's photos are shown whole (HD) or at a screen's size (SD), and its videos played as they are
+/// or made smaller there; kept while Sergi runs.
 fn hd_chosen() -> &'static MutableState<bool> {
     static HD: std::sync::OnceLock<MutableState<bool>> = std::sync::OnceLock::new();
     HD.get_or_init(|| mutable_state_of(false))
 }
 
-/// SD or HD, under the viewer's bar (under "Save here").
+/// The video of another device in the player now, and the address it plays from.
+#[derive(Clone, PartialEq)]
+struct Playing {
+    device: String,
+    item: RemoteItem,
+    source: String,
+}
+
+fn playing() -> &'static MutableState<Option<Playing>> {
+    static PLAYING: std::sync::OnceLock<MutableState<Option<Playing>>> = std::sync::OnceLock::new();
+    PLAYING.get_or_init(|| mutable_state_of(None))
+}
+
+/// SD or HD in the player's bar, when it plays another device's video: the other one asked for, then played from
+/// where it was (`at`: the position now).
 #[kompozable]
-fn QualitySwitch() {
+pub fn PlayerQuality(source: String, at: Rc<dyn Fn() -> i64>) {
+    let Some(now) = playing().get().filter(|p| p.source == source) else { return };
+    QualitySwitch(Rc::new(move |hd: bool| {
+        let (now, at_ms) = (now.clone(), at());
+        std::thread::spawn(move || {
+            let Ok(url) = crate::remote::stream(&now.device, &now.item, !hd) else { return };
+            if url != now.source {
+                crate::remote::start_from(&url, at_ms);
+                playing().set(Some(Playing { source: url.clone(), ..now.clone() }));
+                crate::platform::open_requested(crate::platform::OpenRequest::Video { source: url, title: now.item.name.clone() });
+            }
+        });
+    }));
+}
+
+/// SD or HD: under the viewer's bar (under "Save here"), and in the player's.
+#[kompozable]
+fn QualitySwitch(on_pick: Rc<dyn Fn(bool)>) {
     Row(
         modifier = Modifier.padding_hv(12.dp(), 6.dp()).clip(RoundedCornerShape(50.dp())).background(Color::Black.copy(alpha = 0.5)).padding(2.dp()),
         content = || {
             for (label, on, tip) in [("SD", false, Res::string::remote_sd()), ("HD", true, Res::string::remote_hd())] {
                 let picked = hd_chosen().get() == on;
+                let pick = on_pick.clone();
                 crate::ui::tip::Tip(string_resource(tip), move || {
+                    let pick = pick.clone();
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50.dp()))
                             .background(if picked { Color::White } else { Color::Transparent })
-                            .clickable(on_click = move || hd_chosen().set(on))
+                            .clickable(on_click = move || {
+                                if hd_chosen().get() != on {
+                                    hd_chosen().set(on);
+                                    pick(on);
+                                }
+                            })
                             .padding_hv(12.dp(), 4.dp()),
                         content = move || Text(label, color = if picked { Color::Black } else { Color::White }, style = MaterialTheme::typography().label_medium),
                     );

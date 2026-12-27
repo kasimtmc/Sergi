@@ -287,16 +287,42 @@ fn write(path: &std::path::Path, bytes: &[u8]) -> Option<PathBuf> {
     Some(path.to_path_buf())
 }
 
-/// An address a player plays the item from, without downloading it.
-pub fn stream(device: &str, item: &RemoteItem) -> Result<String, String> {
+/// An address a player plays the item from, without downloading it; `low`: made smaller on the other device (SD;
+/// a Konrul that can't sends it as it is).
+pub fn stream(device: &str, item: &RemoteItem, low: bool) -> Result<String, String> {
     let v = konrul::call(
         "files.stream",
         params(|p| {
             p.put("device", device);
             p.put("path", item.path.as_str());
+            if low {
+                p.put("quality", "preview");
+            }
         }),
     )?;
     string(v.get("url")).map(String::from).ok_or_else(|| "bad_answer".into())
+}
+
+/// Where the player starts a video another device's Konrul sends again in the other quality: from where it was.
+fn starts() -> &'static std::sync::Mutex<Option<(String, i64)>> {
+    static START: std::sync::Mutex<Option<(String, i64)>> = std::sync::Mutex::new(None);
+    &START
+}
+
+pub fn start_from(source: &str, at_ms: i64) {
+    *starts().lock().unwrap() = Some((source.to_string(), at_ms));
+}
+
+/// Where `source` starts, once (none for another video).
+pub fn take_start(source: &str) -> Option<i64> {
+    let mut start = starts().lock().unwrap();
+    match start.take() {
+        Some((s, at)) if s == source => Some(at),
+        other => {
+            *start = other;
+            None
+        }
+    }
 }
 
 /// Where a copy saved here goes: Pictures/Sergi.
@@ -427,6 +453,14 @@ mod tests {
         let base64 = PIECE.div_ceil(3) * 4;
         assert!(2 * base64 + 16 * 1024 < 1024 * 1024, "{PIECE} bytes come as {} bytes", 2 * base64);
         assert!(PIECE >= 128 * 1024);
+    }
+
+    #[test]
+    fn a_video_opened_again_starts_from_where_it_was_once() {
+        start_from("http://a/low", 61_000);
+        assert_eq!(take_start("http://a/other"), None);
+        assert_eq!(take_start("http://a/low"), Some(61_000));
+        assert_eq!(take_start("http://a/low"), None);
     }
 
     #[test]

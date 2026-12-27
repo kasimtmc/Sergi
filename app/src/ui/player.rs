@@ -309,6 +309,15 @@ fn PlayerView(source: String, title: String, on_close: Rc<dyn Fn()>, player: Rc<
     let stopped = player.clone();
     LifecycleEventEffect(LifecycleEvent::OnStop, on_event = move || stopped.pause());
     let state = player.state();
+    // (another device's video opened again in the other quality: from where it was, once its length is known)
+    let (known, starting, start_source) = (state.duration_ms > 0, player.clone(), source.clone());
+    LaunchedEffect((source.clone(), known), async move {
+        if known {
+            if let Some(at) = crate::remote::take_start(&start_source) {
+                starting.seek_to(at);
+            }
+        }
+    });
     let controls = remember(|| mutable_state_of(true));
     // (the desktop's mouse moving over the player: how many times, so that each move starts the 3 s again)
     let moved = remember(|| mutable_state_of(0u32));
@@ -518,7 +527,7 @@ fn PlayerView(source: String, title: String, on_close: Rc<dyn Fn()>, player: Rc<
                 CenterLabel(string_resource_formatted(Res::string::video_error(), &[&e]));
             }
             if controls.get() {
-                Controls(player.clone(), state.clone(), title.clone(), on_close.clone(), looping.clone(), tracks_open.clone(), full.clone());
+                Controls(player.clone(), state.clone(), source.clone(), title.clone(), on_close.clone(), looping.clone(), tracks_open.clone(), full.clone());
             }
             if tracks_open.get() {
                 let t = tracks_open.clone();
@@ -548,6 +557,7 @@ fn CenterLabel(text: String) {
 fn Controls(
     player: Rc<dyn Engine>,
     state: plyg_mpv::player::PlayerState,
+    source: String,
     title: String,
     on_close: Rc<dyn Fn()>,
     looping: MutableState<bool>,
@@ -571,6 +581,9 @@ fn Controls(
                         content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
                     );
                     Text(title.clone(), color = Color::White, max_lines = 1, modifier = Modifier.weight(1.0));
+                    // (another device's video: SD or HD)
+                    let p = player.clone();
+                    crate::ui::remote::PlayerQuality(source.clone(), Rc::new(move || p.state().position_ms.max(0)));
                 },
             );
             // middle: back, play/pause, forward
