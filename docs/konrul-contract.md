@@ -16,7 +16,7 @@ Konrul declares a permission all three parts below are guarded by:
     android:protectionLevel="signature" />
 ```
 
-I sign my apps with Konrul's release key (`airlink-release.jks`; debug builds share my machine's debug key), so
+I sign my apps, debug and release builds alike, with Konrul's release key (`airlink-release.jks`), so
 they get it and no other app does. Apps declare `<uses-permission android:name="com.plyg.permission.AIRLINK_API" />`.
 
 Every part carries a version so an app can tell an old Konrul: the status provider's `api_version` column

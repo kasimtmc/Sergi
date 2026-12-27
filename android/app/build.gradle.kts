@@ -1,3 +1,4 @@
+import java.util.Properties
 import javax.inject.Inject
 import org.gradle.process.ExecOperations
 
@@ -50,21 +51,38 @@ android {
         }
     }
 
-    // The release signed with Konrul's key, as the plyGround apps are (Konrul's API permission is granted by
-    // signature: docs/konrul-contract.md): SERGI_KEYSTORE (the .jks), SERGI_KEYSTORE_PASSWORD, SERGI_KEY_ALIAS,
-    // SERGI_KEY_PASSWORD (the keystore's password if unset). Without them the release APK is unsigned.
-    val keystore = System.getenv("SERGI_KEYSTORE")?.takeIf(String::isNotEmpty)?.let(::File)
+    // Debug and release signed with Konrul's key, as every plyGround app is (Konrul's API permission is granted by
+    // signature: docs/konrul-contract.md). First SERGI_KEYSTORE (the .jks), SERGI_KEYSTORE_PASSWORD, SERGI_KEY_ALIAS,
+    // SERGI_KEY_PASSWORD (the keystore's password if unset), as CI sets them; else this computer's
+    // ~/.android-keys/plyground.properties (storeFile, storePassword, keyAlias, keyPassword; in no repository). With
+    // neither, the release APK is unsigned and debug takes Android's debug key.
+    data class Key(val file: File, val storePassword: String, val alias: String, val keyPassword: String)
+    val home = System.getProperty("user.home")
+    val key: Key? = System.getenv("SERGI_KEYSTORE")?.takeIf(String::isNotEmpty)?.let { path ->
+        val password = System.getenv("SERGI_KEYSTORE_PASSWORD").orEmpty()
+        Key(File(path), password, System.getenv("SERGI_KEY_ALIAS").orEmpty(), System.getenv("SERGI_KEY_PASSWORD") ?: password)
+    } ?: File(home, ".android-keys/plyground.properties").takeIf(File::isFile)?.let { file ->
+        val p = Properties().apply { file.inputStream().use { load(it) } }
+        val text = { name: String -> p.getProperty(name)?.trim().orEmpty() }
+        val store = File(text("storeFile").replaceFirst(Regex("^~(?=/|$)"), Regex.escapeReplacement(home)))
+        // (only once it is filled in: an empty password or alias would stop every build)
+        Key(store, text("storePassword"), text("keyAlias"), text("keyPassword").ifEmpty { text("storePassword") })
+            .takeIf { store.isFile && it.storePassword.isNotEmpty() && it.alias.isNotEmpty() }
+    }
     signingConfigs {
-        if (keystore != null) create("release") {
-            storeFile = keystore
-            storePassword = System.getenv("SERGI_KEYSTORE_PASSWORD")
-            keyAlias = System.getenv("SERGI_KEY_ALIAS")
-            keyPassword = System.getenv("SERGI_KEY_PASSWORD") ?: System.getenv("SERGI_KEYSTORE_PASSWORD")
+        if (key != null) create("plyground") {
+            storeFile = key.file
+            storePassword = key.storePassword
+            keyAlias = key.alias
+            keyPassword = key.keyPassword
         }
     }
     buildTypes {
         release {
-            if (keystore != null) signingConfig = signingConfigs.getByName("release")
+            if (key != null) signingConfig = signingConfigs.getByName("plyground")
+        }
+        debug {
+            if (key != null) signingConfig = signingConfigs.getByName("plyground")
         }
     }
 
