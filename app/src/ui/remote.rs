@@ -1,4 +1,4 @@
-//! Another device's photos and videos, through Konrul: a grid of them, newest first, a photo opened whole, a video
+//! Another device's photos and videos, through Konrul: a grid of them, newest first, a photo opened at a screen's size (SD) or whole (HD), a video
 //! played from Konrul's stream, and "Save here" (into Pictures/Sergi).
 
 use crate::Res;
@@ -201,15 +201,18 @@ fn Thumb(device: String, item: RemoteItem) {
     }
 }
 
-/// One item, over the grid: a photo read whole, a video handed to the player.
+/// One item, over the grid: a photo shown at a screen's size (SD) or whole (HD), a video handed to the player.
 #[kompozable]
 fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
     let file = remember_keyed(item.key(), || mutable_state_of(None::<Option<String>>));
-    let share = remember_keyed(item.key(), || mutable_state_of(0.0f32));
+    // (the whole photo coming for HD: how much of it, while the preview stays on the screen)
+    let share = remember_keyed(item.key(), || mutable_state_of(None::<f32>));
     let note = remember_keyed(item.key(), || mutable_state_of(None::<String>));
+    let hd = !item.video && hd_chosen().get();
     let (f, s, n) = (file.clone(), share.clone(), note.clone());
     let (d, it, done) = (device.clone(), item.clone(), on_close.clone());
-    LaunchedEffect(item.key(), async move {
+    let failed = string_resource(Res::string::remote_failed());
+    LaunchedEffect((item.key(), hd), async move {
         if it.video {
             let (d2, i2) = (d.clone(), it.clone());
             match with_context_background(Dispatchers::IO, move || async move { crate::remote::stream(&d2, &i2) }).await {
@@ -221,8 +224,20 @@ fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
             }
             return;
         }
-        let s2 = s.clone();
-        let got = with_context_background(Dispatchers::IO, move || async move { crate::remote::whole(&d, &it, &move |x| s2.set(x)) }).await;
+        if hd {
+            s.set(Some(0.0));
+            let s2 = s.clone();
+            let got = with_context_background(Dispatchers::IO, move || async move { crate::remote::whole(&d, &it, &move |x| s2.set(Some(x))) }).await;
+            s.set(None);
+            match got {
+                Some(p) => f.set(Some(Some(p.to_string_lossy().to_string()))),
+                // (the preview, if there is one, stays)
+                None if f.get().is_some() => n.set(Some(failed)),
+                None => f.set(Some(None)),
+            }
+            return;
+        }
+        let got = with_context_background(Dispatchers::IO, move || async move { crate::remote::thumb(&d, &it, crate::remote::PREVIEW) }).await;
         f.set(Some(got.map(|p| p.to_string_lossy().to_string())));
     });
     Box(
@@ -232,17 +247,25 @@ fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
             let (device, item, on_close) = (device.clone(), item.clone(), on_close.clone());
             move || {
                 match file.get() {
-                    Some(Some(path)) => AsyncImage(path, None, modifier = Modifier.fill_max_size(), content_scale = ContentScale::Fit),
+                    Some(Some(path)) => {
+                        AsyncImage(path, None, modifier = Modifier.fill_max_size(), content_scale = ContentScale::Fit);
+                        if let Some(x) = share.get() {
+                            Box(modifier = Modifier.fill_max_size(), content_alignment = Alignment::BottomCenter, content = move || {
+                                LinearProgressIndicator(progress = move || x, modifier = Modifier.fill_max_width().padding(32.dp()).window_insets_padding(WindowInsets::navigation_bars()));
+                            });
+                        }
+                    }
                     Some(None) => Text(string_resource(Res::string::remote_failed()), color = Color::White),
                     None => {
-                        // (the small picture while the whole one comes)
+                        // (the small picture while the bigger one comes)
                         Box(modifier = Modifier.fill_max_size(), content_alignment = Alignment::Center, content = {
                             let (device, item) = (device.clone(), item.clone());
                             move || Thumb(device.clone(), item.clone())
                         });
-                        if !item.video {
-                            let s = share.clone();
-                            LinearProgressIndicator(progress = move || s.get(), modifier = Modifier.fill_max_width().padding(32.dp()));
+                        match share.get() {
+                            Some(x) => LinearProgressIndicator(progress = move || x, modifier = Modifier.fill_max_width().padding(32.dp())),
+                            None if !item.video => IndeterminateCircularProgressIndicator(color = Color::White),
+                            None => {}
                         }
                     }
                 }
@@ -287,7 +310,39 @@ fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
                         },
                     );
                     SaveLine();
+                    if !item.video {
+                        Box(modifier = Modifier.fill_max_width(), content_alignment = Alignment::TopEnd, content = || QualitySwitch());
+                    }
                     });
+                });
+            }
+        },
+    );
+}
+
+/// Whether the viewer shows another device's photos whole (HD) or at a screen's size (SD); kept while Sergi runs.
+fn hd_chosen() -> &'static MutableState<bool> {
+    static HD: std::sync::OnceLock<MutableState<bool>> = std::sync::OnceLock::new();
+    HD.get_or_init(|| mutable_state_of(false))
+}
+
+/// SD or HD, under the viewer's bar (under "Save here").
+#[kompozable]
+fn QualitySwitch() {
+    Row(
+        modifier = Modifier.padding_hv(12.dp(), 6.dp()).clip(RoundedCornerShape(50.dp())).background(Color::Black.copy(alpha = 0.5)).padding(2.dp()),
+        content = || {
+            for (label, on, tip) in [("SD", false, Res::string::remote_sd()), ("HD", true, Res::string::remote_hd())] {
+                let picked = hd_chosen().get() == on;
+                crate::ui::tip::Tip(string_resource(tip), move || {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50.dp()))
+                            .background(if picked { Color::White } else { Color::Transparent })
+                            .clickable(on_click = move || hd_chosen().set(on))
+                            .padding_hv(12.dp(), 4.dp()),
+                        content = move || Text(label, color = if picked { Color::Black } else { Color::White }, style = MaterialTheme::typography().label_medium),
+                    );
                 });
             }
         },

@@ -1,4 +1,4 @@
-//! Another device's pictures through Konrul (API 5): its pages, the thumbnails and whole photos kept in the cache
+//! Another device's pictures through Konrul (API 5): its pages, the thumbnails, previews (SD) and whole photos (HD) kept in the cache
 //! (`cache/remote/<device>/`), a video's stream, and a copy saved here. Every call blocks: on a worker thread.
 
 use crate::json_fields::{string, unsigned};
@@ -13,6 +13,9 @@ fn dir(device: &str) -> PathBuf {
     let short: String = device.chars().filter(|c| c.is_ascii_alphanumeric()).take(16).collect();
     crate::platform::bridge().cache_dir().join("remote").join(short)
 }
+
+/// The size a photo is shown at in the viewer while SD is chosen: one a screen fills, not the whole file (HD).
+pub const PREVIEW: u32 = 1440;
 
 /// How much of a file one `files.read` asks for: its base64 answer fits in Android's provider's (binder's) 1 MiB.
 const PIECE: usize = 256 * 1024;
@@ -487,8 +490,8 @@ mod tests {
     #[test]
     fn only_the_files_of_items_gone_or_changed_are_left_over() {
         let (a, b, b_now) = (item("a", 1, 1), item("b", 1, 1), item("b", 2, 1));
-        let kept = vec![thumb_name(&a, 256), whole_name(&a), thumb_name(&b_now, 256)];
-        let old = vec![thumb_name(&b, 256), whole_name(&b), thumb_name(&item("gone", 1, 1), 256)];
+        let kept = vec![thumb_name(&a, 256), thumb_name(&a, PREVIEW), whole_name(&a), thumb_name(&b_now, 256)];
+        let old = vec![thumb_name(&b, 256), thumb_name(&b, PREVIEW), whole_name(&b), thumb_name(&item("gone", 1, 1), 256)];
         let on_disk: Vec<String> = kept.iter().chain(&old).cloned().collect();
         let mut left = left_over(&on_disk, &[a, b_now]);
         left.sort();

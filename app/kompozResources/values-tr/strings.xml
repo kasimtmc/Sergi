@@ -601,6 +601,8 @@
     <string name="remote_failed">Cihazdan okunamadı.</string>
     <string name="remote_empty">Orada fotoğraf ya da video yok.</string>
     <string name="remote_save">Buraya kaydet</string>
+    <string name="remote_sd">Ekran boyunda (SD)</string>
+    <string name="remote_hd">Tam çözünürlük (HD)</string>
     <string name="album_move">Albüme taşı</string>
     <string name="album_copy">Albüme kopyala</string>
     <string name="album_new">Yeni albüm</string>
