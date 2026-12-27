@@ -14,6 +14,9 @@ fn dir(device: &str) -> PathBuf {
     crate::platform::bridge().cache_dir().join("remote").join(short)
 }
 
+/// How much of a file one `files.read` asks for: its base64 answer fits in Android's provider's (binder's) 1 MiB.
+const PIECE: usize = 256 * 1024;
+
 /// A page of the device's photos and videos.
 pub fn page(device: &str, offset: usize) -> Result<konrul::Page, String> {
     let v = konrul::call(
@@ -33,16 +36,23 @@ pub fn thumb(device: &str, item: &RemoteItem, size: u32) -> Option<PathBuf> {
     if path.exists() {
         return Some(path);
     }
-    let v = konrul::call(
-        "media.thumb",
-        params(|p| {
-            p.put("device", device);
-            p.put("kind", "visual");
-            p.put("id", &item.id);
-            p.put("size", size);
-        }),
-    )
-    .ok()?;
+    // (a computer's Konrul sends a PNG up to twice the size asked: on Android an answer over 1 MiB doesn't come, so
+    // once more at half the size)
+    let ask = |size: u32| {
+        konrul::call(
+            "media.thumb",
+            params(|p| {
+                p.put("device", device);
+                p.put("kind", "visual");
+                p.put("id", &item.id);
+                p.put("size", size);
+            }),
+        )
+    };
+    let v = match ask(size) {
+        Err(code) if code != "no_thumb" && size > 128 => ask(size / 2).ok()?,
+        other => other.ok()?,
+    };
     write(&path, &konrul::base64(&v, "image")?)
 }
 
@@ -59,6 +69,7 @@ pub fn whole(device: &str, item: &RemoteItem, progress: &dyn Fn(f32)) -> Option<
             p.put("device", device);
             p.put("path", item.path.as_str());
             p.put("offset", data.len());
+            p.put("length", PIECE);
         });
         let v = konrul::call("files.read", p).ok()?;
         let piece = konrul::base64(&v, "data")?;
@@ -212,5 +223,13 @@ mod tests {
         assert_eq!(summary(&[asked]), Some(Progress { fraction: None, file: 1, files: 3 }));
         // all ended: nothing to show
         assert_eq!(summary(&[other]), None);
+    }
+
+    #[test]
+    fn a_piece_of_a_file_fits_in_one_answer_of_androids_provider() {
+        // (Android's binder answers at most 1 MiB; the piece comes as base64 in a Java string, two bytes a character)
+        let base64 = PIECE.div_ceil(3) * 4;
+        assert!(2 * base64 + 16 * 1024 < 1024 * 1024, "{PIECE} bytes come as {} bytes", 2 * base64);
+        assert!(PIECE >= 128 * 1024);
     }
 }
