@@ -113,7 +113,9 @@ fn KompozScreen(
     let (opening, opened, mpv, quiet_note) = (state.clone(), source.clone(), on_mpv.clone(), muted.clone());
     LaunchedEffect(source.clone(), async move {
         let source = opened;
-        if sound_for_mpv(&source).await {
+        // (another device's lighter copy is H.264 and AAC, and each reading of it costs that computer a conversion:
+        // not probed)
+        if crate::remote::live(&source).is_none() && sound_for_mpv(&source).await {
             if choose(&source, false, false, true, mpv_picture) == Play::Mpv {
                 rewind(&source);
                 mpv.set(Some(0));
@@ -291,6 +293,14 @@ fn MpvScreen(source: String, title: String, on_close: Rc<dyn Fn()>, at: i64) {
 /// The screen over an engine: `surface` draws the picture (filling what it is given).
 #[kompozable]
 fn PlayerView(source: String, title: String, on_close: Rc<dyn Fn()>, player: Rc<dyn Engine>, surface: Rc<dyn Fn(Modifier)>) {
+    // (another device's video as its lighter copy: shown whole, seeking opens it again from there)
+    let player: Rc<dyn Engine> = match crate::remote::live(&source) {
+        Some(live) => {
+            let again = source.clone();
+            Rc::new(crate::player::engine::LiveEngine { inner: player, live, reopen: Rc::new(move |at| crate::ui::remote::reopen_live(&again, at)) })
+        }
+        None => player,
+    };
     // Leaving the screen stops it (Android keeps picture-in-picture's parameters: they are cleared too).
     let (stopping, leaving_activity) = (player.clone(), LocalActivity.current());
     DisposableEffect(source.clone(), move || {

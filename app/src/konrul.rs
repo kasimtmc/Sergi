@@ -45,6 +45,12 @@ fn yes(v: &JsonElement, key: &str) -> bool {
     flag(v.get(key)).unwrap_or(false)
 }
 
+/// Whether `status` (or `hello`) lists `feature` among what the Konrul asked can do (`files.stream.preview`: the
+/// lighter copy of a computer's video).
+pub fn offers(status: &JsonElement, feature: &str) -> bool {
+    status.get("features").and_then(|f| f.as_array()).is_some_and(|a| a.iter().any(|f| string(Some(f)) == Some(feature)))
+}
+
 /// `status` and `devices` as Sergi's Konrul status.
 pub fn status(status: &JsonElement, devices: &JsonElement) -> Option<KonrulStatus> {
     let api_version = number(status, "api_version") as u32;
@@ -268,6 +274,15 @@ mod tests {
         assert_eq!(answer(r#"{"id":1,"result":{"x":2}}"#), Ok(json(r#"{"x":2}"#)));
         assert_eq!(answer(r#"{"id":1,"error":{"code":"not_shared"}}"#), Err("not_shared".into()));
         assert_eq!(answer("nonsense"), Err("bad_answer".into()));
+    }
+
+    #[test]
+    fn what_konrul_can_do_is_read_by_name() {
+        let s = json(r#"{ "api_version": 6, "features": ["apps.relay", "files.stream.preview"] }"#);
+        assert!(offers(&s, "files.stream.preview"));
+        assert!(!offers(&s, "files.search"));
+        // (an older Konrul lists none)
+        assert!(!offers(&json(r#"{ "api_version": 5 }"#), "files.stream.preview"));
     }
 
     #[test]

@@ -49,6 +49,13 @@ pub fn RemoteScreen(device: String, name: String) {
     BackHandler(on_back = move || if v.get().is_some() { v.set(None) } else { close() });
     // a video asked for again in the other quality (by the player's SD/HD, from a thread): opened here, on the UI's
     // thread, where opening is listened to
+    LaunchedEffect((), async move {
+        let offered = with_context_background(Dispatchers::IO, || async {
+            crate::konrul::call("status", crate::konrul::params(|_| {})).is_ok_and(|s| crate::konrul::offers(&s, "files.stream.preview"))
+        })
+        .await;
+        previews().set(offered);
+    });
     let again = reopen().get();
     LaunchedEffect(again.as_ref().map(|p| p.source.clone()), async move {
         if let Some(p) = again {
@@ -225,7 +232,7 @@ fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
     LaunchedEffect((item.key(), hd), async move {
         if it.video {
             let (d2, i2) = (d.clone(), it.clone());
-            let low = !hd_chosen().get();
+            let low = !hd_chosen().get() && previews().get();
             match with_context_background(Dispatchers::IO, move || async move { crate::remote::stream(&d2, &i2, low) }).await {
                 Ok(url) => {
                     playing().set(Some(Playing { device: d.clone(), item: it.clone(), source: url.clone() }));
@@ -361,6 +368,13 @@ fn playing() -> &'static MutableState<Option<Playing>> {
     PLAYING.get_or_init(|| mutable_state_of(None))
 }
 
+/// Whether this phone's Konrul makes the lighter copy of a computer's video (`files.stream.preview`); read as another
+/// device's pictures open. Without it a video plays as it is, with no SD or HD.
+fn previews() -> &'static MutableState<bool> {
+    static PREVIEWS: std::sync::OnceLock<MutableState<bool>> = std::sync::OnceLock::new();
+    PREVIEWS.get_or_init(|| mutable_state_of(false))
+}
+
 /// The video [`PlayerQuality`] asked for in the other quality, until [`RemoteScreen`] opens it (opening is listened
 /// to on the UI's thread only).
 fn reopen() -> &'static MutableState<Option<Playing>> {
@@ -368,17 +382,34 @@ fn reopen() -> &'static MutableState<Option<Playing>> {
     REOPEN.get_or_init(|| mutable_state_of(None))
 }
 
+/// The lighter copy the player plays (`source`) opened again from `at_ms` (it can't seek); Konrul stops the one
+/// before as the player lets it go.
+pub fn reopen_live(source: &str, at_ms: i64) {
+    if let Some(now) = playing().get().filter(|p| p.source == source) {
+        reopen().set(Some(Playing { source: crate::remote::live_from(source, at_ms), ..now }));
+    }
+}
+
 /// SD or HD in the player's bar, when it plays another device's video: the other one asked for, then played from
 /// where it was (`at`: the position now).
 #[kompozable]
 pub fn PlayerQuality(source: String, at: Rc<dyn Fn() -> i64>) {
+    if !previews().get() {
+        return;
+    }
     let Some(now) = playing().get().filter(|p| p.source == source) else { return };
     QualitySwitch(Rc::new(move |hd: bool| {
         let (now, at_ms) = (now.clone(), at());
         std::thread::spawn(move || {
             let Ok(url) = crate::remote::stream(&now.device, &now.item, !hd) else { return };
-            if url != now.source {
+            // (the lighter copy is made from where it starts; the original is opened and then seeked)
+            let url = if hd {
                 crate::remote::start_from(&url, at_ms);
+                url
+            } else {
+                crate::remote::live_from(&url, at_ms)
+            };
+            if url != now.source {
                 reopen().set(Some(Playing { source: url, ..now }));
             }
         });

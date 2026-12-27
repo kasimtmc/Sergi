@@ -316,17 +316,64 @@ fn write(path: &std::path::Path, bytes: &[u8]) -> Option<PathBuf> {
 /// An address a player plays the item from, without downloading it; `low`: made smaller on the other device (SD;
 /// a Konrul that can't sends it as it is).
 pub fn stream(device: &str, item: &RemoteItem, low: bool) -> Result<String, String> {
-    let v = konrul::call(
-        "files.stream",
-        params(|p| {
-            p.put("device", device);
-            p.put("path", item.path.as_str());
-            if low {
-                p.put("quality", "preview");
-            }
-        }),
-    )?;
-    string(v.get("url")).map(String::from).ok_or_else(|| "bad_answer".into())
+    let ask = |low: bool| {
+        konrul::call(
+            "files.stream",
+            params(|p| {
+                p.put("device", device);
+                p.put("path", item.path.as_str());
+                if low {
+                    p.put("quality", "preview");
+                }
+            }),
+        )
+    };
+    // (no lighter copy of this one, a phone's video say: the original)
+    let (v, low) = match ask(low) {
+        Err(code) if low && matches!(code.as_str(), "unsupported" | "not_a_video" | "bad_request") => (ask(false)?, false),
+        other => (other?, low),
+    };
+    let url = string(v.get("url")).map(String::from).ok_or_else(|| String::from("bad_answer"))?;
+    if low {
+        remember_live(&url, item.duration_ms as i64);
+    }
+    Ok(url)
+}
+
+/// A video's lighter copy as Konrul makes it while it plays (`quality: "preview"`): its length unknown to the player
+/// and no seeking in it; it starts where its address says (`?start_ms=`), its length is the list's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Live {
+    /// Where in the video it starts (its position 0).
+    pub offset_ms: i64,
+    pub length_ms: i64,
+}
+
+/// The lighter copies' addresses (without `?start_ms=`) and their videos' lengths.
+fn lives() -> &'static std::sync::Mutex<std::collections::HashMap<String, i64>> {
+    static LIVES: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, i64>>> = std::sync::OnceLock::new();
+    LIVES.get_or_init(Default::default)
+}
+
+fn remember_live(url: &str, length_ms: i64) {
+    lives().lock().unwrap_or_else(|e| e.into_inner()).insert(live_base(url).to_string(), length_ms);
+}
+
+fn live_base(url: &str) -> &str {
+    url.split_once("?start_ms=").map_or(url, |(base, _)| base)
+}
+
+/// The lighter copy `source` plays, if it is one.
+pub fn live(source: &str) -> Option<Live> {
+    let length_ms = *lives().lock().unwrap_or_else(|e| e.into_inner()).get(live_base(source))?;
+    let offset_ms = source.split_once("?start_ms=").and_then(|(_, at)| at.parse().ok()).unwrap_or(0);
+    Some(Live { offset_ms, length_ms })
+}
+
+/// The address of the same lighter copy, from `at_ms` on.
+pub fn live_from(source: &str, at_ms: i64) -> String {
+    let end = live(source).map_or(i64::MAX, |l| l.length_ms);
+    format!("{}?start_ms={}", live_base(source), at_ms.clamp(0, end.max(0)))
 }
 
 /// Where the player starts a video another device's Konrul sends again in the other quality: from where it was.
@@ -461,6 +508,23 @@ mod tests {
             let end = (offset + 4).min(size);
             Some(((offset..end).map(|i| i as u8).collect(), size))
         }
+    }
+
+    #[test]
+    fn a_lighter_copy_starts_where_its_address_says_and_is_as_long_as_the_video() {
+        let url = "http://127.0.0.1:4000/k3y/clip.mp4";
+        assert_eq!(live(url), None);
+        remember_live(url, 90_000);
+        assert_eq!(live(url), Some(Live { offset_ms: 0, length_ms: 90_000 }));
+        let later = live_from(url, 8_500);
+        assert_eq!(later, "http://127.0.0.1:4000/k3y/clip.mp4?start_ms=8500");
+        assert_eq!(live(&later), Some(Live { offset_ms: 8_500, length_ms: 90_000 }));
+        // (from there on again: one start, not two; never before 0 or past the end)
+        assert_eq!(live_from(&later, 20_000), "http://127.0.0.1:4000/k3y/clip.mp4?start_ms=20000");
+        assert_eq!(live_from(&later, -5), "http://127.0.0.1:4000/k3y/clip.mp4?start_ms=0");
+        assert_eq!(live(&live_from(url, 999_999)).map(|l| l.offset_ms), Some(90_000));
+        // (another address: not one)
+        assert_eq!(live("http://127.0.0.1:4000/other/clip.mp4"), None);
     }
 
     #[test]
