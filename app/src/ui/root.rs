@@ -18,6 +18,8 @@ pub fn Root() {
     crate::perf::started();
     let version = remember(|| mutable_state_of(0u64));
     let library = remember(|| mutable_state_of(Library::default()));
+    platform::LibraryWatch();
+    platform::SecondLaunches();
     DisposableEffect((), || {
         platform::set_on_media_changed(move || version.set(version.get() + 1));
         crate::thumbs::trim_cache();
@@ -109,9 +111,21 @@ pub fn Root() {
     let playing = remember(|| mutable_state_of(None::<(String, String)>));
     // A photo open in the editor.
     let editing = editing_state().clone();
-    // A photo another app opened that isn't in the library.
-    let opened_file = remember(|| mutable_state_of(None::<std::path::PathBuf>));
+    // The photos another app opened that aren't in the library (one, or several to page through).
+    let opened_file = remember(|| mutable_state_of(None::<Arc<[std::path::PathBuf]>>));
+    let items_now = library.clone();
     DisposableEffect((), || {
+        // (files that are all the library's open in its viewer, with what it offers; else on their own)
+        let (viewing_files, opened) = (viewing.clone(), opened_file.clone());
+        let show_files = move |paths: Vec<std::path::PathBuf>| {
+            let items = items_now.get().items.clone();
+            let ids: Option<Vec<i64>> =
+                paths.iter().map(|p| items.iter().find(|i| !i.trashed && std::path::Path::new(&i.path) == p).map(|i| i.id)).collect();
+            match ids {
+                Some(ids) if !ids.is_empty() => viewing_files.set(Some((Arc::from(ids), 0))),
+                _ => opened.set(Some(Arc::from(paths))),
+            }
+        };
         // (another app's open comes to the front: a player or an editor open over the rest closes, else the new
         // screen would be under it, and back would close it first)
         platform::set_on_open(move |request| {
@@ -125,7 +139,11 @@ pub fn Root() {
                 }
                 OpenRequest::File { path, .. } => {
                     playing.set(None);
-                    opened_file.set(Some(path))
+                    show_files(vec![path])
+                }
+                OpenRequest::Files(paths) => {
+                    playing.set(None);
+                    show_files(paths)
                 }
                 OpenRequest::Video { source, title } => playing.set(Some((source, title))),
             }
@@ -192,9 +210,9 @@ pub fn Root() {
         }
     });
     // The player and the editor open over the rest, which stays as it was (the grid's place, the viewer's page).
-    if let Some(path) = opened_file.get() {
+    if let Some(paths) = opened_file.get() {
         let close = opened_file.clone();
-        SingleViewer(path, Rc::new(move || close.set(None)));
+        SingleViewer(paths, Rc::new(move || close.set(None)));
     } else if lib.loaded && lib.permission == Permission::None {
         PermissionScreen();
     } else {

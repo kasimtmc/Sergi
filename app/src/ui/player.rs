@@ -1,7 +1,7 @@
 //! The video player's screen: the picture, the controls over it, the gestures. The picture is KompozR's own player
 //! (the phone's decoders, drawn by KompozR); what it can't open, or whose sound it can't decode, plays on mpv (its
 //! own surface, under the UI) from where it was.
-//! A tap shows or hides the controls (they hide after 3 s of playing); double tap on the left or right seeks
+//! A tap shows or hides the controls (they hide after 3 s of playing; on a desktop the mouse moving over it brings them back and keeps them up); double tap on the left or right seeks
 //! (10 s, or as the settings say); two fingers zoom the picture (1× to 4×) where they are and move it; a horizontal drag seeks; a vertical drag on the left changes the brightness, on the right the volume.
 //! Turned as the phone is held (its sensor, whatever the app's lock); full screen by its button (the system bars
 //! hidden); picture-in-picture
@@ -14,7 +14,8 @@ use crate::player::own::{Kompoz, copy, descriptor, hides_sound, rewind, sound_fo
 use crate::ui::labels::duration_text;
 use crate::ui::track_sheet::TrackSheet;
 use kompoz::prelude::*;
-use kompoz::ui::input::{PointerEventPass, PointerInputChange, PointerInputScope};
+use kompoz::ui::platform::PointerIcon;
+use kompoz::ui::input::{AwaitPointerEventScope, PointerEvent, PointerEventPass, PointerEventType, PointerInputChange, PointerInputScope, PointerType};
 use plyg_mpv::player::{SPEEDS, level_from_drag, seek_from_drag};
 use std::os::fd::AsRawFd;
 use std::rc::Rc;
@@ -141,7 +142,7 @@ fn KompozScreen(
     LaunchedEffect(source.clone(), async move {
         found.set(with_context_background(Dispatchers::IO, move || async move { hides_sound(&looked) }).await);
     });
-    let silent = engine.sound_missing(counts_hidden_sound(hides.get(), mpv_picture));
+    let silent = engine.sound_missing(counts_hidden_sound(hides.get(), cfg!(target_os = "android")));
     // the media's own subtitles off as it opens, when the settings say so (once its tracks are known)
     let has_subtitles = now.tracks.subtitles.iter().any(|t| !t.external);
     let quiet = engine.clone();
@@ -158,7 +159,7 @@ fn KompozScreen(
         // (a moment for the sound's track to start before calling it missing)
         if silent {
             delay(600).await;
-            if !watch.sound_missing(counts_hidden_sound(hides.get(), mpv_picture)) {
+            if !watch.sound_missing(counts_hidden_sound(hides.get(), cfg!(target_os = "android"))) {
                 return;
             }
         }
@@ -219,7 +220,7 @@ fn NotHereScreen(source: String, title: String, on_close: Rc<dyn Fn()>) {
             IconButton(
                 on_click = move || close(),
                 modifier = Modifier.align(Alignment::TopStart).padding(4.dp()),
-                content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
+                content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
             );
             let (uris, source, title) = (uris.clone(), source.clone(), title.clone());
             Column(
@@ -309,9 +310,22 @@ fn PlayerView(source: String, title: String, on_close: Rc<dyn Fn()>, player: Rc<
     LifecycleEventEffect(LifecycleEvent::OnStop, on_event = move || stopped.pause());
     let state = player.state();
     let controls = remember(|| mutable_state_of(true));
+    // (the desktop's mouse moving over the player: how many times, so that each move starts the 3 s again)
+    let moved = remember(|| mutable_state_of(0u32));
     let tracks_open = remember(|| mutable_state_of(false));
     let looping = remember(|| mutable_state_of(false));
-    let full = remember(|| mutable_state_of(false));
+    // full screen: the window's own (the desktop's full screen, the phone's system bars hidden), left as the player
+    // closes
+    let full = LocalWindowFullscreen.current();
+    let leaving = full.clone();
+    DisposableEffect((), move || {
+        let f = leaving.clone();
+        on_dispose(move || {
+            if f.is_fullscreen() {
+                f.set_fullscreen(false);
+            }
+        })
+    });
     let volume = remember(|| mutable_state_of(1.0f32));
     let drag = remember(|| mutable_state_of(Drag::None));
     // The window's brightness while the player is shown (none: the system's).
@@ -344,8 +358,8 @@ fn PlayerView(source: String, title: String, on_close: Rc<dyn Fn()>, player: Rc<
             .build();
         activity.set_picture_in_picture_params(&params);
     });
-    // Hidden after 3 s while playing.
-    LaunchedEffect((controls.get(), state.paused), async {
+    // Hidden after 3 s while playing (since the mouse last moved over it, on a desktop).
+    LaunchedEffect((controls.get(), state.paused, moved.get()), async {
         if controls.get() && !state.paused {
             delay(3000).await;
             controls.set(false);
@@ -458,13 +472,26 @@ fn PlayerView(source: String, title: String, on_close: Rc<dyn Fn()>, player: Rc<
         .screen_brightness(brightness.get().unwrap_or(WindowManagerLayoutParams::BRIGHTNESS_OVERRIDE_NONE));
     // the system bars hidden in full screen, and whenever the phone is held sideways
     let (w, h) = size.get();
-    let hide_bars = full.get() || w > h;
+    let hide_bars = full.is_fullscreen() || w > h;
     let window = if hide_bars { window.hide_system_bars() } else { window };
+    let mouse_moved = {
+        let (controls, moved) = (controls.clone(), moved.clone());
+        move |_: &AwaitPointerEventScope, e: &PointerEvent| {
+            if e.changes.iter().any(|c| c.r#type == PointerType::Mouse) {
+                controls.set(true);
+                moved.set(moved.get().wrapping_add(1));
+            }
+        }
+    };
     Box(
         modifier = window
             .on_size_changed(move |s: IntSize| resized.set((s.width as f32, s.height as f32)))
             .pointer_input((source.clone(), 2, shape.to_bits()), pinch)
             .pointer_input((source.clone(), 0), taps)
+            // a desktop's mouse coming over it or moving brings the controls back (and keeps them while it moves)
+            .on_pointer_event(PointerEventType::Enter, pass = PointerEventPass::Initial, on_event = mouse_moved.clone())
+            .on_pointer_event(PointerEventType::Move, pass = PointerEventPass::Initial, on_event = mouse_moved.clone())
+            .pointer_hover_icon(cursor_over_video(full.is_fullscreen(), controls.get()))
             .pointer_input((source.clone(), 1), drags),
         content = move || {
             // The picture (mpv's: a surface of its own under the controls, which show through its hole)
@@ -525,7 +552,7 @@ fn Controls(
     on_close: Rc<dyn Fn()>,
     looping: MutableState<bool>,
     tracks_open: MutableState<bool>,
-    full: MutableState<bool>,
+    full: WindowFullscreen,
 ) {
     // The slider's position while the finger is on it (seeks when let go).
     let scrub = remember(|| mutable_state_of(None::<f32>));
@@ -541,18 +568,14 @@ fn Controls(
                     let close = on_close.clone();
                     IconButton(
                         on_click = move || close(),
-                        content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
+                        content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
                     );
                     Text(title.clone(), color = Color::White, max_lines = 1, modifier = Modifier.weight(1.0));
                 },
             );
             // middle: back, play/pause, forward
             let step = crate::settings::get().seek_step as i32;
-            let (back_icon, forward_icon) = match step {
-                5 => (Icons::Filled::Replay5(), Icons::Filled::Forward5()),
-                30 => (Icons::Filled::Replay30(), Icons::Filled::Forward30()),
-                _ => (Icons::Filled::Replay10(), Icons::Filled::Forward10()),
-            };
+            let (back_icon, forward_icon) = (crate::ui::icons::Replay(), crate::ui::icons::Forward());
             Row(
                 modifier = Modifier.fill_max_width().weight(1.0),
                 horizontal_arrangement = Arrangement::spaced_by_aligned(32.dp(), Alignment::CenterHorizontally),
@@ -562,15 +585,15 @@ fn Controls(
                     IconButton(
                         on_click = move || a.seek_by(-seek_ms()),
                         modifier = Modifier.size(56.dp()),
-                        content = || VectorIcon(back_icon.clone(), Some(string_resource_formatted(Res::string::seek_back(), &[&step])), tint = Color::White, modifier = Modifier.size(36.dp())),
+                        content = || crate::ui::tip::TipIcon(back_icon.clone(), Some(string_resource_formatted(Res::string::seek_back(), &[&step])), tint = Color::White, modifier = Modifier.size(36.dp())),
                     );
                     let paused = state.paused || state.ended;
                     FilledIconButton(
                         on_click = move || b.toggle_pause(),
                         modifier = Modifier.size(72.dp()),
                         content = move || {
-                            VectorIcon(
-                                if paused { Icons::Filled::PlayArrow() } else { Icons::Filled::Pause() },
+                            crate::ui::tip::TipIcon(
+                                if paused { crate::ui::icons::PlayArrow() } else { crate::ui::icons::Pause() },
                                 Some(string_resource(if paused { Res::string::play() } else { Res::string::pause() })),
                                 modifier = Modifier.size(40.dp()),
                             )
@@ -579,7 +602,7 @@ fn Controls(
                     IconButton(
                         on_click = move || c.seek_by(seek_ms()),
                         modifier = Modifier.size(56.dp()),
-                        content = || VectorIcon(forward_icon.clone(), Some(string_resource_formatted(Res::string::seek_forward(), &[&step])), tint = Color::White, modifier = Modifier.size(36.dp())),
+                        content = || crate::ui::tip::TipIcon(forward_icon.clone(), Some(string_resource_formatted(Res::string::seek_forward(), &[&step])), tint = Color::White, modifier = Modifier.size(36.dp())),
                     );
                 },
             );
@@ -653,8 +676,8 @@ fn Controls(
                                     b.set_looping(l.get());
                                 },
                                 content = || {
-                                    VectorIcon(
-                                        if looping.get() { Icons::Filled::RepeatOne() } else { Icons::Filled::Repeat() },
+                                    crate::ui::tip::TipIcon(
+                                        if looping.get() { crate::ui::icons::RepeatOne() } else { crate::ui::icons::Repeat() },
                                         Some(string_resource(Res::string::loop_())),
                                         tint = if looping.get() { MaterialTheme::color_scheme().primary } else { Color::White },
                                     )
@@ -663,15 +686,15 @@ fn Controls(
                             let t = tracks_open.clone();
                             IconButton(
                                 on_click = move || t.set(true),
-                                content = || VectorIcon(Icons::Filled::Subtitles(), Some(string_resource(Res::string::tracks())), tint = Color::White),
+                                content = || crate::ui::tip::TipIcon(crate::ui::icons::Subtitles(), Some(string_resource(Res::string::tracks())), tint = Color::White),
                             );
                             let f = full.clone();
                             IconButton(
-                                on_click = move || f.set(!f.get()),
+                                on_click = move || f.set_fullscreen(!f.is_fullscreen()),
                                 content = || {
-                                    VectorIcon(
-                                        if full.get() { Icons::Filled::FullscreenExit() } else { Icons::Filled::Fullscreen() },
-                                        Some(string_resource(if full.get() { Res::string::exit_full_screen() } else { Res::string::full_screen() })),
+                                    crate::ui::tip::TipIcon(
+                                        if full.is_fullscreen() { crate::ui::icons::FullscreenExit() } else { crate::ui::icons::Fullscreen() },
+                                        Some(string_resource(if full.is_fullscreen() { Res::string::exit_full_screen() } else { Res::string::full_screen() })),
                                         tint = Color::White,
                                     )
                                 },
@@ -682,8 +705,8 @@ fn Controls(
                                         activity.enter_picture_in_picture_mode(&PictureInPictureParamsBuilder().build());
                                     },
                                     content = || {
-                                        VectorIcon(
-                                            Icons::Filled::PictureInPicture(),
+                                        crate::ui::tip::TipIcon(
+                                            crate::ui::icons::PictureInPicture(),
                                             Some(string_resource(Res::string::picture_in_picture())),
                                             tint = Color::White,
                                         )
@@ -705,6 +728,12 @@ pub fn VideoSurface(player: Rc<Player>, modifier: Modifier) {
         super::privacy::surfaces(1);
         on_dispose(|| super::privacy::surfaces(-1))
     });
+    // The desktop: KompozR's mpv draws its frames inside the window.
+    #[cfg(not(target_os = "android"))]
+    if let Some(window) = player.window() {
+        kompoz::mpv::MpvPlayer(window, modifier = modifier);
+        return;
+    }
     AndroidExternalSurface(
         modifier = modifier,
         on_init = move |scope| {
@@ -723,9 +752,23 @@ pub fn VideoSurface(player: Rc<Player>, modifier: Modifier) {
     );
 }
 
+/// The mouse's cursor over the video: hidden in full screen while the controls are (moving the mouse brings both
+/// back), else the usual one.
+pub(crate) fn cursor_over_video(full_screen: bool, controls_shown: bool) -> PointerIcon {
+    if full_screen && !controls_shown { PointerIcon::Hidden } else { PointerIcon::Default }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cursor_hides_only_in_full_screen_with_the_controls_hidden() {
+        assert_eq!(cursor_over_video(true, false), PointerIcon::Hidden);
+        assert_eq!(cursor_over_video(true, true), PointerIcon::Default);
+        assert_eq!(cursor_over_video(false, false), PointerIcon::Default);
+        assert_eq!(cursor_over_video(false, true), PointerIcon::Default);
+    }
 
     #[test]
     fn a_relative_path_opens_from_where_sergi_was_started() {

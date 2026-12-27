@@ -65,7 +65,7 @@ pub fn SelectionBar(
                     let done = on_done.clone();
                     IconButton(
                         on_click = move || done(),
-                        content = || VectorIcon(Icons::Filled::Close(), Some(string_resource(Res::string::select_close()))),
+                        content = || crate::ui::tip::TipIcon(crate::ui::icons::Close(), Some(string_resource(Res::string::select_close()))),
                     );
                     Text(
                         plural_string_resource_formatted(Res::plurals::selected_count(), n, &[&n]),
@@ -82,19 +82,19 @@ pub fn SelectionBar(
                     let (a, b, c, d) = (items.clone(), items.clone(), items.clone(), on_done.clone());
                     if items.iter().any(crate::safe::is_sealed) {
                         let (d2, sealed) = (d.clone(), deleting.clone());
-                        Action(Icons::Filled::LockOpen(), string_resource(Res::string::safe_take_out()), Rc::new(move || if crate::safe::take_out(&a) { d2() }), modifier = Modifier.weight(1.0));
+                        Action(crate::ui::icons::LockOpen(), string_resource(Res::string::safe_take_out()), Rc::new(move || if crate::safe::take_out(&a) { d2() }), modifier = Modifier.weight(1.0));
                         // (not for a selection with other files in it: those would stay)
                         if items.iter().all(crate::safe::is_sealed) {
-                            Action(Icons::Filled::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || sealed.set(true)), modifier = Modifier.weight(1.0));
+                            Action(crate::ui::icons::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || sealed.set(true)), modifier = Modifier.weight(1.0));
                         }
                     } else if in_trash {
                         let d2 = d.clone();
-                        Action(Icons::Filled::Restore(), string_resource(Res::string::restore()), Rc::new(move || {
+                        Action(crate::ui::icons::Restore(), string_resource(Res::string::restore()), Rc::new(move || {
                             bridge().trash(&a, false);
                             let d = d.clone();
                             crate::platform::after_confirmation(move |ok| if ok { d() });
                         }), modifier = Modifier.weight(1.0));
-                        Action(Icons::Filled::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || {
+                        Action(crate::ui::icons::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || {
                             bridge().delete_forever(&b);
                             let d2 = d2.clone();
                             crate::platform::after_confirmation(move |ok| if ok { d2() });
@@ -104,24 +104,24 @@ pub fn SelectionBar(
                         let (d2, d3) = (d.clone(), d.clone());
                         if bridge().has(crate::platform::Feature::Share) {
                             let a = a.clone();
-                            Action(Icons::Filled::Share(), string_resource(Res::string::share()), Rc::new(move || bridge().share(&a)), modifier = Modifier.weight(1.0));
+                            Action(crate::ui::icons::Share(), string_resource(Res::string::share()), Rc::new(move || bridge().share(&a)), modifier = Modifier.weight(1.0));
                         }
                         if crate::ui::collage::can_make(&items) {
                             let (it, d) = (items.clone(), d.clone());
-                            Action(Icons::Filled::AutoAwesomeMosaic(), string_resource(Res::string::collage()), Rc::new(move || {
+                            Action(crate::ui::icons::AutoAwesomeMosaic(), string_resource(Res::string::collage()), Rc::new(move || {
                                 crate::ui::collage::open(it.as_ref().clone());
                                 d();
                             }), modifier = Modifier.weight(1.0));
                         }
                         if crate::ui::send::can_send(&konrul) {
                             let (it, st, p) = (items.clone(), konrul.clone(), picking.clone());
-                            Action(Icons::AutoMirrored::Filled::Send(), string_resource(Res::string::send_to_device()), Rc::new(move || {
+                            Action(crate::ui::icons::Send(), string_resource(Res::string::send_to_device()), Rc::new(move || {
                                 let p = p.clone();
                                 crate::ui::send::send(&st, &it, &move || p.set(true));
                             }), modifier = Modifier.weight(1.0));
                         }
                         Action(
-                            if all_favorite { Icons::Filled::Favorite() } else { Icons::Outlined::FavoriteBorder() },
+                            if all_favorite { crate::ui::icons::Favorite() } else { crate::ui::icons::FavoriteBorder() },
                             string_resource(Res::string::favorite()),
                             Rc::new(move || {
                                 bridge().set_favorite(&b, !all_favorite);
@@ -130,24 +130,24 @@ pub fn SelectionBar(
                             }), modifier = Modifier.weight(1.0));
                         if crate::ui::filing::can_file(&items) {
                             let (f1, f2) = (filing.clone(), filing.clone());
-                            Action(Icons::AutoMirrored::Filled::DriveFileMove(), string_resource(Res::string::album_move()), Rc::new(move || f1.set(Some(false))), modifier = Modifier.weight(1.0));
-                            Action(Icons::Filled::FileCopy(), string_resource(Res::string::album_copy()), Rc::new(move || f2.set(Some(true))), modifier = Modifier.weight(1.0));
+                            Action(crate::ui::icons::DriveFileMove(), string_resource(Res::string::album_move()), Rc::new(move || f1.set(Some(false))), modifier = Modifier.weight(1.0));
+                            Action(crate::ui::icons::FileCopy(), string_resource(Res::string::album_copy()), Rc::new(move || f2.set(Some(true))), modifier = Modifier.weight(1.0));
                         }
                         // (into the locked album, or out of it when all of them are in it)
                         let (it, d4) = (items.clone(), d.clone());
                         if items.iter().all(crate::locked::is_locked) {
-                            Action(Icons::Filled::LockOpen(), string_resource(Res::string::locked_take_out()), Rc::new(move || {
+                            Action(crate::ui::icons::LockOpen(), string_resource(Res::string::locked_take_out()), Rc::new(move || {
                                 crate::locked::unlock(&it);
                                 d4();
                             }), modifier = Modifier.weight(1.0));
                         } else {
                             let name = string_resource(Res::string::locked_album());
-                            Action(Icons::Filled::Lock(), string_resource(Res::string::locked_move()), Rc::new(move || {
+                            Action(crate::ui::icons::Lock(), string_resource(Res::string::locked_move()), Rc::new(move || {
                                 crate::locked::lock(&it, &name);
                                 d4();
                             }), modifier = Modifier.weight(1.0));
                         }
-                        Action(Icons::Outlined::Delete(), string_resource(Res::string::delete()), Rc::new(move || {
+                        Action(crate::ui::icons::Delete(), string_resource(Res::string::delete()), Rc::new(move || {
                             bridge().trash(&c, true);
                             let d3 = d3.clone();
                             crate::platform::after_confirmation(move |ok| if ok { d3() });
@@ -239,38 +239,38 @@ pub fn ViewerBar(
             let (a, b, c) = (one.clone(), one.clone(), one.clone());
             if crate::safe::is_sealed(&item) {
                 let (info, ask) = (on_info.clone(), deleting.clone());
-                Action(Icons::Filled::LockOpen(), string_resource(Res::string::safe_take_out()), Rc::new(move || { crate::safe::take_out(&a); }), tint = ink);
-                Action(Icons::Outlined::Info(), string_resource(Res::string::info()), Rc::new(move || info()), tint = ink);
-                Action(Icons::Filled::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || ask.set(true)), tint = ink);
+                Action(crate::ui::icons::LockOpen(), string_resource(Res::string::safe_take_out()), Rc::new(move || { crate::safe::take_out(&a); }), tint = ink);
+                Action(crate::ui::icons::Info(), string_resource(Res::string::info()), Rc::new(move || info()), tint = ink);
+                Action(crate::ui::icons::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || ask.set(true)), tint = ink);
                 return;
             }
             if item.trashed {
-                Action(Icons::Filled::Restore(), string_resource(Res::string::restore()), Rc::new(move || bridge().trash(&a, false)), tint = ink);
-                Action(Icons::Filled::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || bridge().delete_forever(&b)), tint = ink);
+                Action(crate::ui::icons::Restore(), string_resource(Res::string::restore()), Rc::new(move || bridge().trash(&a, false)), tint = ink);
+                Action(crate::ui::icons::DeleteForever(), string_resource(Res::string::delete_forever()), Rc::new(move || bridge().delete_forever(&b)), tint = ink);
                 return;
             }
             let fav = item.favorite;
             if bridge().has(crate::platform::Feature::Share) {
                 let a = a.clone();
-                Action(Icons::Outlined::Share(), string_resource(Res::string::share()), Rc::new(move || bridge().share(&a)), tint = ink);
+                Action(crate::ui::icons::Share(), string_resource(Res::string::share()), Rc::new(move || bridge().share(&a)), tint = ink);
             }
             if item.kind != sergi_index::MediaKind::Video || bridge().has(crate::platform::Feature::VideoEditing) {
                 let (edit, it) = (on_edit.clone(), item.clone());
-                Action(Icons::Outlined::Edit(), string_resource(Res::string::edit()), Rc::new(move || edit(it.clone())), tint = ink);
+                Action(crate::ui::icons::Edit(), string_resource(Res::string::edit()), Rc::new(move || edit(it.clone())), tint = ink);
             }
             Action(
-                if fav { Icons::Filled::Favorite() } else { Icons::Outlined::FavoriteBorder() },
+                if fav { crate::ui::icons::Favorite() } else { crate::ui::icons::FavoriteBorder() },
                 string_resource(if fav { Res::string::unfavorite() } else { Res::string::favorite() }),
                 Rc::new(move || bridge().set_favorite(&b, !fav)),
                 tint = ink,
             );
-            Action(Icons::Outlined::Delete(), string_resource(Res::string::delete()), Rc::new(move || bridge().trash(&c, true)), tint = ink);
+            Action(crate::ui::icons::Delete(), string_resource(Res::string::delete()), Rc::new(move || bridge().trash(&c, true)), tint = ink);
             // more: details, Konrul, set as, open with
             let (m, info, it, st, p, rd) = (menu.clone(), on_info.clone(), item.clone(), konrul.clone(), picking.clone(), reading.clone());
             let fl = filing.clone();
             Box(content = move || {
                 let m1 = m.clone();
-                Action(Icons::Filled::MoreHoriz(), string_resource(Res::string::more_actions()), Rc::new(move || m1.set(true)), tint = ink);
+                Action(crate::ui::icons::MoreHoriz(), string_resource(Res::string::more_actions()), Rc::new(move || m1.set(true)), tint = ink);
                 let (m2, m3, m4, m5, m6) = (m.clone(), m.clone(), m.clone(), m.clone(), m.clone());
                 let (info, it, st, p, rd) = (info.clone(), it.clone(), st.clone(), p.clone(), rd.clone());
                 let (m7, m8, m9, fl) = (m.clone(), m.clone(), m.clone(), fl.clone());
@@ -286,7 +286,7 @@ pub fn ViewerBar(
                         let m3 = m3.clone();
                         DropdownMenuItem(
                             text = || Text(string_resource(Res::string::info())),
-                            leading_icon = Some(Rc::new(|| VectorIcon(Icons::Outlined::Info(), None)) as Rc<dyn Fn()>),
+                            leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::Info(), None)) as Rc<dyn Fn()>),
                             on_click = move || {
                                 m3.set(false);
                                 info();
@@ -296,7 +296,7 @@ pub fn ViewerBar(
                             let (it, st, p, m4) = (it.clone(), st.clone(), p.clone(), m4.clone());
                             DropdownMenuItem(
                                 text = || Text(string_resource(Res::string::send_to_device())),
-                                leading_icon = Some(Rc::new(|| VectorIcon(Icons::AutoMirrored::Filled::Send(), None)) as Rc<dyn Fn()>),
+                                leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::Send(), None)) as Rc<dyn Fn()>),
                                 on_click = move || {
                                     m4.set(false);
                                     let p = p.clone();
@@ -308,7 +308,7 @@ pub fn ViewerBar(
                             let (rd, m7) = (rd.clone(), m7.clone());
                             DropdownMenuItem(
                                 text = || Text(string_resource(Res::string::text_read())),
-                                leading_icon = Some(Rc::new(|| VectorIcon(Icons::Filled::DocumentScanner(), None)) as Rc<dyn Fn()>),
+                                leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::DocumentScanner(), None)) as Rc<dyn Fn()>),
                                 on_click = move || {
                                     m7.set(false);
                                     rd.set(true);
@@ -319,7 +319,7 @@ pub fn ViewerBar(
                             let (it, m5) = (it.clone(), m5.clone());
                             DropdownMenuItem(
                                 text = || Text(string_resource(Res::string::set_as())),
-                                leading_icon = Some(Rc::new(|| VectorIcon(Icons::Filled::Wallpaper(), None)) as Rc<dyn Fn()>),
+                                leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::Wallpaper(), None)) as Rc<dyn Fn()>),
                                 on_click = move || {
                                     m5.set(false);
                                     bridge().set_as(&it);
@@ -331,7 +331,7 @@ pub fn ViewerBar(
                                 let (f, m) = (fl.clone(), m9.clone());
                                 DropdownMenuItem(
                                     text = move || Text(string_resource(if keep { Res::string::album_copy() } else { Res::string::album_move() })),
-                                    leading_icon = Some(Rc::new(move || VectorIcon(if keep { Icons::Filled::FileCopy() } else { Icons::AutoMirrored::Filled::DriveFileMove() }, None)) as Rc<dyn Fn()>),
+                                    leading_icon = Some(Rc::new(move || VectorIcon(if keep { crate::ui::icons::FileCopy() } else { crate::ui::icons::DriveFileMove() }, None)) as Rc<dyn Fn()>),
                                     on_click = move || {
                                         m.set(false);
                                         f.set(Some(keep));
@@ -345,7 +345,7 @@ pub fn ViewerBar(
                             let name = string_resource(Res::string::locked_album());
                             DropdownMenuItem(
                                 text = move || Text(string_resource(if locked { Res::string::locked_take_out() } else { Res::string::locked_move() })),
-                                leading_icon = Some(Rc::new(move || VectorIcon(if locked { Icons::Filled::LockOpen() } else { Icons::Filled::Lock() }, None)) as Rc<dyn Fn()>),
+                                leading_icon = Some(Rc::new(move || VectorIcon(if locked { crate::ui::icons::LockOpen() } else { crate::ui::icons::Lock() }, None)) as Rc<dyn Fn()>),
                                 on_click = move || {
                                     m8.set(false);
                                     if locked {
@@ -359,7 +359,7 @@ pub fn ViewerBar(
                         let (it, m6) = (it.clone(), m6.clone());
                         DropdownMenuItem(
                             text = || Text(string_resource(Res::string::open_with())),
-                            leading_icon = Some(Rc::new(|| VectorIcon(Icons::AutoMirrored::Filled::OpenInNew(), None)) as Rc<dyn Fn()>),
+                            leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::OpenInNew(), None)) as Rc<dyn Fn()>),
                             on_click = move || {
                                 m6.set(false);
                                 bridge().open_external(&it);

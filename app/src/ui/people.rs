@@ -104,7 +104,7 @@ fn RenameDialog(key: i64, name: String, renaming: MutableState<Option<(i64, Stri
 pub fn PeopleModelsRow() {
     let asking = remember(|| mutable_state_of(false));
     let a = asking.clone();
-    ListRow(Icons::Filled::People(), string_resource(Res::string::people()), None, Rc::new(move || a.set(true)));
+    ListRow(crate::ui::icons::People(), string_resource(Res::string::people()), None, Rc::new(move || a.set(true)));
     if !asking.get() {
         return;
     }

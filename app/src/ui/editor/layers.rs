@@ -329,12 +329,12 @@ pub fn LayersTools(history: MutableState<History>, ui: LayerUi) {
                     let (ui, history) = (ui.clone(), history.clone());
                     TileRow(Rc::new(move |row: &mut LazyListScope| {
                         let items: [AddTool; 6] = [
-                            (Res::string::layer_photo(), || Icons::Filled::AddPhotoAlternate(), tint::CYAN, Page::Photo { cut: false }),
-                            (Res::string::layer_sticker(), || Icons::Filled::Interests(), tint::PINK, Page::Shapes),
-                            (Res::string::layer_emoji(), || Icons::Filled::EmojiEmotions(), tint::YELLOW, Page::Emoji),
-                            (Res::string::layer_cutout(), || Icons::Filled::ContentCut(), tint::GREEN, Page::Photo { cut: true }),
-                            (Res::string::layer_text(), || Icons::Filled::TextFields(), tint::PURPLE, Page::None),
-                            (Res::string::signature(), || Icons::Filled::Draw(), tint::BLUE, Page::Signature),
+                            (Res::string::layer_photo(), || crate::ui::icons::AddPhotoAlternate(), tint::CYAN, Page::Photo { cut: false }),
+                            (Res::string::layer_sticker(), || crate::ui::icons::Interests(), tint::PINK, Page::Shapes),
+                            (Res::string::layer_emoji(), || crate::ui::icons::EmojiEmotions(), tint::YELLOW, Page::Emoji),
+                            (Res::string::layer_cutout(), || crate::ui::icons::ContentCut(), tint::GREEN, Page::Photo { cut: true }),
+                            (Res::string::layer_text(), || crate::ui::icons::TextFields(), tint::PURPLE, Page::None),
+                            (Res::string::signature(), || crate::ui::icons::Draw(), tint::BLUE, Page::Signature),
                         ];
                         for (label, icon, color, page) in items {
                             let (ui, h) = (ui.clone(), history.clone());
@@ -367,11 +367,11 @@ fn LayerPanel(history: MutableState<History>, ui: LayerUi, i: usize, layer: Laye
         content = move || {
             // the actions: done, to the front, to the back, a copy, away
             let row_actions: [LayerAction; 5] = [
-                (|| Icons::Filled::Check(), Res::string::done(), 0),
-                (|| Icons::Filled::FlipToFront(), Res::string::layer_front(), 1),
-                (|| Icons::Filled::FlipToBack(), Res::string::layer_back(), 2),
-                (|| Icons::Filled::ContentCopy(), Res::string::layer_copy(), 3),
-                (|| Icons::Filled::Delete(), Res::string::layer_delete(), 4),
+                (|| crate::ui::icons::Check(), Res::string::done(), 0),
+                (|| crate::ui::icons::FlipToFront(), Res::string::layer_front(), 1),
+                (|| crate::ui::icons::FlipToBack(), Res::string::layer_back(), 2),
+                (|| crate::ui::icons::ContentCopy(), Res::string::layer_copy(), 3),
+                (|| crate::ui::icons::Delete(), Res::string::layer_delete(), 4),
             ];
             let (h, u) = (history.clone(), ui.clone());
             Row(
@@ -414,7 +414,7 @@ fn LayerPanel(history: MutableState<History>, ui: LayerUi, i: usize, layer: Laye
                                 x.push(s);
                                 h.set(x);
                             },
-                            content = move || VectorIcon(icon(), Some(string_resource(label.clone())), tint = Color::White),
+                            content = move || crate::ui::tip::TipIcon(icon(), Some(string_resource(label.clone())), tint = Color::White),
                         );
                     }
                 },
@@ -486,7 +486,7 @@ fn LayerPanel(history: MutableState<History>, ui: LayerUi, i: usize, layer: Laye
                             AssistChip(
                                 on_click = move || u.typing.set(Some(i)),
                                 label = || Text(string_resource(Res::string::layer_edit_text())),
-                                leading_icon = Some(Rc::new(|| VectorIcon(Icons::Filled::Edit(), None)) as Rc<dyn Fn()>),
+                                leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::Edit(), None)) as Rc<dyn Fn()>),
                             );
                             let h1 = h.clone();
                             FilterChip(
@@ -604,7 +604,7 @@ pub fn LayersPage(history: MutableState<History>, ui: LayerUi, items: Arc<[Media
                         let close = close.clone();
                         IconButton(
                             on_click = move || close(),
-                            content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
+                            content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
                         );
                         Text(title.clone(), color = Color::White, style = MaterialTheme::typography().title_large);
                     }

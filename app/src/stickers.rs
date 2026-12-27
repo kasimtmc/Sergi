@@ -3,6 +3,7 @@
 //! A pack's file: `PLYGSTK1`, a little-endian u32, that much JSON (its items: file, name, group, offset, length),
 //! then their data (scripts/build-sticker-packs.py makes them).
 
+use crate::json_fields::{string, unsigned};
 use crate::platform::bridge;
 use kompoz::prelude::*;
 use std::collections::HashMap;
@@ -20,8 +21,8 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn of(v: Option<&serde_json::Value>) -> Kind {
-        if v.and_then(|k| k.as_str()) == Some("sticker") { Kind::Sticker } else { Kind::Emoji }
+    fn of(v: Option<&JsonElement>) -> Kind {
+        if string(v) == Some("sticker") { Kind::Sticker } else { Kind::Emoji }
     }
 }
 
@@ -91,21 +92,21 @@ fn state() -> &'static State {
 }
 
 fn parse_list(text: &str) -> Option<Vec<Pack>> {
-    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let v = Json.try_parse_to_json_element(text).ok()?;
     Some(
         v.as_array()?
             .iter()
             .filter_map(|p| {
-                let s = |k: &str| p.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+                let s = |k: &str| string(p.get(k)).unwrap_or("").to_string();
                 Some(Pack {
-                    id: p.get("id")?.as_str()?.to_string(),
+                    id: string(p.get("id"))?.to_string(),
                     kind: Kind::of(p.get("kind")),
                     name: s("name"),
                     author: s("author"),
                     license: s("license"),
                     home: s("home"),
-                    count: p.get("count").and_then(|c| c.as_u64()).unwrap_or(0) as u32,
-                    bytes: p.get("bytes").and_then(|c| c.as_u64()).unwrap_or(0),
+                    count: unsigned(p.get("count")).unwrap_or(0) as u32,
+                    bytes: unsigned(p.get("bytes")).unwrap_or(0),
                 })
             })
             .collect(),
@@ -150,7 +151,7 @@ pub fn downloaded(kind: Kind) -> Vec<String> {
 /// A downloaded pack's kind.
 fn kind_of(id: &str) -> Kind {
     let text = std::fs::read_to_string(dir().join(id).join("index.json")).unwrap_or_default();
-    let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    let v = Json.try_parse_to_json_element(&text).unwrap_or_default();
     Kind::of(v.get("kind"))
 }
 
@@ -167,12 +168,12 @@ fn unpack(data: &[u8], to: &std::path::Path) -> bool {
     let n = u32::from_le_bytes([head[8], head[9], head[10], head[11]]) as usize;
     let Some(json) = data.get(12..12 + n) else { return false };
     let blob = &data[12 + n..];
-    let Ok(v) = serde_json::from_slice::<serde_json::Value>(json) else { return false };
+    let Ok(v) = std::str::from_utf8(json).map_err(|_| ()).and_then(|t| Json.try_parse_to_json_element(t).map_err(|_| ())) else { return false };
     let Some(items) = v.get("items").and_then(|i| i.as_array()) else { return false };
     let _ = std::fs::create_dir_all(to);
     let mut index = Vec::new();
     for it in items {
-        let (Some(f), Some(o), Some(l)) = (it.get("f").and_then(|x| x.as_str()), it.get("o").and_then(|x| x.as_u64()), it.get("l").and_then(|x| x.as_u64())) else {
+        let (Some(f), Some(o), Some(l)) = (string(it.get("f")), unsigned(it.get("o")), unsigned(it.get("l"))) else {
             continue;
         };
         // (a name that would leave the folder is not one of ours)
@@ -183,9 +184,18 @@ fn unpack(data: &[u8], to: &std::path::Path) -> bool {
         if std::fs::write(to.join(f), bytes).is_err() {
             return false;
         }
-        index.push(serde_json::json!({"f": f, "n": it.get("n"), "g": it.get("g")}));
+        index.push(build_json_object(|o| {
+            o.put("f", f);
+            o.put("n", it.get("n").cloned().unwrap_or(JsonNull));
+            o.put("g", it.get("g").cloned().unwrap_or(JsonNull));
+        }));
     }
-    let meta = serde_json::json!({"kind": v.get("kind"), "name": v.get("name"), "author": v.get("author"), "license": v.get("license"), "home": v.get("home"), "items": index});
+    let meta = build_json_object(|o| {
+        for key in ["kind", "name", "author", "license", "home"] {
+            o.put(key, v.get(key).cloned().unwrap_or(JsonNull));
+        }
+        o.put("items", JsonArray::new(index));
+    });
     std::fs::write(to.join("index.json"), meta.to_string()).is_ok()
 }
 
@@ -225,18 +235,18 @@ pub fn remove(id: &str) {
 pub fn stickers(id: &str) -> Vec<Sticker> {
     let d = dir().join(id);
     let Ok(text) = std::fs::read_to_string(d.join("index.json")) else { return Vec::new() };
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
+    let Ok(v) = Json.try_parse_to_json_element(&text) else { return Vec::new() };
     v.get("items")
         .and_then(|i| i.as_array())
         .map(|items| {
             items
                 .iter()
                 .filter_map(|it| {
-                    let f = it.get("f")?.as_str()?;
+                    let f = string(it.get("f"))?;
                     Some(Sticker {
                         path: d.join(f).to_string_lossy().to_string(),
-                        name: it.get("n").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        group: it.get("g").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                        name: string(it.get("n")).unwrap_or("").to_string(),
+                        group: string(it.get("g")).unwrap_or("").to_string(),
                     })
                 })
                 .collect()
@@ -247,8 +257,8 @@ pub fn stickers(id: &str) -> Vec<Sticker> {
 /// A downloaded pack's name and licence line ("Fluent Emoji 3D · Microsoft · MIT").
 pub fn credit(id: &str) -> String {
     let text = std::fs::read_to_string(dir().join(id).join("index.json")).unwrap_or_default();
-    let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
-    let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let v = Json.try_parse_to_json_element(&text).unwrap_or_default();
+    let s = |k: &str| string(v.get(k)).unwrap_or("").to_string();
     [s("name"), s("author"), s("license")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 

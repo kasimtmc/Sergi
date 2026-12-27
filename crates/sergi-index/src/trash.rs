@@ -30,14 +30,38 @@ fn device(path: &Path) -> Option<u64> {
     path.ancestors().find_map(|p| std::fs::metadata(p).ok()).map(|m| m.dev())
 }
 
-/// Where `file` goes when trashed, `home_trash` being the trash on Sergi's own disk. Until KompozR says which disks are
-/// internal and which on USB, a file on another disk than the home trash's asks to be deleted for good (both modes):
-/// this is the one place that changes when it does (per disk: `<mount>/.sergi-trash`; one on home: `home_trash`).
-pub fn place_for(file: &Path, home_trash: &Path, _mode: TrashMode) -> Place {
+/// The disk a file is on, as the platform tells it: where it is mounted, and whether it is one of the computer's own
+/// (not a USB disk, a card, a network share or a disc).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Disk {
+    pub mount: PathBuf,
+    pub internal: bool,
+}
+
+/// The trash folder Sergi keeps at the top of a disk of its own (per disk).
+pub const DISK_TRASH: &str = ".sergi-trash";
+
+/// Where `file` goes when trashed, `home_trash` being the trash on Sergi's own disk and `disk` the disk `file` is on
+/// (none: not known). A file on Sergi's disk goes into its trash; one on another internal disk into that disk's own
+/// trash (per disk) or, copied, into Sergi's (one on home); one on a USB disk, a share or a disk not known asks to be
+/// deleted for good.
+pub fn place_for(file: &Path, home_trash: &Path, mode: TrashMode, disk: Option<&Disk>) -> Place {
     match (device(file), device(home_trash)) {
-        (Some(a), Some(b)) if a == b => Place::Into(home_trash.to_path_buf()),
+        (Some(a), Some(b)) if a == b => return Place::Into(home_trash.to_path_buf()),
+        (None, _) => return Place::AskDelete,
+        _ => {}
+    }
+    match (disk, mode) {
+        (Some(d), TrashMode::PerDisk) if d.internal => Place::Into(d.mount.join(DISK_TRASH)),
+        (Some(d), TrashMode::OneOnHome) if d.internal => Place::Into(home_trash.to_path_buf()),
         _ => Place::AskDelete,
     }
+}
+
+/// The trash a trashed file is in (its `files/` folder's parent).
+pub fn trash_of(entry: &Path) -> Option<PathBuf> {
+    let files = entry.parent()?;
+    (files.file_name()? == "files").then(|| files.parent().map(Path::to_path_buf)).flatten()
 }
 
 fn info_of(trash_dir: &Path, entry_name: &str) -> PathBuf {
@@ -45,7 +69,7 @@ fn info_of(trash_dir: &Path, entry_name: &str) -> PathBuf {
 }
 
 /// Moves `file` into `trash_dir` (renamed `<n>-<name>`, `n` the first number free), noting where it was and `now_ms`;
-/// the path it has in the trash. A rename only: the trash is on the file's own disk.
+/// the path it has in the trash. A rename where the trash is on the file's own disk, else a copy and the file removed.
 pub fn put(file: &Path, trash_dir: &Path, now_ms: i64) -> std::io::Result<PathBuf> {
     let (files, info) = (trash_dir.join("files"), trash_dir.join("info"));
     std::fs::create_dir_all(&files)?;
@@ -54,7 +78,18 @@ pub fn put(file: &Path, trash_dir: &Path, now_ms: i64) -> std::io::Result<PathBu
     let entry = (1..).map(|n| format!("{n}-{name}")).find(|e| !files.join(e).exists() && !info_of(trash_dir, e).exists()).unwrap();
     std::fs::write(info_of(trash_dir, &entry), format!("path={}\ntrashed={now_ms}\n", file.display()))?;
     let moved = files.join(&entry);
-    if let Err(e) = std::fs::rename(file, &moved) {
+    let across = |e: std::io::Error| -> std::io::Result<()> {
+        if e.kind() != std::io::ErrorKind::CrossesDevices {
+            return Err(e);
+        }
+        // (another disk: copied whole, then the file removed; a copy that failed is taken away)
+        std::fs::copy(file, &moved).and_then(|_| std::fs::remove_file(file)).inspect_err(|_| {
+            if file.exists() {
+                let _ = std::fs::remove_file(&moved);
+            }
+        })
+    };
+    if let Err(e) = std::fs::rename(file, &moved).or_else(across) {
         let _ = std::fs::remove_file(info_of(trash_dir, &entry));
         return Err(e);
     }

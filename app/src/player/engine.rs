@@ -109,10 +109,10 @@ pub enum Play {
     NotHere,
 }
 
-/// Whether a container's missing sound counts as sound Android left out of its list (`own::hides_sound`): only where
-/// Android plays (and mpv can take over); GStreamer lists every track.
-pub fn counts_hidden_sound(hides: bool, mpv_picture: bool) -> bool {
-    hides && mpv_picture
+/// Whether a container's missing sound counts as sound Android left out of its list (`own::hides_sound`): only on
+/// Android, where mpv can take over; GStreamer lists every track (mpv's picture in the window there too).
+pub fn counts_hidden_sound(hides: bool, android: bool) -> bool {
+    hides && android
 }
 
 /// The engine for `source`: mpv for what KompozR's doesn't read (its containers, a failure to open, a sound it can't

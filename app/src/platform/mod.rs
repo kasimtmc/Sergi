@@ -22,7 +22,32 @@ mod linux_store;
 pub fn library_roots() -> Vec<PathBuf> {
     desktop::roots()
 }
+/// The library's folders and the disks watched (Linux; Android's MediaStore tells its own changes).
+#[cfg(not(target_os = "android"))]
+pub use desktop::{LibraryWatch, SecondLaunches};
+/// (Android: MediaStore tells the library's changes itself)
+#[cfg(target_os = "android")]
+#[kompoz::prelude::kompozable]
+pub fn LibraryWatch() {}
+/// (Android: another app's open comes as an intent, through SergiBridge)
+#[cfg(target_os = "android")]
+#[kompoz::prelude::kompozable]
+pub fn SecondLaunches() {}
 mod ask;
+mod opening;
+pub use opening::open_request_of;
+
+/// What is slow to learn the first time, learnt on a worker as Sergi starts (once): on Linux, whether videos can be
+/// exported (the system's encoders tried).
+pub fn warm_up() {
+    #[cfg(not(target_os = "android"))]
+    {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            std::thread::spawn(desktop::can_export);
+        });
+    }
+}
 
 /// Tests that touch the bridge or the open question: one at a time, the bridge's folders under a temp base (set once,
 /// before anything reads them). The base.
@@ -79,10 +104,12 @@ pub enum Feature {
     VideoEditing,
     /// The system's "use as" (wallpaper, contact photo).
     SetAs,
+    /// Files shown in the desktop's file manager ("Show in folder").
+    ShowInFolder,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 8] = [
+    pub const ALL: [Feature; 9] = [
         Feature::Konrul,
         Feature::Share,
         Feature::RecentsBlur,
@@ -91,6 +118,7 @@ impl Feature {
         Feature::MpvPicture,
         Feature::VideoEditing,
         Feature::SetAs,
+        Feature::ShowInFolder,
     ];
 }
 
@@ -125,6 +153,10 @@ pub trait Bridge: Send + Sync {
     /// The items put in the album folder `dir` (one there or a new one), copied when `keep`, else moved; the answer
     /// as a confirmation's (REQUEST_MOVE, REQUEST_COPY), the library read again after it.
     fn put_in_album(&self, _items: &[MediaItem], _dir: &Path, _keep: bool) {}
+    /// Photos and videos dropped from another app (`uris`, content URIs) opened now, while the drop lets Sergi read
+    /// them, and copied into `dir` on a worker (Android); the library read again after it, as a copy's
+    /// (REQUEST_COPY). Elsewhere dropped files are copied by `dragging::copy_into`.
+    fn import_dropped(&self, _uris: &[String], _dir: &Path) {}
     /// Where new albums are made (Pictures); none where albums can't be made.
     fn albums_root(&self) -> Option<PathBuf> {
         None
@@ -344,6 +376,8 @@ pub enum OpenRequest {
     File { path: PathBuf, mime: String },
     /// A video, played at once: a path or `fdclose://N`, and its name.
     Video { source: String, title: String },
+    /// Several photos that may not be in the library, paged through (the desktop's "Open with").
+    Files(Vec<PathBuf>),
 }
 
 type OnOpen = Option<Box<dyn Fn(OpenRequest)>>;

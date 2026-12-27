@@ -1,28 +1,28 @@
-//! Sergi as a desktop (or web) program: one window showing the app.
-//!
-//! ```text
-//! cargo run
-//! KOMPOZ_HEADLESS=1 KOMPOZ_SCRIPT="wait 30; shot shot.png; quit" cargo run    (without a display)
-//! ```
-
 use kompoz::prelude::*;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    // `sergi <photo>`: the photo shown alone, as another app's "open with" does on Android.
-    // (a video: Sergi's player)
-    if let Some(path) = std::env::args().nth(1) {
-        let video = [".mp4", ".mkv", ".webm", ".avi", ".mov", ".wmv", ".flv", ".m4v"]
-            .iter()
-            .any(|e| path.to_lowercase().ends_with(e));
-        let request = if video {
-            let title = path.rsplit('/').next().unwrap_or_default().to_string();
-            sergi::platform::OpenRequest::Video { source: path, title }
-        } else {
-            sergi::platform::OpenRequest::File { path: path.into(), mime: String::new() }
-        };
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cwd = std::env::current_dir().unwrap_or_default();
+    if let Some(request) = sergi::platform::open_request_of(&args, &cwd) {
         sergi::platform::open_requested(request);
     }
-    // (its id Cargo.toml's: the one its packages have, so the desktop shows their name and icon for its window)
-    App::new(sergi::TITLE).id(kompoz::app_id!()).size(1280.dp(), 800.dp()).run(sergi::App)
+    App::new(sergi::TITLE).id(kompoz::app_id!()).single_instance(true).application(window)
+}
+
+/// Sergi's window: the Yurt design line's window, the desktop's own title bar over frosted glass (a transparent window, the
+/// system blurring what is behind it); closing it ends Sergi.
+fn window(app: &ApplicationScope) {
+    let app = app.clone();
+    kompozable_block!({
+        let exit = app.clone();
+        Window(
+            on_close_request = move || exit.exit_application(),
+            state = remember_window_state(size = DpSize(1280.dp(), 800.dp())),
+            title = sergi::TITLE.to_string(),
+            transparent = true,
+            backdrop = WindowBackdrop::Blur,
+            content = |_: &FrameWindowScope| sergi::App(),
+        );
+    });
 }

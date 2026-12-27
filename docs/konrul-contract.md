@@ -66,9 +66,19 @@ app can keep its "Send to computer" list current.
 
 ## 3. Fling while a plyGround app is on screen
 
-Konrul keeps detecting flings itself (one detector, one setting: FlingDetector). Today, with another app on screen,
-ForegroundContent reads that app's screen through the accessibility service. For **plyGround's apps only**
-(`com.plyg.sergi`, later Tını's and Raf's), Konrul asks the app instead of reading its screen:
+Konrul keeps detecting flings itself (one detector, one setting: FlingDetector). For **plyGround's apps only**
+(`com.plyg.sergi`, later Tını's and Raf's), Konrul only tells that the phone was flung, and the app on screen says
+what to send, with the accessibility service on or off:
+
+- Konrul sends the ordered broadcast `com.plyg.airlink.action.FLUNG`, which only holders of the signature
+  permission `com.plyg.permission.AIRLINK_API` receive.
+- Sergi registers its receiver only while it is on screen (`onResume` to `onPause`, `RECEIVER_EXPORTED` on Android
+  13 and later, with that permission), never in its manifest, so only the app in front answers.
+- It answers in `onReceive` itself: `RESULT_OK` and `com.plyg.airlink.extra.URIS`, a string list of the uris of
+  what it shows (the same rule as `/shown`'s `uri` column below). An empty list: nothing to send.
+
+If no app answers, Konrul goes on as for any app: with the accessibility service it reads the screen, and asks an
+older plyGround app the provider below. For those older Konruls Sergi keeps:
 
 `content://<app package>.airlink/shown` (Sergi: `content://com.plyg.sergi.airlink/shown`), a provider of
 the app, exported, guarded by the same permission (Konrul holds it as the declaring app). Its rows: what the app
@@ -83,8 +93,8 @@ shows now, one row per item:
 No rows: nothing to send (Konrul says so, as today). Sergi's rows: the selection if there is one, else the photo or
 video open in the viewer/player, else nothing (a grid alone sends nothing).
 
-Order in ForegroundContent for a plyGround app: this provider first; if it isn't there (an old app), today's path.
-Every other app: unchanged.
+Order in ForegroundContent for a plyGround app: the broadcast's answer first, then this provider, then the screen
+read through the accessibility service. Every other app: unchanged.
 
 ## 3a. A send's progress (v1.1)
 

@@ -221,7 +221,7 @@ fn Saved(path: String, kept: MutableState<Vec<String>>, on_pick: Rc<dyn Fn(Strin
                     let _ = std::fs::remove_file(&path);
                     kept.set(saved());
                 },
-                content = || VectorIcon(Icons::Filled::Delete(), Some(string_resource(Res::string::signature_delete())), tint = Color::Black),
+                content = || crate::ui::tip::TipIcon(crate::ui::icons::Delete(), Some(string_resource(Res::string::signature_delete())), tint = Color::Black),
             );
         },
     );

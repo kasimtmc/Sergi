@@ -78,16 +78,6 @@ object SergiBridge {
         nativeTransferChanged(id.toByteArray())
     }
 
-    /** The transfer's row (sergi-index's konrul.rs reads it); empty if there is none. */
-    fun konrulTransfer(id: ByteArray): ByteArray = try {
-        activity.contentResolver.query(Uri.parse("content://com.plyg.airlink.api/transfers/${String(id)}"), null, null, null, null)?.use { c ->
-            if (!c.moveToFirst()) return ByteArray(0)
-            val text = { n: String -> c.getColumnIndex(n).let { if (it < 0 || c.isNull(it)) "" else clean(c.getString(it)) } }
-            listOf("id", "name", "files_done", "files_total", "bytes_done", "bytes_total", "state", "error")
-                .joinToString("\t") { text(it) }.toByteArray()
-        } ?: ByteArray(0)
-    } catch (e: Exception) { ByteArray(0) }
-
     /** Cancels a send (contract §3a, optional on Konrul's side). */
     fun cancelTransfer(id: ByteArray) {
         val intent = android.content.Intent("com.plyg.airlink.action.CANCEL_TRANSFER").setPackage("com.plyg.airlink")
@@ -494,6 +484,65 @@ object SergiBridge {
         }.start()
     }
 
+    /**
+     * Photos and videos dropped from another app (`uris`: content URIs, a line each) put in the album `folder` (a
+     * RELATIVE_PATH): each opened now, while the drop lets Sergi read it, then copied on a worker under its own name
+     * (MediaStore numbers a taken one); other files are left out. The answer comes back as a copy's (107).
+     */
+    fun importDropped(uris: ByteArray, folder: ByteArray) {
+        val resolver = activity.contentResolver
+        val place = String(folder)
+        class Opened(val pfd: android.os.ParcelFileDescriptor, val name: String, val mime: String)
+        val opened = String(uris).lines().filter { it.isNotBlank() }.mapNotNull { text ->
+            try {
+                val uri = Uri.parse(text)
+                val mime = resolver.getType(uri) ?: return@mapNotNull null
+                if (!mime.startsWith("image/") && !mime.startsWith("video/")) return@mapNotNull null
+                val name = resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null }
+                    ?: uri.lastPathSegment ?: "dropped"
+                val pfd = resolver.openFileDescriptor(uri, "r") ?: return@mapNotNull null
+                Opened(pfd, name, mime)
+            } catch (e: Exception) {
+                android.util.Log.w("sergi", "dropped $text: ${e.message}")
+                null
+            }
+        }
+        if (opened.isEmpty()) return
+        Thread {
+            val primary = MediaStore.VOLUME_EXTERNAL_PRIMARY
+            val done = opened.count { o ->
+                o.pfd.use { pfd ->
+                    val values = android.content.ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, o.name)
+                        put(MediaStore.MediaColumns.MIME_TYPE, o.mime)
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, place)
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                    val collection = if (o.mime.startsWith("video/")) MediaStore.Video.Media.getContentUri(primary)
+                    else MediaStore.Images.Media.getContentUri(primary)
+                    val uri = try {
+                        resolver.insert(collection, values)
+                    } catch (e: Exception) {
+                        android.util.Log.w("sergi", "dropped into $place: ${e.message}")
+                        null
+                    } ?: return@use false
+                    try {
+                        resolver.openOutputStream(uri, "w")!!.use { out ->
+                            java.io.FileInputStream(pfd.fileDescriptor).use { it.copyTo(out) }
+                        }
+                        resolver.update(uri, android.content.ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+                        true
+                    } catch (e: Exception) {
+                        resolver.delete(uri, null, null)
+                        false
+                    }
+                }
+            }
+            activity.runOnUiThread { nativeRequestResult(107, done > 0) }
+        }.start()
+    }
+
     /** A copy of `src` in `place`: its name (MediaStore numbers a taken one), type and date taken kept. */
     private fun copyInto(src: Uri, place: String): Boolean {
         val resolver = activity.contentResolver
@@ -733,37 +782,6 @@ object SergiBridge {
                 else -> null
             }
         }.toList()
-    }
-
-    /** Konrul's status and computers as rows (sergi-index's konrul.rs reads them); empty if Konrul isn't there. */
-    /** One line of Konrul's local API (API 5) and its answer; empty when Konrul can't be asked. On a worker thread. */
-    fun konrulCall(line: ByteArray): ByteArray = try {
-        activity.contentResolver.call(Uri.parse("content://com.plyg.airlink.api"), "request", String(line), null)
-            ?.getString("response")?.toByteArray() ?: ByteArray(0)
-    } catch (e: Exception) { ByteArray(0) }
-
-    fun konrulStatus(): ByteArray {
-        val out = StringBuilder()
-        try {
-            val resolver = activity.contentResolver
-            resolver.query(Uri.parse("content://com.plyg.airlink.api/status"), null, null, null, null)?.use { c ->
-                if (!c.moveToFirst()) return ByteArray(0)
-                val version = c.getInt(c.getColumnIndexOrThrow("api_version"))
-                val target = c.getColumnIndex("fling_target").let { if (it < 0 || c.isNull(it)) "" else c.getString(it) }
-                out.append(version).append('\t').append(clean(target)).append('\t').append('\n')
-            } ?: return ByteArray(0)
-            resolver.query(Uri.parse("content://com.plyg.airlink.api/devices"), null, null, null, null)?.use { c ->
-                while (c.moveToNext()) {
-                    val text = { name: String -> clean(c.getString(c.getColumnIndexOrThrow(name))) }
-                    val flag = { name: String -> c.getInt(c.getColumnIndexOrThrow(name)) }
-                    out.append(text("id")).append('\t').append(text("name")).append('\t').append(text("platform"))
-                        .append('\t').append(flag("online")).append('\t').append(flag("takes_fling")).append('\n')
-                }
-            }
-        } catch (e: Exception) {
-            return ByteArray(0)
-        }
-        return out.toString().toByteArray()
     }
 
     /** Sends the items (rows "id\tI|V") to a computer through Konrul; empty `deviceId`: Konrul's fling target. */

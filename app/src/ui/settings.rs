@@ -3,7 +3,7 @@
 
 use crate::Res;
 use crate::platform::bridge;
-use crate::settings::{self, QUALITIES, SEEK_STEPS, SUBTITLE_SIZES, SaveAs, Theme};
+use crate::settings::{self, QUALITIES, SEEK_STEPS, SUBTITLE_SIZES, Language, SaveAs, Theme};
 use sergi_index::konrul::KonrulStatus;
 use sergi_index::COLUMN_STEPS;
 use kompoz::prelude::*;
@@ -59,7 +59,7 @@ pub fn SettingsScreen(on_back: Rc<dyn Fn()>) {
                     let (back, up) = (back.clone(), up.clone());
                     IconButton(
                         on_click = move || if up.get() == Page::Main { back() } else { up.set(Page::Main) },
-                        content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back()))),
+                        content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back()))),
                     );
                 },
             );
@@ -106,18 +106,32 @@ fn MainPage(page: MutableState<Page>) {
         ],
         Rc::new(|i| settings::change(|s| s.theme = [Theme::Auto, Theme::Light, Theme::Dark][i])),
     );
+    // (each language named in itself, as a person who can't read the other finds theirs)
+    Choice(
+        string_resource(Res::string::settings_language()),
+        None,
+        vec![
+            (string_resource(Res::string::settings_language_system()), s.language == Language::System),
+            ("Türkçe".to_string(), s.language == Language::Turkish),
+            ("English".to_string(), s.language == Language::English),
+        ],
+        Rc::new(|i| settings::change(|s| s.language = [Language::System, Language::Turkish, Language::English][i])),
+    );
     Toggle(
         string_resource(Res::string::settings_system_colors()),
         string_resource(Res::string::settings_system_colors_info()),
         s.system_colors,
         Rc::new(|v| settings::change(|s| s.system_colors = v)),
     );
-    Toggle(
-        string_resource(Res::string::settings_photo_ground()),
-        string_resource(Res::string::settings_photo_ground_info()),
-        s.photo_ground,
-        Rc::new(|v| settings::change(|s| s.photo_ground = v)),
-    );
+    // (a desktop window has its glass under the screens, no picture's colours to choose)
+    if crate::ui::glass::pictures_here() {
+        Toggle(
+            string_resource(Res::string::settings_photo_ground()),
+            string_resource(Res::string::settings_photo_ground_info()),
+            s.photo_ground,
+            Rc::new(|v| settings::change(|s| s.photo_ground = v)),
+        );
+    }
     if crate::platform::bridge().has(crate::platform::Feature::RecentsBlur) {
         Toggle(
             string_resource(Res::string::settings_blur_recents()),
@@ -404,7 +418,7 @@ fn LibraryRows() {
                         settings::change(move |s| s.folders = rest.clone());
                         crate::platform::media_changed();
                     },
-                    content = || VectorIcon(Icons::Filled::Close(), Some(string_resource(Res::string::settings_folder_remove()))),
+                    content = || crate::ui::tip::TipIcon(crate::ui::icons::Close(), Some(string_resource(Res::string::settings_folder_remove()))),
                 );
             },
         );

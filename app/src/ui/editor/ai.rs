@@ -436,7 +436,7 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
                             this.item(content = move || {
                                 let t = t.clone();
                                 super::tiles::ToolTile(
-                                    Icons::Filled::Palette(),
+                                    crate::ui::icons::Palette(),
                                     style_name(s),
                                     color,
                                     Rc::new(move || t.request(Action::Style(s))),
@@ -457,7 +457,7 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
                             this.item(content = move || {
                                 let t = t.clone();
                                 super::tiles::ToolTile(
-                                    Icons::Filled::BlurOn(),
+                                    crate::ui::icons::BlurOn(),
                                     string_resource(label.clone()),
                                     tint::BLUE,
                                     Rc::new(move || t.request(Action::Portrait(n))),
@@ -476,12 +476,12 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
                         for sky in Sky::ALL {
                             let t = t.clone();
                             let (icon, label, color): (fn() -> ImageVector, _, _) = match sky {
-                                Sky::Clear => (|| Icons::Filled::WbSunny(), Res::string::sky_clear(), tint::BLUE),
-                                Sky::Clouds => (|| Icons::Filled::FilterDrama(), Res::string::sky_clouds(), tint::TEAL),
-                                Sky::Golden => (|| Icons::Filled::WbTwilight(), Res::string::sky_golden(), tint::YELLOW),
-                                Sky::Sunset => (|| Icons::Filled::WbTwilight(), Res::string::sky_sunset(), tint::ORANGE),
-                                Sky::Dusk => (|| Icons::Filled::Bedtime(), Res::string::sky_dusk(), tint::PURPLE),
-                                Sky::Night => (|| Icons::Filled::NightsStay(), Res::string::sky_night(), tint::GREY),
+                                Sky::Clear => (|| crate::ui::icons::WbSunny(), Res::string::sky_clear(), tint::BLUE),
+                                Sky::Clouds => (|| crate::ui::icons::FilterDrama(), Res::string::sky_clouds(), tint::TEAL),
+                                Sky::Golden => (|| crate::ui::icons::WbTwilight(), Res::string::sky_golden(), tint::YELLOW),
+                                Sky::Sunset => (|| crate::ui::icons::WbTwilight(), Res::string::sky_sunset(), tint::ORANGE),
+                                Sky::Dusk => (|| crate::ui::icons::Bedtime(), Res::string::sky_dusk(), tint::PURPLE),
+                                Sky::Night => (|| crate::ui::icons::NightsStay(), Res::string::sky_night(), tint::GREY),
                             };
                             this.item(content = move || {
                                 let t = t.clone();
@@ -498,18 +498,18 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
             super::tiles::TileRow(Rc::new(move |this: &mut LazyListScope| {
                 use super::tiles::tint;
                 let chips: [Chip; 12] = [
-                    (Action::Background, Res::string::ai_remove_background(), || Icons::Filled::PersonRemove(), None, tint::CYAN),
-                    (Action::Portraits, Res::string::ai_portrait(), || Icons::Filled::BlurOn(), Some(Mode::Portrait), tint::BLUE),
-                    (Action::Skies, Res::string::ai_sky(), || Icons::Filled::Landscape(), Some(Mode::Sky), tint::TEAL),
-                    (Action::Select, Res::string::ai_select(), || Icons::Filled::TouchApp(), Some(Mode::Select), tint::GREEN),
-                    (Action::Brush, Res::string::ai_brush(), || Icons::Filled::Brush(), Some(Mode::Brush), tint::RED),
-                    (Action::Enhance, Res::string::ai_enhance(), || Icons::Filled::AutoFixHigh(), None, tint::TEAL),
-                    (Action::Upscale, Res::string::ai_upscale(), || Icons::Filled::ZoomOutMap(), None, tint::BLUE),
-                    (Action::Colorize, Res::string::ai_colorize(), || Icons::Filled::Colorize(), None, tint::ORANGE),
-                    (Action::Styles, Res::string::ai_styles(), || Icons::Filled::Palette(), Some(Mode::Styles), tint::PURPLE),
-                    (Action::Faces, Res::string::ai_faces(), || Icons::Filled::Face(), None, tint::PINK),
-                    (Action::Sketch, Res::string::ai_sketch(), || Icons::Filled::Draw(), None, tint::YELLOW),
-                    (Action::Background, Res::string::models_open(), || Icons::Filled::Download(), None, tint::GREY),
+                    (Action::Background, Res::string::ai_remove_background(), || crate::ui::icons::PersonRemove(), None, tint::CYAN),
+                    (Action::Portraits, Res::string::ai_portrait(), || crate::ui::icons::BlurOn(), Some(Mode::Portrait), tint::BLUE),
+                    (Action::Skies, Res::string::ai_sky(), || crate::ui::icons::Landscape(), Some(Mode::Sky), tint::TEAL),
+                    (Action::Select, Res::string::ai_select(), || crate::ui::icons::TouchApp(), Some(Mode::Select), tint::GREEN),
+                    (Action::Brush, Res::string::ai_brush(), || crate::ui::icons::Brush(), Some(Mode::Brush), tint::RED),
+                    (Action::Enhance, Res::string::ai_enhance(), || crate::ui::icons::AutoFixHigh(), None, tint::TEAL),
+                    (Action::Upscale, Res::string::ai_upscale(), || crate::ui::icons::ZoomOutMap(), None, tint::BLUE),
+                    (Action::Colorize, Res::string::ai_colorize(), || crate::ui::icons::Colorize(), None, tint::ORANGE),
+                    (Action::Styles, Res::string::ai_styles(), || crate::ui::icons::Palette(), Some(Mode::Styles), tint::PURPLE),
+                    (Action::Faces, Res::string::ai_faces(), || crate::ui::icons::Face(), None, tint::PINK),
+                    (Action::Sketch, Res::string::ai_sketch(), || crate::ui::icons::Draw(), None, tint::YELLOW),
+                    (Action::Background, Res::string::models_open(), || crate::ui::icons::Download(), None, tint::GREY),
                 ];
                 for (i, (action, label, icon, chip_mode, color)) in chips.into_iter().enumerate() {
                     let t = t.clone();

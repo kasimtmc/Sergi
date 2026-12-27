@@ -1,8 +1,9 @@
 //! Another device's pictures through Konrul (API 5): its pages, the thumbnails and whole photos kept in the cache
 //! (`cache/remote/<device>/`), a video's stream, and a copy saved here. Every call blocks: on a worker thread.
 
-use crate::konrul::{self, RemoteItem};
-use serde_json::json;
+use crate::json_fields::{string, unsigned};
+use crate::konrul::{self, RemoteItem, params};
+use kompoz::prelude::JsonArray;
 use sergi_index::konrul::{Transfer, TransferState};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,7 +16,14 @@ fn dir(device: &str) -> PathBuf {
 
 /// A page of the device's photos and videos.
 pub fn page(device: &str, offset: usize) -> Result<konrul::Page, String> {
-    let v = konrul::call("media.list", json!({ "device": device, "kind": "visual", "offset": offset }))?;
+    let v = konrul::call(
+        "media.list",
+        params(|p| {
+            p.put("device", device);
+            p.put("kind", "visual");
+            p.put("offset", offset);
+        }),
+    )?;
     konrul::page(&v).ok_or_else(|| "bad_answer".into())
 }
 
@@ -25,7 +33,16 @@ pub fn thumb(device: &str, item: &RemoteItem, size: u32) -> Option<PathBuf> {
     if path.exists() {
         return Some(path);
     }
-    let v = konrul::call("media.thumb", json!({ "device": device, "kind": "visual", "id": item.id, "size": size })).ok()?;
+    let v = konrul::call(
+        "media.thumb",
+        params(|p| {
+            p.put("device", device);
+            p.put("kind", "visual");
+            p.put("id", &item.id);
+            p.put("size", size);
+        }),
+    )
+    .ok()?;
     write(&path, &konrul::base64(&v, "image")?)
 }
 
@@ -38,9 +55,14 @@ pub fn whole(device: &str, item: &RemoteItem, progress: &dyn Fn(f32)) -> Option<
     }
     let mut data = Vec::with_capacity(item.size as usize);
     loop {
-        let v = konrul::call("files.read", json!({ "device": device, "path": item.path, "offset": data.len() })).ok()?;
+        let p = params(|p| {
+            p.put("device", device);
+            p.put("path", item.path.as_str());
+            p.put("offset", data.len());
+        });
+        let v = konrul::call("files.read", p).ok()?;
         let piece = konrul::base64(&v, "data")?;
-        let size = v.get("size").and_then(|s| s.as_u64()).unwrap_or(0) as usize;
+        let size = unsigned(v.get("size")).unwrap_or(0) as usize;
         data.extend_from_slice(&piece);
         progress(if size > 0 { data.len() as f32 / size as f32 } else { 1.0 });
         if piece.is_empty() || data.len() >= size {
@@ -60,26 +82,39 @@ fn write(path: &std::path::Path, bytes: &[u8]) -> Option<PathBuf> {
 
 /// An address a player plays the item from, without downloading it.
 pub fn stream(device: &str, item: &RemoteItem) -> Result<String, String> {
-    let v = konrul::call("files.stream", json!({ "device": device, "path": item.path }))?;
-    v.get("url").and_then(|u| u.as_str()).map(String::from).ok_or_else(|| "bad_answer".into())
+    let v = konrul::call(
+        "files.stream",
+        params(|p| {
+            p.put("device", device);
+            p.put("path", item.path.as_str());
+        }),
+    )?;
+    string(v.get("url")).map(String::from).ok_or_else(|| "bad_answer".into())
 }
 
 /// Where a copy saved here goes: Pictures/Sergi.
 #[cfg(target_os = "android")]
-fn save_dir() -> PathBuf {
+pub(crate) fn save_dir() -> PathBuf {
     PathBuf::from("/storage/emulated/0/Pictures/Sergi")
 }
 
 #[cfg(not(target_os = "android"))]
-fn save_dir() -> PathBuf {
+pub(crate) fn save_dir() -> PathBuf {
     crate::platform::library_roots().first().cloned().unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Pictures")).join("Sergi")
 }
 
 /// Fetches the items into Pictures/Sergi here in the background (Konrul brings them); followed in [`saves`].
 pub fn save_here(device: &str, items: &[RemoteItem]) -> Result<(), String> {
     let paths: Vec<&str> = items.iter().map(|i| i.path.as_str()).collect();
-    let v = konrul::call("files.get", json!({ "device": device, "paths": paths, "dest": save_dir().to_string_lossy() }))?;
-    let id = v.get("transfer_id").and_then(|t| t.as_str()).filter(|t| !t.is_empty()).ok_or("bad_answer")?;
+    let v = konrul::call(
+        "files.get",
+        params(|p| {
+            p.put("device", device);
+            p.put("paths", JsonArray::new(paths));
+            p.put("dest", &*save_dir().to_string_lossy());
+        }),
+    )?;
+    let id = string(v.get("transfer_id")).filter(|t| !t.is_empty()).ok_or("bad_answer")?;
     let mut list = saves().get();
     list.push(Transfer { id: id.into(), name: String::new(), files_done: 0, files_total: items.len() as u32, bytes_done: 0, bytes_total: 0, state: TransferState::Queued, error: None });
     saves().set(list);
@@ -104,7 +139,7 @@ fn follow() {
         let mut missing = std::collections::HashMap::<String, u32>::new();
         loop {
             std::thread::sleep(std::time::Duration::from_millis(400));
-            let rows: Vec<Transfer> = konrul::call("transfers", json!({}))
+            let rows: Vec<Transfer> = konrul::call("transfers", params(|_| {}))
                 .ok()
                 .and_then(|v| v.as_array().map(|a| a.iter().filter_map(konrul::transfer).collect()))
                 .unwrap_or_default();

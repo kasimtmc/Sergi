@@ -2,6 +2,7 @@
 //! family's name drawn in its own letters (a file of just those glyphs, fetched as a row shows), and the families
 //! downloaded to be written with (regular and bold, kept in the app's data). KompozR draws them from the files.
 
+use crate::json_fields::{string, unsigned};
 use crate::platform::bridge;
 use kompoz::prelude::*;
 use std::cell::RefCell;
@@ -125,28 +126,28 @@ fn load_catalog(s: &'static State) {
 }
 
 fn parse_catalog(text: &str) -> Option<Vec<Family>> {
-    let json: serde_json::Value = serde_json::from_str(&text[text.find('{')?..]).ok()?;
+    let json = Json.try_parse_to_json_element(&text[text.find('{')?..]).ok()?;
     let mut out: Vec<Family> = json
         .get("familyMetadataList")?
         .as_array()?
         .iter()
         .filter_map(|f| {
-            let name = f.get("family")?.as_str()?.to_string();
-            let category = match f.get("category")?.as_str()? {
+            let name = string(f.get("family"))?.to_string();
+            let category = match string(f.get("category"))? {
                 "Serif" => Category::Serif,
                 "Display" => Category::Display,
                 "Handwriting" => Category::Handwriting,
                 "Monospace" => Category::Mono,
                 _ => Category::Sans,
             };
-            let subsets: Vec<&str> = f.get("subsets")?.as_array()?.iter().filter_map(|v| v.as_str()).collect();
+            let subsets: Vec<&str> = f.get("subsets")?.as_array()?.iter().filter_map(|v| string(Some(v))).collect();
             if !subsets.contains(&"latin") {
                 return None; // (a family without Latin letters can't write the watermarks)
             }
             let mut weights: Vec<u16> =
-                f.get("fonts")?.as_object()?.keys().filter(|k| !k.ends_with('i')).filter_map(|k| k.parse().ok()).collect();
+                f.get("fonts")?.as_object()?.keys().into_iter().filter(|k| !k.ends_with('i')).filter_map(|k| k.parse().ok()).collect();
             weights.sort();
-            let popularity = f.get("popularity").and_then(|p| p.as_u64()).unwrap_or(u64::MAX) as u32;
+            let popularity = unsigned(f.get("popularity")).unwrap_or(u64::MAX) as u32;
             Some(Family { name, category, latin_ext: subsets.contains(&"latin-ext"), popularity, weights })
         })
         .collect();

@@ -189,9 +189,21 @@ impl Bridge for Android {
         });
     }
 
+    fn import_dropped(&self, uris: &[String], dir: &Path) {
+        let place = self.path_call(c"storageRoot").and_then(|root| sergi_index::filing::relative_to(dir, &root));
+        let Some(place) = place.filter(|_| !uris.is_empty()) else {
+            super::log(&format!("dropped: nothing to put in {}", dir.display()));
+            return;
+        };
+        let list = uris.join("\n");
+        self.call(c"importDropped", c"([B[B)V", |env, obj, m| {
+            let (u, p) = (env.new_bytes(list.as_bytes())?, env.new_bytes(place.as_bytes())?);
+            env.call_void(obj, m, &[jvalue::from(u.object()), jvalue::from(p.object())]).then_some(())
+        });
+    }
+
     fn konrul_status(&self) -> Option<sergi_index::konrul::KonrulStatus> {
-        let text = self.call(c"konrulStatus", c"()[B", |env, obj, m| env.utf8(env.call_object(obj, m, &[])?.object()))?;
-        sergi_index::konrul::parse_status(&text)
+        crate::konrul::read_status()
     }
 
     fn send_to_device(&self, items: &[MediaItem], device: Option<&str>) {
@@ -204,19 +216,15 @@ impl Bridge for Android {
     }
 
     fn konrul_transfer(&self, id: &str) -> Option<sergi_index::konrul::Transfer> {
-        let text = self.call(c"konrulTransfer", c"([B)[B", |env, obj, m| {
-            let i = env.new_bytes(id.as_bytes())?;
-            env.utf8(env.call_object(obj, m, &[jvalue::from(i.object())])?.object())
-        })?;
-        sergi_index::konrul::parse_transfer(&text)
+        crate::konrul::read_transfer(id)
     }
 
+    /// Konrul's provider's `request` method (none when Konrul isn't installed or doesn't let Sergi call).
     fn konrul_call(&self, line: &str) -> Option<String> {
-        let back = self.call(c"konrulCall", c"([B)[B", |env, obj, m| {
-            let l = env.new_bytes(line.as_bytes())?;
-            env.utf8(env.call_object(obj, m, &[jvalue::from(l.object())])?.object())
-        })?;
-        (!back.is_empty()).then_some(back)
+        use kompoz::lifecycle::BundleGetters as _;
+        use kompoz::prelude::ContentResolver;
+        let answer = ContentResolver::default().try_call_authority("com.plyg.airlink.api", "request", Some(line), None);
+        answer.ok().flatten()?.get_string("response").filter(|r| !r.is_empty())
     }
 
     fn cancel_transfer(&self, id: &str) {

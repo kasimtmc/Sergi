@@ -15,8 +15,10 @@
 //! `.bin` once the original is gone. Nothing here deletes an original.
 
 mod code;
+mod wrap;
 
 pub use code::{new_code, normal_code, open_with_code, seal_with_code};
+pub use wrap::{open_with_key, seal_with_key};
 
 use chacha20poly1305::aead::{Aead, KeyInit};
 use chacha20poly1305::{ChaCha20Poly1305, Nonce};

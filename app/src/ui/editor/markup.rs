@@ -139,11 +139,11 @@ fn pen_name(p: Pen) -> StringResource {
 
 fn pen_icon(p: Pen) -> ImageVector {
     match p {
-        Pen::Pen => Icons::Filled::Brush(),
-        Pen::Marker => Icons::Filled::Highlight(),
-        Pen::Neon => Icons::Filled::FlashOn(),
-        Pen::Mosaic => Icons::Filled::GridOn(),
-        Pen::Blur => Icons::Filled::BlurOn(),
+        Pen::Pen => crate::ui::icons::Brush(),
+        Pen::Marker => crate::ui::icons::Highlight(),
+        Pen::Neon => crate::ui::icons::FlashOn(),
+        Pen::Mosaic => crate::ui::icons::GridOn(),
+        Pen::Blur => crate::ui::icons::BlurOn(),
     }
 }
 
@@ -200,7 +200,7 @@ pub fn MarkupTools(ui: MarkupUi) {
                         row.item(content = move || {
                             let u2 = u.clone();
                             ToolTile(
-                                Icons::Filled::CleaningServices(),
+                                crate::ui::icons::CleaningServices(),
                                 string_resource(Res::string::pen_eraser()),
                                 tint::GREY,
                                 Rc::new(move || u2.erasing.set(true)),

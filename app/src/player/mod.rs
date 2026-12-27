@@ -1,8 +1,11 @@
-//! The video player's engine: one mpv (plyg-mpv) and its state as a KompozR state, set from mpv's event thread.
-//! The picture goes to a surface the UI gives it (Android: KompozR's AndroidExternalSurface, `wid`).
+//! The video player's engine: one mpv and its state as a KompozR state. On the phone it is plyg-mpv's, its state set
+//! from mpv's event thread and its picture on a surface the UI gives it (KompozR's AndroidExternalSurface, `wid`);
+//! on the desktop KompozR's (kompoz-mpv, `window.rs`), its picture drawn inside the window.
 
 pub mod engine;
 pub mod own;
+#[cfg(not(target_os = "android"))]
+pub mod window;
 
 use kompoz::prelude::*;
 use plyg_mpv::player::{OBSERVED, PlayerState};
@@ -30,10 +33,8 @@ fn options() -> Vec<(&'static str, String)> {
             ("ao", "audiotrack,opensles"),
             ("force-window", "no"),
         ]);
-    } else {
-        // The desktop's development run: sound and state, no picture (the desktop version shows it in the window).
-        o.push(("vo", "null"));
     }
+    // (the desktop's picture: KompozR's mpv sets its own video output as it draws in the window)
     let mut o: Vec<(&'static str, String)> = o.into_iter().map(|(k, v)| (k, v.to_string())).collect();
     // Subtitles' fonts: the files' own, else Roboto (a style's font that isn't there falls back to it: without
     // this, Android's mpv drew Turkish letters from another font).
@@ -50,8 +51,54 @@ fn options() -> Vec<(&'static str, String)> {
     o
 }
 
+/// The mpv the player talks to.
+enum Backend {
+    /// plyg-mpv's (the phone's).
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    Own(Mpv),
+    /// KompozR's (the desktop's), and the coroutines that read its events.
+    #[cfg(not(target_os = "android"))]
+    Window(kompoz::mpv::MpvPlayerState, kompoz::coroutines::CoroutineScope),
+}
+
+impl Backend {
+    fn command(&self, args: &[&str]) {
+        match self {
+            Backend::Own(mpv) => {
+                let _ = mpv.command(args);
+            }
+            #[cfg(not(target_os = "android"))]
+            Backend::Window(state, _) => {
+                state.command(args.to_vec());
+            }
+        }
+    }
+
+    fn set_property(&self, name: &str, value: &str) {
+        match self {
+            Backend::Own(mpv) => {
+                let _ = mpv.set_property(name, value);
+            }
+            #[cfg(not(target_os = "android"))]
+            Backend::Window(state, _) => {
+                state.set_property_string(name, value);
+            }
+        }
+    }
+}
+
+impl Drop for Backend {
+    fn drop(&mut self) {
+        #[cfg(not(target_os = "android"))]
+        if let Backend::Window(state, scope) = self {
+            scope.cancel();
+            state.dispose();
+        }
+    }
+}
+
 pub struct Player {
-    mpv: Mpv,
+    mpv: Backend,
     pub state: MutableState<PlayerState>,
     /// The file last asked for (it may not be playing yet).
     opened: std::cell::RefCell<Option<String>>,
@@ -61,29 +108,31 @@ impl Player {
     pub fn new() -> Result<Player, MpvError> {
         crate::platform::prepare_video();
         let state = mutable_state_of(PlayerState::default());
-        let (shared, out) = (Arc::new(Mutex::new(PlayerState::default())), state.clone());
-        let options = options();
-        let options: Vec<(&str, &str)> = options.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        let mpv = Mpv::new(&options, move |event| {
-            if let plyg_mpv::Event::Log { prefix, level, text } = &event {
-                crate::platform::log(&format!("mpv [{prefix}] {level}: {text}"));
-                return;
-            }
-            let mut s = shared.lock().unwrap();
-            s.apply(&event);
-            out.set(s.clone());
-        })?;
-        mpv.request_log_messages("warn");
-        for name in OBSERVED {
-            mpv.observe(name);
-        }
+        #[cfg(not(target_os = "android"))]
+        let mpv = {
+            let (window, scope) = window::start(&options(), state.clone())?;
+            Backend::Window(window, scope)
+        };
+        #[cfg(target_os = "android")]
+        let mpv = Backend::Own(own_mpv(state.clone())?);
         Ok(Player { mpv, state, opened: Default::default() })
     }
+
+    /// The desktop's mpv, whose picture `MpvPlayer` draws in the window.
+    #[cfg(not(target_os = "android"))]
+    pub fn window(&self) -> Option<kompoz::mpv::MpvPlayerState> {
+        match &self.mpv {
+            Backend::Window(state, _) => Some(state.clone()),
+            Backend::Own(_) => None,
+        }
+    }
+
+
 
     /// A file path, or `fd://N` (a file another app gave).
     pub fn open(&self, source: &str) {
         *self.opened.borrow_mut() = Some(source.to_string());
-        let _ = self.mpv.command(&["loadfile", source]);
+        self.mpv.command(&["loadfile", source]);
     }
 
     /// The file last asked for, and whether it is the one playing now (its position is its own).
@@ -105,52 +154,52 @@ impl Player {
     /// A file path or `fd://N`, from `ms` in.
     pub fn open_at(&self, source: &str, ms: i64) {
         // (set every time: mpv keeps it for the files after)
-        let _ = self.mpv.set_property("start", &format!("{:.3}", ms.max(0) as f64 / 1000.0));
+        self.mpv.set_property("start", &format!("{:.3}", ms.max(0) as f64 / 1000.0));
         self.open(source);
     }
 
     /// Only the sound: no picture, not even a song's cover.
     pub fn sound_only(&self) {
-        let _ = self.mpv.set_property("vid", "no");
+        self.mpv.set_property("vid", "no");
     }
 
     /// Stops playing and unloads the file (the screen closing: nothing plays on, whoever still holds the player).
     pub fn stop(&self) {
-        let _ = self.mpv.command(&["stop"]);
+        self.mpv.command(&["stop"]);
     }
 
     pub fn pause(&self) {
-        let _ = self.mpv.set_property("pause", "yes");
+        self.mpv.set_property("pause", "yes");
     }
 
     pub fn toggle_pause(&self) {
         let s = self.state.get();
         if s.ended {
-            let _ = self.mpv.command(&["seek", "0", "absolute"]);
-            let _ = self.mpv.set_property("pause", "no");
+            self.mpv.command(&["seek", "0", "absolute"]);
+            self.mpv.set_property("pause", "no");
         } else {
-            let _ = self.mpv.command(&["cycle", "pause"]);
+            self.mpv.command(&["cycle", "pause"]);
         }
     }
 
     pub fn seek_to(&self, ms: i64) {
-        let _ = self.mpv.command(&["seek", &format!("{:.3}", ms.max(0) as f64 / 1000.0), "absolute"]);
+        self.mpv.command(&["seek", &format!("{:.3}", ms.max(0) as f64 / 1000.0), "absolute"]);
     }
 
     pub fn seek_by(&self, ms: i64) {
-        let _ = self.mpv.command(&["seek", &format!("{:.3}", ms as f64 / 1000.0), "relative"]);
+        self.mpv.command(&["seek", &format!("{:.3}", ms as f64 / 1000.0), "relative"]);
     }
 
     /// The picture zoomed by `factor` (1: fitted; mpv's `video-zoom` is its log2) and moved by parts of its zoomed size.
     pub fn set_zoom(&self, factor: f32, by: (f32, f32)) {
-        let _ = self.mpv.set_property("video-zoom", &format!("{:.4}", factor.max(1.0).log2()));
-        let _ = self.mpv.set_property("video-pan-x", &format!("{:.4}", by.0));
-        let _ = self.mpv.set_property("video-pan-y", &format!("{:.4}", by.1));
+        self.mpv.set_property("video-zoom", &format!("{:.4}", factor.max(1.0).log2()));
+        self.mpv.set_property("video-pan-x", &format!("{:.4}", by.0));
+        self.mpv.set_property("video-pan-y", &format!("{:.4}", by.1));
     }
 
     /// The picture turned `degrees` more (as shown; the file is untouched).
     pub fn set_rotation(&self, degrees: i32) {
-        let _ = self.mpv.set_property("video-rotate", &degrees.rem_euclid(360).to_string());
+        self.mpv.set_property("video-rotate", &degrees.rem_euclid(360).to_string());
     }
 
     /// Only `part` of the picture shown (fractions of the picture as stored, before any turn), or all of it.
@@ -163,7 +212,7 @@ impl Player {
             }
             _ => String::new(),
         };
-        let _ = self.mpv.set_property("video-crop", &crop);
+        self.mpv.set_property("video-crop", &crop);
     }
 
     /// A colour table (`.cube` file) over the picture, or none.
@@ -171,70 +220,92 @@ impl Player {
     /// frames decoded straight to the screen: with one the decoder hands its frames to mpv's renderer.)
     pub fn set_look(&self, shader: Option<&str>) {
         if cfg!(target_os = "android") {
-            let _ = self.mpv.set_property("hwdec", if shader.is_some() { "mediacodec-copy" } else { "mediacodec,mediacodec-copy" });
+            self.mpv.set_property("hwdec", if shader.is_some() { "mediacodec-copy" } else { "mediacodec,mediacodec-copy" });
         }
-        let _ = self.mpv.set_property("glsl-shaders", shader.unwrap_or(""));
+        self.mpv.set_property("glsl-shaders", shader.unwrap_or(""));
     }
 
     pub fn set_mute(&self, mute: bool) {
-        let _ = self.mpv.set_property("mute", if mute { "yes" } else { "no" });
+        self.mpv.set_property("mute", if mute { "yes" } else { "no" });
     }
 
     pub fn play(&self) {
-        let _ = self.mpv.set_property("pause", "no");
+        self.mpv.set_property("pause", "no");
     }
 
     pub fn set_speed(&self, speed: f32) {
-        let _ = self.mpv.set_property("speed", &speed.to_string());
+        self.mpv.set_property("speed", &speed.to_string());
     }
 
     pub fn set_looping(&self, looping: bool) {
-        let _ = self.mpv.set_property("loop-file", if looping { "inf" } else { "no" });
+        self.mpv.set_property("loop-file", if looping { "inf" } else { "no" });
     }
 
     pub fn set_audio(&self, id: i64) {
-        let _ = self.mpv.set_property("aid", &id.to_string());
+        self.mpv.set_property("aid", &id.to_string());
     }
 
     /// A subtitle track, or none.
     pub fn set_subtitle(&self, id: Option<i64>) {
-        let _ = self.mpv.set_property("sid", &id.map_or("no".to_string(), |i| i.to_string()));
+        self.mpv.set_property("sid", &id.map_or("no".to_string(), |i| i.to_string()));
     }
 
     /// The subtitles' size (1: mpv's own).
     pub fn set_subtitle_scale(&self, scale: f32) {
-        let _ = self.mpv.set_property("sub-scale", &format!("{scale:.2}"));
+        self.mpv.set_property("sub-scale", &format!("{scale:.2}"));
     }
 
     pub fn add_subtitle(&self, path: &str) {
-        let _ = self.mpv.command(&["sub-add", path, "select"]);
+        self.mpv.command(&["sub-add", path, "select"]);
     }
 
     /// 0..=1 of mpv's volume (100 is the source's level).
     pub fn set_volume(&self, level: f32) {
-        let _ = self.mpv.set_property("volume", &format!("{:.0}", level.clamp(0.0, 1.0) * 100.0));
+        self.mpv.set_property("volume", &format!("{:.0}", level.clamp(0.0, 1.0) * 100.0));
     }
 
     /// Android: the surface to draw on (an `android.view.Surface` global reference, as an integer), or none.
     pub fn attach_surface(&self, surface: Option<i64>, size: (i32, i32)) {
         match surface {
             Some(wid) => {
-                let _ = self.mpv.set_property("wid", &wid.to_string());
-                let _ = self.mpv.set_property("android-surface-size", &format!("{}x{}", size.0, size.1));
-                let _ = self.mpv.set_property("force-window", "yes");
-                let _ = self.mpv.set_property("vo", "gpu");
+                self.mpv.set_property("wid", &wid.to_string());
+                self.mpv.set_property("android-surface-size", &format!("{}x{}", size.0, size.1));
+                self.mpv.set_property("force-window", "yes");
+                self.mpv.set_property("vo", "gpu");
             }
             None => {
-                let _ = self.mpv.set_property("vo", "null");
-                let _ = self.mpv.set_property("force-window", "no");
-                let _ = self.mpv.set_property("wid", "0");
+                self.mpv.set_property("vo", "null");
+                self.mpv.set_property("force-window", "no");
+                self.mpv.set_property("wid", "0");
             }
         }
     }
 
     pub fn surface_resized(&self, size: (i32, i32)) {
-        let _ = self.mpv.set_property("android-surface-size", &format!("{}x{}", size.0, size.1));
+        self.mpv.set_property("android-surface-size", &format!("{}x{}", size.0, size.1));
     }
+}
+
+/// The phone's mpv, its state set into `out` from its event thread.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn own_mpv(out: MutableState<PlayerState>) -> Result<Mpv, MpvError> {
+    let shared = Arc::new(Mutex::new(PlayerState::default()));
+    let options = options();
+    let options: Vec<(&str, &str)> = options.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let mpv = Mpv::new(&options, move |event| {
+        if let plyg_mpv::Event::Log { prefix, level, text } = &event {
+            crate::platform::log(&format!("mpv [{prefix}] {level}: {text}"));
+            return;
+        }
+        let mut s = shared.lock().unwrap();
+        s.apply(&event);
+        out.set(s.clone());
+    })?;
+    mpv.request_log_messages("warn");
+    for name in OBSERVED {
+        mpv.observe(name);
+    }
+    Ok(mpv)
 }
 
 /// A video's frame as a JPEG thumbnail (its longer side `size` px) at `out`, by an mpv of its own (`vo=image`): for

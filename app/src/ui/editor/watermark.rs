@@ -151,7 +151,7 @@ pub fn WatermarkTools(history: MutableState<History>, source: Option<Arc<RgbaIma
                                     h.set(x);
                                 }),
                             content_alignment = Alignment::Center,
-                            content = || VectorIcon(Icons::Filled::Block(), Some(string_resource(Res::string::wm_none())), tint = Color::White.copy(alpha = 0.7)),
+                            content = || VectorIcon(crate::ui::icons::Block(), Some(string_resource(Res::string::wm_none())), tint = Color::White.copy(alpha = 0.7)),
                         );
                     });
                     for n in shown.clone() {
@@ -204,7 +204,7 @@ fn Sample(small: Option<Scene>, n: u16, settings: Settings, on: bool, ctx: Ctx, 
                 Box(
                     modifier = Modifier.align(Alignment::TopEnd).padding(3.dp()).size(20.dp()).clip(CircleShape).background(Color::Black.copy(alpha = 0.55)),
                     content_alignment = Alignment::Center,
-                    content = || VectorIcon(Icons::Filled::Edit(), Some(string_resource(Res::string::wm_settings())), tint = Color::White, modifier = Modifier.size(13.dp())),
+                    content = || VectorIcon(crate::ui::icons::Edit(), Some(string_resource(Res::string::wm_settings())), tint = Color::White, modifier = Modifier.size(13.dp())),
                 );
             }
         },
@@ -302,7 +302,7 @@ pub fn WatermarkSettings(history: MutableState<History>, picture: Option<Arc<Rgb
                         let close = close.clone();
                         IconButton(
                             on_click = move || close(),
-                            content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
+                            content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
                         );
                         Text(string_resource(Res::string::wm_settings()), color = Color::White, style = MaterialTheme::typography().title_large);
                     }
@@ -346,13 +346,21 @@ fn SettingsList(history: MutableState<History>, s: Settings, picking: MutableSta
                 let (set1, set2) = (set.clone(), set.clone());
                 let places = [Place::Top, Place::Middle, Place::Bottom];
                 IconChoices(
-                    vec![Icons::Filled::VerticalAlignTop(), Icons::Filled::VerticalAlignCenter(), Icons::Filled::VerticalAlignBottom()],
+                    vec![
+                        (crate::ui::icons::VerticalAlignTop(), string_resource(Res::string::wm_place_top())),
+                        (crate::ui::icons::VerticalAlignCenter(), string_resource(Res::string::wm_place_middle())),
+                        (crate::ui::icons::VerticalAlignBottom(), string_resource(Res::string::wm_place_bottom())),
+                    ],
                     places.iter().position(|p| *p == s.place).unwrap_or(2),
                     Rc::new(move |i| set1(false, Rc::new(move |s: &mut Settings| s.place = places[i]))),
                 );
                 let aligns = [Align::Start, Align::Center, Align::End];
                 IconChoices(
-                    vec![Icons::AutoMirrored::Filled::FormatAlignLeft(), Icons::Filled::FormatAlignCenter(), Icons::AutoMirrored::Filled::FormatAlignRight()],
+                    vec![
+                        (crate::ui::icons::FormatAlignLeft(), string_resource(Res::string::wm_align_left())),
+                        (crate::ui::icons::FormatAlignCenter(), string_resource(Res::string::wm_align_center())),
+                        (crate::ui::icons::FormatAlignRight(), string_resource(Res::string::wm_align_right())),
+                    ],
                     aligns.iter().position(|a| *a == s.align).unwrap_or(1),
                     Rc::new(move |i| set2(false, Rc::new(move |s: &mut Settings| s.align = aligns[i]))),
                 );
@@ -499,7 +507,7 @@ fn SettingsList(history: MutableState<History>, s: Settings, picking: MutableSta
                         AssistChip(
                             on_click = move || p.set(true),
                             label = || Text(string_resource(Res::string::wm_google_fonts())),
-                            leading_icon = Some(Rc::new(|| VectorIcon(Icons::Filled::FontDownload(), None)) as Rc<dyn Fn()>),
+                            leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::FontDownload(), None)) as Rc<dyn Fn()>),
                         );
                     },
                 );
@@ -529,9 +537,9 @@ fn SettingsList(history: MutableState<History>, s: Settings, picking: MutableSta
     Spacer(modifier = Modifier.height(24.dp()));
 }
 
-/// Choices shown as icons in a joined row, the chosen one lit.
+/// Choices shown as icons in a joined row, the chosen one lit, each telling what it is in a tooltip.
 #[kompozable]
-fn IconChoices(icons: Vec<ImageVector>, chosen: usize, on_choose: Rc<dyn Fn(usize)>) {
+fn IconChoices(icons: Vec<(ImageVector, String)>, chosen: usize, on_choose: Rc<dyn Fn(usize)>) {
     Row(
         modifier = Modifier.clip(RoundedCornerShape(14.dp())).background(Color::from_argb(0xFF2E2E2E)),
         content = move || {
@@ -545,7 +553,8 @@ fn IconChoices(icons: Vec<ImageVector>, chosen: usize, on_choose: Rc<dyn Fn(usiz
                         .clickable(on_click = move || on_choose(i)),
                     content_alignment = Alignment::Center,
                     content = move || {
-                        VectorIcon(icon.clone(), None, tint = if on { Color::from_argb(0xFF6FA8FF) } else { Color::White.copy(alpha = 0.8) })
+                        let (icon, name) = icon.clone();
+                        crate::ui::tip::TipIcon(icon, Some(name), tint = if on { Color::from_argb(0xFF6FA8FF) } else { Color::White.copy(alpha = 0.8) })
                     },
                 );
             }

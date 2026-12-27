@@ -83,7 +83,7 @@ pub fn AlbumSheet(items: Rc<Vec<MediaItem>>, keep: bool, on_close: Rc<dyn Fn()>,
                         let n = n.clone();
                         ListItem(
                             headline_content = || Text(string_resource(Res::string::album_new())),
-                            leading_content = Some(Rc::new(|| VectorIcon(Icons::Filled::Add(), None)) as Rc<dyn Fn()>),
+                            leading_content = Some(Rc::new(|| VectorIcon(crate::ui::icons::Add(), None)) as Rc<dyn Fn()>),
                             modifier = Modifier.clickable(on_click = move || n.set(true)),
                             colors = ListItemDefaults.colors(container_color = Color::Transparent),
                         );
@@ -96,7 +96,7 @@ pub fn AlbumSheet(items: Rc<Vec<MediaItem>>, keep: bool, on_close: Rc<dyn Fn()>,
                             ListItem(
                                 headline_content = { let n = name.clone(); move || Text(n.clone(), max_lines = 1) },
                                 supporting_content = Some(Rc::new(move || Text(plural_string_resource_formatted(Res::plurals::item_count(), c, &[&c]))) as Rc<dyn Fn()>),
-                                leading_content = Some(Rc::new(|| VectorIcon(Icons::Outlined::PhotoAlbum(), None)) as Rc<dyn Fn()>),
+                                leading_content = Some(Rc::new(|| VectorIcon(crate::ui::icons::PhotoAlbum(), None)) as Rc<dyn Fn()>),
                                 colors = ListItemDefaults.colors(container_color = Color::Transparent),
                                 modifier = Modifier.clickable(on_click = move || {
                                     close();
@@ -175,7 +175,7 @@ pub fn NewAlbumButton() {
     }
     FilledTonalIconButton(
         on_click = new_album,
-        content = || VectorIcon(Icons::Filled::Add(), Some(string_resource(Res::string::album_new()))),
+        content = || crate::ui::tip::TipIcon(crate::ui::icons::Add(), Some(string_resource(Res::string::album_new()))),
     );
     if new_album_state().0.get() {
         NewAlbumDialog(Rc::new(|| new_album_state().0.set(false)), Rc::new(|name: String| {
@@ -224,7 +224,7 @@ pub fn FillAlbumScreen(items: Arc<[MediaItem]>, name: String) {
                     });
                 },
                 navigation_icon = || {
-                    IconButton(on_click = close, content = || VectorIcon(Icons::Filled::Close(), Some(string_resource(Res::string::cancel()))));
+                    IconButton(on_click = close, content = || crate::ui::tip::TipIcon(crate::ui::icons::Close(), Some(string_resource(Res::string::cancel()))));
                 },
             );
         },

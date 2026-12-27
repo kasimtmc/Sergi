@@ -289,7 +289,7 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
             }
             TopBar(history.clone(), leave.clone(), save.clone(), saving.get() == Saving::Busy);
             // a wide window: the picture on the left, the tools in a column on the right
-            let wide = sergi_index::wide::is_wide(crate::ui::rail::window_width_dp());
+            let wide = sergi_index::wide::is_wide(crate::ui::window_width_dp());
             let area = || {
             Box(
                 modifier = if wide { Modifier.weight(1.0).fill_max_height() } else { Modifier.fill_max_width().weight(1.0) },
@@ -350,7 +350,7 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
                             IconToggleButton(
                                 checked = c.get(),
                                 on_checked_change = move |v| c.set(v),
-                                content = || VectorIcon(Icons::Filled::Compare(), Some(string_resource(Res::string::compare())), tint = Color::White),
+                                content = || crate::ui::tip::TipIcon(crate::ui::icons::Compare(), Some(string_resource(Res::string::compare())), tint = Color::White),
                             );
                         },
                     );
@@ -433,7 +433,7 @@ fn TopBar(history: MutableState<History>, on_close: Rc<dyn Fn()>, on_save: Rc<dy
             let close = on_close.clone();
             IconButton(
                 on_click = move || close(),
-                content = || VectorIcon(Icons::Filled::Close(), Some(string_resource(Res::string::back())), tint = Color::White),
+                content = || crate::ui::tip::TipIcon(crate::ui::icons::Close(), Some(string_resource(Res::string::back())), tint = Color::White),
             );
             // (a thin line between leaving and undoing)
             Box(modifier = Modifier.padding_hv(4.dp(), 0.dp()).width(1.dp()).height(22.dp()).background(Color::White.copy(alpha = 0.35)));
@@ -446,7 +446,7 @@ fn TopBar(history: MutableState<History>, on_close: Rc<dyn Fn()>, on_save: Rc<dy
                     u.set(x);
                 },
                 enabled = h.can_undo(),
-                content = || VectorIcon(Icons::AutoMirrored::Filled::Undo(), Some(string_resource(Res::string::undo())), tint = Color::White),
+                content = || crate::ui::tip::TipIcon(crate::ui::icons::Undo(), Some(string_resource(Res::string::undo())), tint = Color::White),
             );
             IconButton(
                 on_click = move || {
@@ -455,7 +455,7 @@ fn TopBar(history: MutableState<History>, on_close: Rc<dyn Fn()>, on_save: Rc<dy
                     r.set(x);
                 },
                 enabled = h.can_redo(),
-                content = || VectorIcon(Icons::AutoMirrored::Filled::Redo(), Some(string_resource(Res::string::redo())), tint = Color::White),
+                content = || crate::ui::tip::TipIcon(crate::ui::icons::Redo(), Some(string_resource(Res::string::redo())), tint = Color::White),
             );
             Spacer(modifier = Modifier.weight(1.0));
             let m = menu.clone();

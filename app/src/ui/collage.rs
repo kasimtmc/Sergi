@@ -235,7 +235,7 @@ fn TopBar(on_close: Rc<dyn Fn()>, on_save: Rc<dyn Fn()>, busy: bool) {
             let close = on_close.clone();
             IconButton(
                 on_click = move || close(),
-                content = || VectorIcon(Icons::Filled::Close(), Some(string_resource(Res::string::back())), tint = Color::White),
+                content = || crate::ui::tip::TipIcon(crate::ui::icons::Close(), Some(string_resource(Res::string::back())), tint = Color::White),
             );
             Text(string_resource(Res::string::collage()), color = Color::White, style = MaterialTheme::typography().title_medium);
             Spacer(modifier = Modifier.weight(1.0));
@@ -283,12 +283,12 @@ fn InfoRow(collage: MutableState<Collage>, chosen: MutableState<Option<usize>>, 
                 AssistChip(
                     on_click = move || s.set(true),
                     label = || Text(string_resource(Res::string::collage_swap()), color = Color::White),
-                    leading_icon = Some(Rc::new(|| VectorIcon(Icons::Filled::SwapHoriz(), None, tint = Color::White))),
+                    leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::SwapHoriz(), None, tint = Color::White))),
                 );
                 AssistChip(
                     on_click = move || p.set(true),
                     label = || Text(string_resource(Res::string::collage_replace()), color = Color::White),
-                    leading_icon = Some(Rc::new(|| VectorIcon(Icons::Filled::AddPhotoAlternate(), None, tint = Color::White))),
+                    leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::AddPhotoAlternate(), None, tint = Color::White))),
                 );
             }
         },
@@ -651,7 +651,7 @@ fn PickPage(library: Arc<[MediaItem]>, on_pick: Rc<dyn Fn(MediaItem)>, on_back: 
             let back = on_back.clone();
             IconButton(
                 on_click = move || back(),
-                content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
+                content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
             );
             Text(string_resource(Res::string::collage_pick()), color = Color::White, style = MaterialTheme::typography().title_medium);
         },

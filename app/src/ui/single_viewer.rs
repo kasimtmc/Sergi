@@ -1,33 +1,77 @@
-//! A photo another app opened in Sergi that isn't in the library (a file shared from elsewhere): shown alone,
-//! zoomable, with only Share.
+//! Photos another app opened in Sergi that aren't in the library (a file shared from elsewhere, the desktop's "Open
+//! with"): shown on their own, zoomable, with only Share; several paged through (a swipe, the arrow keys).
 
 use crate::Res;
 use crate::platform::bridge;
 use kompoz::prelude::*;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 #[kompozable]
-pub fn SingleViewer(path: PathBuf, on_close: Rc<dyn Fn()>) {
-    let zoom = remember_zoomable_state(zoom_spec = ZoomSpec(max_zoom_factor = 8.0));
+pub fn SingleViewer(paths: Arc<[PathBuf]>, on_close: Rc<dyn Fn()>) {
+    let opened = Arc::as_ptr(&paths) as *const u8 as usize;
+    let count = paths.len() as i32;
+    let pager = remember_pager_state(initial_page = 0, page_count = move || count);
+    LaunchedEffect(opened, async {
+        if pager.current_page() != 0 {
+            pager.request_scroll_to_page(0);
+        }
+    });
+    let page = (pager.current_page().max(0) as usize).min(paths.len().saturating_sub(1));
+    let path = paths.get(page).cloned().unwrap_or_default();
     let shown_path = path.clone();
     DisposableEffect(path.clone(), || {
         crate::platform::set_shown(&[crate::platform::Shown::File { path: shown_path.clone(), mime: "image/*".into() }]);
         on_dispose(|| crate::platform::set_shown(&[]))
     });
+    let focus = remember(FocusRequester::new);
+    let fr = focus.clone();
+    LaunchedEffect((), async move {
+        fr.request_focus();
+    });
+    let keys = {
+        let pager = pager.clone();
+        move |e: &KeyEvent| -> bool {
+            if e.r#type != KeyEventType::KeyDown {
+                return false;
+            }
+            let to = match e.key {
+                Key::DirectionLeft => pager.current_page() - 1,
+                Key::DirectionRight => pager.current_page() + 1,
+                _ => return false,
+            };
+            if (0..count).contains(&to) {
+                pager.request_scroll_to_page(to);
+            }
+            true
+        }
+    };
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     // (the viewer's ground by the theme: a file outside the library has no thumbnail to take colours from, so ours)
     let colors = MaterialTheme::color_scheme();
     let (ground, ink, dark) = (colors.background, colors.on_surface, colors.background.luminance() < 0.5);
     Box(
-        modifier = Modifier.fill_max_size().background(ground),
+        modifier = Modifier.fill_max_size().background(crate::ui::glass::screen_ground_here(ground)).focus_requester(&focus).on_key_event(keys).focusable(),
         content = move || {
             crate::ui::shell::OwnGround(dark);
-            AsyncImage(
-                crate::ui::viewer::photo_request(path.to_string_lossy().to_string().into()),
-                None,
-                modifier = Modifier.fill_max_size().zoomable(zoom.clone()),
-                content_scale = ContentScale::Inside,
+            let paths = paths.clone();
+            HorizontalPager(
+                pager.clone(),
+                modifier = Modifier.fill_max_size(),
+                page_spacing = 8.dp(),
+                page_content = move |p: i32| {
+                    let path = paths[p as usize].clone();
+                    key(&path.clone(), || {
+                        let zoom = remember_zoomable_state(zoom_spec = ZoomSpec(max_zoom_factor = 8.0));
+                        AsyncImage(
+                            crate::ui::viewer::photo_request(path.to_string_lossy().to_string().into()),
+                            None,
+                            modifier = Modifier.fill_max_size().zoomable(zoom),
+                            content_scale = ContentScale::Inside,
+                        );
+                    });
+                },
             );
             let close = on_close.clone();
             Row(
@@ -42,8 +86,8 @@ pub fn SingleViewer(path: PathBuf, on_close: Rc<dyn Fn()>) {
                     IconButton(
                         on_click = move || close(),
                         content = || {
-                            VectorIcon(
-                                Icons::AutoMirrored::Filled::ArrowBack(),
+                            crate::ui::tip::TipIcon(
+                                crate::ui::icons::ArrowBack(),
                                 Some(string_resource(Res::string::back())),
                                 tint = ink,
                             )
@@ -54,7 +98,7 @@ pub fn SingleViewer(path: PathBuf, on_close: Rc<dyn Fn()>) {
                         IconButton(
                             on_click = || bridge().share_opened(),
                             content = || {
-                                VectorIcon(Icons::Filled::Share(), Some(string_resource(Res::string::share())), tint = ink)
+                                crate::ui::tip::TipIcon(crate::ui::icons::Share(), Some(string_resource(Res::string::share())), tint = ink)
                             },
                         );
                     }

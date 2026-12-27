@@ -65,12 +65,12 @@ impl CropTool {
 
     fn icon(self) -> ImageVector {
         match self {
-            CropTool::Ratio => Icons::Filled::AspectRatio(),
-            CropTool::Straighten => Icons::Filled::Straighten(),
-            CropTool::Horizontal => Icons::Filled::PanoramaVertical(),
-            CropTool::Vertical => Icons::Filled::PanoramaHorizontal(),
-            CropTool::Bend => Icons::Filled::PanoramaPhotosphere(),
-            CropTool::Free => Icons::Filled::Transform(),
+            CropTool::Ratio => crate::ui::icons::AspectRatio(),
+            CropTool::Straighten => crate::ui::icons::Straighten(),
+            CropTool::Horizontal => crate::ui::icons::PanoramaVertical(),
+            CropTool::Vertical => crate::ui::icons::PanoramaHorizontal(),
+            CropTool::Bend => crate::ui::icons::PanoramaPhotosphere(),
+            CropTool::Free => crate::ui::icons::Transform(),
         }
     }
 
@@ -373,7 +373,7 @@ pub fn CropTools(history: MutableState<History>, ui: CropUi, source: Option<(u32
                 this.item(content = move || {
                     let (h, u) = (h.clone(), u.clone());
                     super::tiles::ToolTile(
-                        Icons::Filled::Rotate90DegreesCw(),
+                        crate::ui::icons::Rotate90DegreesCw(),
                         string_resource(Res::string::rotate()),
                         Color::White,
                         std::rc::Rc::new(move || {
@@ -387,7 +387,7 @@ pub fn CropTools(history: MutableState<History>, ui: CropUi, source: Option<(u32
                     this.item(content = move || {
                         let h = h.clone();
                         super::tiles::ToolTile(
-                            Icons::Filled::Flip(),
+                            crate::ui::icons::Flip(),
                             string_resource(if down { Res::string::flip_vertical() } else { Res::string::flip_horizontal() }),
                             Color::White,
                             std::rc::Rc::new(move || edit(&h, |st| if down { st.mirror_down() } else { st.mirror() })),
@@ -402,7 +402,7 @@ pub fn CropTools(history: MutableState<History>, ui: CropUi, source: Option<(u32
                 this.item(content = move || {
                     let (h, u) = (h.clone(), u.clone());
                     super::tiles::ToolTile(
-                        Icons::Filled::Restore(),
+                        crate::ui::icons::Restore(),
                         string_resource(Res::string::reset()),
                         Color::White,
                         std::rc::Rc::new(move || {

@@ -244,6 +244,12 @@
     <string name="wm_cat_minimal">Minimal</string>
     <string name="wm_cat_seasons">Seasons</string>
     <string name="wm_layout">Layout</string>
+    <string name="wm_place_top">At the top</string>
+    <string name="wm_place_middle">In the middle</string>
+    <string name="wm_place_bottom">At the bottom</string>
+    <string name="wm_align_left">Aligned left</string>
+    <string name="wm_align_center">Centred</string>
+    <string name="wm_align_right">Aligned right</string>
     <string name="wm_badge">Badge</string>
     <string name="wm_badge_none">None</string>
     <string name="wm_badge_ours">Badge</string>
@@ -424,6 +430,8 @@
     <string name="settings_theme_auto">Automatic</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">System language</string>
     <string name="settings_system_colors">System colours</string>
     <string name="settings_system_colors_info">The colours your wallpaper gives the system</string>
     <string name="settings_ai">AI</string>
@@ -574,6 +582,7 @@
     <string name="grid_open">Open</string>
     <string name="grid_unfavorite">Remove from favourites</string>
     <string name="grid_trash">Move to trash</string>
+    <string name="grid_show_in_folder">Show in folder</string>
     <string name="grid_copy_path">Copy path</string>
     <string name="viewer_previous">Previous</string>
     <string name="viewer_next">Next</string>
@@ -605,4 +614,5 @@
     <string name="screen_recordings">Screen recordings</string>
     <string name="downloads">Downloads</string>
     <string name="other_kinds">Other</string>
+    <string name="drop_here">Drop here</string>
 </resources>

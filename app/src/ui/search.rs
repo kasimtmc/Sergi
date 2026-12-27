@@ -75,7 +75,7 @@ pub fn SearchScreen(library: Library, columns: MutableState<u32>, on_open: OnOpe
                     let back = back.clone();
                     IconButton(
                         on_click = move || back(),
-                        content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back()))),
+                        content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back()))),
                     );
                     let set = q.clone();
                     StringTextField(
@@ -83,7 +83,7 @@ pub fn SearchScreen(library: Library, columns: MutableState<u32>, on_open: OnOpe
                         move |it| set.set(it),
                         modifier = Modifier.weight(1.0).focus_requester(&focus),
                         placeholder = Some(Rc::new(|| Text(string_resource(Res::string::search_hint()))) as Rc<dyn Fn()>),
-                        leading_icon = Some(Rc::new(|| VectorIcon(Icons::Filled::Search(), None)) as Rc<dyn Fn()>),
+                        leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::Search(), None)) as Rc<dyn Fn()>),
                         single_line = true,
                     );
                 },

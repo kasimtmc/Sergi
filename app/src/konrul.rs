@@ -3,39 +3,50 @@
 //! pictures go through it; Android's sending keeps the earlier contract (`sergi_index::konrul`).
 
 use sergi_index::konrul::{KonrulStatus, Device, Transfer, TransferState};
-use serde_json::{Value, json};
+use crate::json_fields::{flag, string, unsigned};
+use kompoz::prelude::{Json, JsonArray, JsonElement, JsonObject, build_json_object};
 
 /// The API's version these calls need (`media.*`, `files.read`, `files.stream`).
 pub const API_VERSION: u32 = 5;
 
 /// A request line.
-pub fn request_line(id: u64, method: &str, params: Value) -> String {
-    json!({ "id": id, "method": method, "params": params }).to_string()
+pub fn request_line(id: u64, method: &str, params: JsonObject) -> String {
+    build_json_object(|o| {
+        o.put("id", id);
+        o.put("method", method);
+        o.put("params", params);
+    })
+    .to_string()
+}
+
+/// A request's parameters.
+pub fn params(build: impl FnOnce(&mut kompoz::prelude::JsonObjectBuilder)) -> JsonObject {
+    build_json_object(build)
 }
 
 /// An answer line's result, or its error code.
-pub fn answer(line: &str) -> Result<Value, String> {
-    let v: Value = serde_json::from_str(line.trim()).map_err(|_| "bad_answer".to_string())?;
+pub fn answer(line: &str) -> Result<JsonElement, String> {
+    let v = Json.try_parse_to_json_element(line.trim()).map_err(|_| "bad_answer".to_string())?;
     if let Some(e) = v.get("error") {
-        return Err(e.get("code").and_then(Value::as_str).unwrap_or("error").to_string());
+        return Err(string(e.get("code")).unwrap_or("error").to_string());
     }
     v.get("result").cloned().ok_or_else(|| "bad_answer".to_string())
 }
 
-fn text(v: &Value, key: &str) -> String {
-    v.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
+fn text(v: &JsonElement, key: &str) -> String {
+    string(v.get(key)).unwrap_or_default().to_string()
 }
 
-fn number(v: &Value, key: &str) -> u64 {
-    v.get(key).and_then(Value::as_u64).unwrap_or(0)
+fn number(v: &JsonElement, key: &str) -> u64 {
+    unsigned(v.get(key)).unwrap_or(0)
 }
 
-fn flag(v: &Value, key: &str) -> bool {
-    v.get(key).and_then(Value::as_bool).unwrap_or(false)
+fn yes(v: &JsonElement, key: &str) -> bool {
+    flag(v.get(key)).unwrap_or(false)
 }
 
 /// `status` and `devices` as Sergi's Konrul status.
-pub fn status(status: &Value, devices: &Value) -> Option<KonrulStatus> {
+pub fn status(status: &JsonElement, devices: &JsonElement) -> Option<KonrulStatus> {
     let api_version = number(status, "api_version") as u32;
     if api_version == 0 {
         return None;
@@ -46,7 +57,7 @@ pub fn status(status: &Value, devices: &Value) -> Option<KonrulStatus> {
         .map(|a| {
             a.iter()
                 .filter(|d| !text(d, "id").is_empty())
-                .map(|d| Device { id: text(d, "id"), name: text(d, "name"), platform: text(d, "platform"), online: flag(d, "online"), takes_fling: flag(d, "takes_fling") })
+                .map(|d| Device { id: text(d, "id"), name: text(d, "name"), platform: text(d, "platform"), online: yes(d, "online"), takes_fling: yes(d, "takes_fling") })
                 .collect()
         })
         .unwrap_or_default();
@@ -54,9 +65,9 @@ pub fn status(status: &Value, devices: &Value) -> Option<KonrulStatus> {
 }
 
 /// A transfer row.
-pub fn transfer(v: &Value) -> Option<Transfer> {
+pub fn transfer(v: &JsonElement) -> Option<Transfer> {
     let id = text(v, "id");
-    let state = match v.get("state")?.as_str()? {
+    let state = match string(v.get("state"))? {
         "queued" => TransferState::Queued,
         "running" => TransferState::Running,
         "done" => TransferState::Done,
@@ -80,7 +91,7 @@ pub fn transfer(v: &Value) -> Option<Transfer> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RemoteItem {
     /// As `media.list` gave it, given back to `media.thumb`.
-    pub id: Value,
+    pub id: JsonElement,
     pub name: String,
     /// The device's own path, for `files.read`, `files.stream` and `files.get`.
     pub path: String,
@@ -96,9 +107,9 @@ pub struct RemoteItem {
 impl RemoteItem {
     /// A name for files kept of it here: its id's text, safe in a file name.
     pub fn key(&self) -> String {
-        let id = match &self.id {
-            Value::String(s) => s.clone(),
-            other => other.to_string(),
+        let id = match self.id.as_primitive() {
+            Some(p) if p.is_string() => p.content(),
+            _ => self.id.to_string(),
         };
         id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
     }
@@ -112,7 +123,7 @@ pub struct Page {
     pub items: Vec<RemoteItem>,
 }
 
-pub fn page(v: &Value) -> Option<Page> {
+pub fn page(v: &JsonElement) -> Option<Page> {
     let items = v
         .get("items")?
         .as_array()?
@@ -124,8 +135,8 @@ pub fn page(v: &Value) -> Option<Page> {
                 path: text(i, "path"),
                 album: text(i, "album"),
                 size: number(i, "size"),
-                date_ms: i.get("date").and_then(Value::as_i64).unwrap_or(0),
-                video: flag(i, "video"),
+                date_ms: crate::json_fields::signed(i.get("date")).unwrap_or(0),
+                video: yes(i, "video"),
                 width: number(i, "width") as u32,
                 height: number(i, "height") as u32,
                 duration_ms: number(i, "duration"),
@@ -142,8 +153,8 @@ pub fn next_offset(p: &Page) -> Option<usize> {
 }
 
 /// A base64 field's bytes (`media.thumb`'s `image`, `files.read`'s `data`).
-pub fn base64(v: &Value, key: &str) -> Option<Vec<u8>> {
-    decode64(v.get(key)?.as_str()?)
+pub fn base64(v: &JsonElement, key: &str) -> Option<Vec<u8>> {
+    decode64(string(v.get(key))?)
 }
 
 fn decode64(s: &str) -> Option<Vec<u8>> {
@@ -177,7 +188,7 @@ fn decode64(s: &str) -> Option<Vec<u8>> {
 // ---- the connection ----
 
 /// One request, its answer (on a worker thread: an answer from another device may take 20 s).
-pub fn call(method: &str, params: Value) -> Result<Value, String> {
+pub fn call(method: &str, params: JsonObject) -> Result<JsonElement, String> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let line = request_line(NEXT.fetch_add(1, Ordering::Relaxed), method, params);
@@ -208,7 +219,7 @@ pub fn socket_call(line: &str) -> Option<String> {
 
 /// A line that answers a request (not an event).
 pub fn is_answer(line: &str) -> bool {
-    serde_json::from_str::<Value>(line.trim()).is_ok_and(|v| v.get("id").is_some())
+    Json.try_parse_to_json_element(line.trim()).is_ok_and(|v| v.get("id").is_some())
 }
 
 /// Where Konrul's socket is on Linux.
@@ -229,8 +240,8 @@ unsafe fn libc_getuid() -> u32 {
 
 /// Konrul's status through the API.
 pub fn read_status() -> Option<KonrulStatus> {
-    let s = call("status", json!({})).ok()?;
-    let d = call("devices", json!({})).ok()?;
+    let s = call("status", params(|_| {})).ok()?;
+    let d = call("devices", params(|_| {})).ok()?;
     status(&s, &d)
 }
 
@@ -238,19 +249,23 @@ pub fn read_status() -> Option<KonrulStatus> {
 mod tests {
     use super::*;
 
+    fn json(text: &str) -> JsonElement {
+        Json.parse_to_json_element(text)
+    }
+
     #[test]
     fn a_request_is_one_json_line() {
-        let l = request_line(7, "media.list", json!({ "device": "d1", "offset": 0 }));
+        let l = request_line(7, "media.list", params(|p| {
+            p.put("device", "d1");
+            p.put("offset", 0);
+        }));
         assert!(!l.contains('\n'));
-        let v: Value = serde_json::from_str(&l).unwrap();
-        assert_eq!(v["id"], 7);
-        assert_eq!(v["method"], "media.list");
-        assert_eq!(v["params"]["device"], "d1");
+        assert_eq!(l, r#"{"id":7,"method":"media.list","params":{"device":"d1","offset":0}}"#);
     }
 
     #[test]
     fn answers_give_their_result_or_their_code() {
-        assert_eq!(answer(r#"{"id":1,"result":{"x":2}}"#), Ok(json!({ "x": 2 })));
+        assert_eq!(answer(r#"{"id":1,"result":{"x":2}}"#), Ok(json(r#"{"x":2}"#)));
         assert_eq!(answer(r#"{"id":1,"error":{"code":"not_shared"}}"#), Err("not_shared".into()));
         assert_eq!(answer("nonsense"), Err("bad_answer".into()));
     }
@@ -258,40 +273,41 @@ mod tests {
     #[test]
     fn status_and_devices() {
         let s = status(
-            &json!({ "api_version": 5, "ready": true, "device_id": "me", "name": "pc", "platform": "linux", "fling_target": "" }),
-            &json!([{ "id": "p1", "name": "Phone", "platform": "android", "online": true, "takes_fling": false }]),
+            &json(r#"{ "api_version": 5, "ready": true, "device_id": "me", "name": "pc", "platform": "linux", "fling_target": "" }"#),
+            &json(r#"[{ "id": "p1", "name": "Phone", "platform": "android", "online": true, "takes_fling": false }]"#),
         )
         .unwrap();
         assert_eq!(s.api_version, 5);
         assert_eq!(s.fling_target, None);
         assert_eq!(s.devices.len(), 1);
         assert!(s.devices[0].online && s.devices[0].is_phone());
-        assert_eq!(status(&json!({}), &json!([])), None);
+        assert_eq!(status(&json("{}"), &json("[]")), None);
     }
 
     #[test]
     fn a_transfer_row() {
-        let t = transfer(&json!({
+        let t = transfer(&json(r#"{
             "id": "t1", "device_id": "p1", "name": "a.jpg", "files_done": 1, "files_total": 2,
             "bytes_done": 50, "bytes_total": 100, "state": "running", "error": "", "direction": "outgoing", "origin": "api"
-        }))
+        }"#))
         .unwrap();
         assert_eq!((t.id.as_str(), t.files_total, t.state, t.error.as_deref()), ("t1", 2, TransferState::Running, None));
         assert_eq!(t.fraction(), Some(0.5));
-        assert!(transfer(&json!({ "id": "t1", "state": "odd" })).is_none());
+        assert!(transfer(&json(r#"{ "id": "t1", "state": "odd" }"#)).is_none());
     }
 
     #[test]
     fn a_page_of_pictures_and_the_next_one() {
-        let p = page(&json!({ "offset": 0, "total": 121, "items": [
-            { "id": 42, "name": "a.jpg", "path": "/sdcard/DCIM/a.jpg", "album": "Camera", "size": 10, "date": 1700000000000i64,
+        let p = page(&json(r#"{ "offset": 0, "total": 121, "items": [
+            { "id": 42, "name": "a.jpg", "path": "/sdcard/DCIM/a.jpg", "album": "Camera", "size": 10, "date": 1700000000000,
               "video": false, "width": 4000, "height": 3000, "duration": 0 },
             { "id": "v/7", "name": "b.mp4", "path": "/home/k/Videos/b.mp4", "album": "Videos", "size": 20, "date": 1,
               "video": true, "width": 0, "height": 0, "duration": 0 }
-        ]}))
+        ]}"#))
         .unwrap();
         assert_eq!(p.items.len(), 2);
-        assert_eq!(p.items[0].id, json!(42));
+        assert_eq!(p.items[0].id, json("42"));
+        assert_eq!(p.items[0].date_ms, 1_700_000_000_000);
         assert_eq!(p.items[0].key(), "42");
         assert_eq!(p.items[1].key(), "v_7");
         assert!(p.items[1].video);
@@ -308,10 +324,10 @@ mod tests {
 
     #[test]
     fn base64_fields() {
-        assert_eq!(base64(&json!({ "image": "aGVsbG8=" }), "image"), Some(b"hello".to_vec()));
-        assert_eq!(base64(&json!({ "data": "aGk" }), "data"), Some(b"hi".to_vec()));
-        assert_eq!(base64(&json!({ "data": "" }), "data"), Some(Vec::new()));
-        assert_eq!(base64(&json!({ "data": "@@" }), "data"), None);
+        assert_eq!(base64(&json(r#"{ "image": "aGVsbG8=" }"#), "image"), Some(b"hello".to_vec()));
+        assert_eq!(base64(&json(r#"{ "data": "aGk" }"#), "data"), Some(b"hi".to_vec()));
+        assert_eq!(base64(&json(r#"{ "data": "" }"#), "data"), Some(Vec::new()));
+        assert_eq!(base64(&json(r#"{ "data": "@@" }"#), "data"), None);
     }
 }
 
@@ -324,7 +340,11 @@ pub fn sent() -> &'static kompoz::prelude::MutableState<Option<String>> {
 /// Sends files to a device (`None`: Konrul's own choice), in the background.
 pub fn send(paths: Vec<String>, device: Option<String>) {
     std::thread::spawn(move || {
-        if let Ok(r) = call("send", json!({ "device": device.unwrap_or_default(), "paths": paths })) {
+        let p = params(|p| {
+            p.put("device", device.unwrap_or_default());
+            p.put("paths", JsonArray::new(paths));
+        });
+        if let Ok(r) = call("send", p) {
             let id = text(&r, "transfer_id");
             if !id.is_empty() {
                 sent().set(Some(id));
@@ -335,5 +355,5 @@ pub fn send(paths: Vec<String>, device: Option<String>) {
 
 /// A transfer's row, from `transfers`.
 pub fn read_transfer(id: &str) -> Option<Transfer> {
-    call("transfers", json!({})).ok()?.as_array()?.iter().filter_map(transfer).find(|t| t.id == id)
+    call("transfers", params(|_| {})).ok()?.as_array()?.iter().filter_map(transfer).find(|t| t.id == id)
 }

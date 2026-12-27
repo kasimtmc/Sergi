@@ -139,11 +139,69 @@ pub fn screen() -> Modifier {
     frosted(Modifier, RectangleShape, Pane::Screen)
 }
 
+/// The window's own surface: the theme's background (a little white on a light theme, a little black on a dark one,
+/// the wallpaper's colour where the theme takes it) over the window's glass, the Yurt design line's strengths: 75 % on
+/// a light theme and 65 % on a dark one while the system blurs behind the window, 92 % where it doesn't.
+pub fn window_veil(background: Color, blurred: bool) -> Color {
+    let dark = background.luminance() < 0.5;
+    let alpha = match (blurred, dark) {
+        (false, _) => 0.92,
+        (true, true) => 0.65,
+        (true, false) => 0.75,
+    };
+    named_args!(background.copy(alpha = alpha))
+}
+
+/// Whether pictures lie under the screens (Sergi's own blurred ground, a photo's colours, the home screen's glows):
+/// on the phone; a desktop window has the Yurt design line's glass under them instead, nothing else.
+pub fn ground_pictures(android: bool) -> bool {
+    android
+}
+
+/// A screen's own ground: the theme's background on the phone (the pictures drawn over it), clear on a desktop so
+/// the window's glass shows through.
+pub fn screen_ground(background: Color, android: bool) -> Color {
+    if android { background } else { Color::Transparent }
+}
+
+/// [`ground_pictures`] on this platform.
+pub fn pictures_here() -> bool {
+    ground_pictures(cfg!(target_os = "android"))
+}
+
+/// [`screen_ground`] on this platform.
+pub fn screen_ground_here(background: Color) -> Color {
+    screen_ground(background, cfg!(target_os = "android"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const DARK: Color = Color::from_argb(0xFF1A1C1A);
+
+    #[test]
+    fn the_window_is_the_themes_colour_over_the_glass_at_the_yurt_lines_strengths() {
+        let light = Color::from_argb(0xFFF8F9F4);
+        for bg in [DARK, light] {
+            for blurred in [false, true] {
+                let veil = window_veil(bg, blurred);
+                assert_eq!((veil.red(), veil.green(), veil.blue()), (bg.red(), bg.green(), bg.blue()));
+            }
+        }
+        let alpha = |bg, blurred| (window_veil(bg, blurred).alpha() * 100.0).round();
+        assert_eq!((alpha(light, true), alpha(DARK, true)), (75.0, 65.0));
+        assert_eq!((alpha(light, false), alpha(DARK, false)), (92.0, 92.0));
+    }
+
+    #[test]
+    fn only_the_phone_has_pictures_under_its_screens_the_desktop_has_the_glass() {
+        assert!(ground_pictures(true));
+        assert!(!ground_pictures(false));
+        let bg = Color::from_argb(0xFFF8F9F4);
+        assert_eq!(screen_ground(bg, true), bg);
+        assert_eq!(screen_ground(bg, false), Color::Transparent);
+    }
     const LIGHT: Color = Color::from_argb(0xFFF8FAF6);
 
     #[test]

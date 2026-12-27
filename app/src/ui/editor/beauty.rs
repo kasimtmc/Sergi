@@ -236,14 +236,14 @@ fn touch_name(t: Touch) -> StringResource {
 
 fn touch_icon(t: Touch) -> (ImageVector, Color) {
     match t {
-        Touch::Smooth => (Icons::Filled::FaceRetouchingNatural(), tint::PINK),
-        Touch::Brighten => (Icons::Filled::Brightness5(), tint::YELLOW),
-        Touch::Warm => (Icons::Filled::WbSunny(), tint::ORANGE),
-        Touch::Slim => (Icons::Filled::Compress(), tint::CYAN),
-        Touch::Eyes => (Icons::Filled::RemoveRedEye(), tint::BLUE),
-        Touch::Nose => (Icons::Filled::Spa(), tint::GREEN),
-        Touch::Smile => (Icons::Filled::Mood(), tint::YELLOW),
-        Touch::Legs => (Icons::Filled::Height(), tint::PURPLE),
+        Touch::Smooth => (crate::ui::icons::FaceRetouchingNatural(), tint::PINK),
+        Touch::Brighten => (crate::ui::icons::Brightness5(), tint::YELLOW),
+        Touch::Warm => (crate::ui::icons::WbSunny(), tint::ORANGE),
+        Touch::Slim => (crate::ui::icons::Compress(), tint::CYAN),
+        Touch::Eyes => (crate::ui::icons::RemoveRedEye(), tint::BLUE),
+        Touch::Nose => (crate::ui::icons::Spa(), tint::GREEN),
+        Touch::Smile => (crate::ui::icons::Mood(), tint::YELLOW),
+        Touch::Legs => (crate::ui::icons::Height(), tint::PURPLE),
     }
 }
 
@@ -440,8 +440,8 @@ fn BodyTools(history: MutableState<History>, ui: BeautyUi) {
             let (ui, pushes, legs) = (ui.clone(), !shown.pushes.is_empty(), shown.legs > 0.0);
             TileRow(Rc::new(move |row: &mut LazyListScope| {
                 for (t, name, icon, color, marked) in [
-                    (BodyTool::Shape, Res::string::beauty_shape(), Icons::Filled::PanTool(), tint::TEAL, pushes),
-                    (BodyTool::Legs, Res::string::beauty_legs(), Icons::Filled::Height(), tint::PURPLE, legs),
+                    (BodyTool::Shape, Res::string::beauty_shape(), crate::ui::icons::PanTool(), tint::TEAL, pushes),
+                    (BodyTool::Legs, Res::string::beauty_legs(), crate::ui::icons::Height(), tint::PURPLE, legs),
                 ] {
                     let ui = ui.clone();
                     row.item(content = move || {

@@ -83,7 +83,7 @@ pub fn RemoteScreen(device: String, name: String) {
                             move || Text(name.clone(), max_lines = 1)
                         },
                         navigation_icon = || {
-                            IconButton(on_click = close, content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back()))));
+                            IconButton(on_click = close, content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back()))));
                         },
                         actions = || SaveCount(MaterialTheme::color_scheme().on_surface_variant),
                     );
@@ -179,14 +179,14 @@ fn Thumb(device: String, item: RemoteItem) {
     match path.get() {
         Some(Some(file)) => AsyncImage(file, None, modifier = Modifier.fill_max_size(), content_scale = ContentScale::Crop),
         Some(None) if item.video => {}
-        Some(None) => VectorIcon(Icons::Filled::BrokenImage(), None, tint = MaterialTheme::color_scheme().on_surface_variant),
+        Some(None) => VectorIcon(crate::ui::icons::BrokenImage(), None, tint = MaterialTheme::color_scheme().on_surface_variant),
         None => {}
     }
     if item.video {
         Box(
             modifier = Modifier.fill_max_size().padding(6.dp()),
             content_alignment = Alignment::BottomEnd,
-            content = || VectorIcon(Icons::Filled::PlayCircle(), None, tint = Color::White, modifier = Modifier.size(20.dp())),
+            content = || VectorIcon(crate::ui::icons::PlayCircle(), None, tint = Color::White, modifier = Modifier.size(20.dp())),
         );
     }
 }
@@ -255,7 +255,7 @@ fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
                         vertical_alignment = Alignment::CenterVertically,
                         content = move || {
                             let close = on_close.clone();
-                            IconButton(on_click = move || close(), content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White));
+                            IconButton(on_click = move || close(), content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White));
                             Text(item.name.clone(), color = Color::White, max_lines = 1, modifier = Modifier.weight(1.0));
                             SaveCount(Color::White.copy(alpha = 0.8));
                             let (device, item, note) = (device.clone(), item.clone(), note.clone());
@@ -272,7 +272,7 @@ fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
                                         }
                                     });
                                 },
-                                content = || VectorIcon(Icons::Filled::Download(), Some(string_resource(Res::string::remote_save())), tint = Color::White),
+                                content = || crate::ui::tip::TipIcon(crate::ui::icons::Download(), Some(string_resource(Res::string::remote_save())), tint = Color::White),
                             );
                         },
                     );

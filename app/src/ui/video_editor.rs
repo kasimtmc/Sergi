@@ -295,16 +295,19 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
             let stem = item.path.rsplit('/').next().unwrap_or("video").rsplit_once('.').map_or("video".to_string(), |(s, _)| s.to_string());
             let name = format!("{stem}_{}.mp4", chrono::Local::now().format("%Y%m%d_%H%M%S"));
             scope.launch(async move {
-                let done = if e.is_lossless() && lossless_format(&item) {
-                    let (it, s) = (item.clone(), e.segments[0]);
-                    with_context_background(Dispatchers::IO, move || async move {
+                // (without re-encoding where the platform can; else, or if that fails, exported again)
+                let mut done = None;
+                if e.is_lossless() && lossless_format(&item) {
+                    let (it, s, e, name) = (item.clone(), e.segments[0], e.clone(), name.clone());
+                    done = with_context_background(Dispatchers::IO, move || async move {
                         bridge().edit_video(&it, s.source_in as i64, s.source_out as i64, e.quarter_turns * 90, e.mute, &name)
                     })
-                    .await
-                } else {
+                    .await;
+                }
+                if done.is_none() {
                     progress.set(0.0);
-                    crate::video_export::export(&e, &item, frame, &name, progress).await
-                };
+                    done = crate::video_export::export(&e, &item, frame, &name, progress).await;
+                }
                 if done.is_some() { close() } else { saving.set(Saving::Failed) }
             });
         })
@@ -422,7 +425,7 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
                             let close = close.clone();
                             IconButton(
                                 on_click = move || close(),
-                                content = || VectorIcon(Icons::Filled::Close(), Some(string_resource(Res::string::back())), tint = Color::White),
+                                content = || crate::ui::tip::TipIcon(crate::ui::icons::Close(), Some(string_resource(Res::string::back())), tint = Color::White),
                             );
                             Spacer(modifier = Modifier.weight(1.0));
                             let save = save.clone();
@@ -498,8 +501,8 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
                                     }
                                 },
                                 content = move || {
-                                    VectorIcon(
-                                        if paused { Icons::Filled::PlayArrow() } else { Icons::Filled::Pause() },
+                                    crate::ui::tip::TipIcon(
+                                        if paused { crate::ui::icons::PlayArrow() } else { crate::ui::icons::Pause() },
                                         Some(string_resource(if paused { Res::string::play() } else { Res::string::pause() })),
                                         tint = Color::White,
                                         modifier = Modifier.size(32.dp()),
@@ -523,7 +526,7 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
                                     }
                                 },
                                 enabled = can_undo,
-                                content = || VectorIcon(Icons::AutoMirrored::Filled::Undo(), Some(string_resource(Res::string::undo())), tint = Color::White),
+                                content = || crate::ui::tip::TipIcon(crate::ui::icons::Undo(), Some(string_resource(Res::string::undo())), tint = Color::White),
                             );
                             IconButton(
                                 on_click = move || {
@@ -535,7 +538,7 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
                                     }
                                 },
                                 enabled = can_redo,
-                                content = || VectorIcon(Icons::AutoMirrored::Filled::Redo(), Some(string_resource(Res::string::redo())), tint = Color::White),
+                                content = || crate::ui::tip::TipIcon(crate::ui::icons::Redo(), Some(string_resource(Res::string::redo())), tint = Color::White),
                             );
                         },
                     );
@@ -792,7 +795,7 @@ fn Tools(
                         this.item(content = move || {
                             let (e, c) = (e.clone(), c.clone());
                             ToolTile(
-                                Icons::Filled::Speed(),
+                                crate::ui::icons::Speed(),
                                 format!("{sp}×"),
                                 Color::White,
                                 Rc::new(move || {
@@ -900,7 +903,7 @@ fn Tools(
                     let b0 = b.clone();
                     this.item(content = move || {
                         let b = b0.clone();
-                        ToolTile(Icons::AutoMirrored::Filled::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
+                        ToolTile(crate::ui::icons::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
                     });
                     for t in VIDEO_TOOLS {
                         let (b, e) = (b.clone(), e.clone());
@@ -923,19 +926,19 @@ fn Tools(
                     let b0 = b.clone();
                     this.item(content = move || {
                         let b = b0.clone();
-                        ToolTile(Icons::AutoMirrored::Filled::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
+                        ToolTile(crate::ui::icons::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
                     });
                     let pm = pick_music.clone();
                     this.item(content = move || {
                         let pm = pm.clone();
-                        ToolTile(Icons::Filled::LibraryMusic(), string_resource(Res::string::video_music_pick()), Color::White, Rc::new(move || pm()));
+                        ToolTile(crate::ui::icons::LibraryMusic(), string_resource(Res::string::video_music_pick()), Color::White, Rc::new(move || pm()));
                     });
                     let (e0, c0) = (e.clone(), c.clone());
                     this.item(content = move || {
                         let (e, c) = (e0.clone(), c0.clone());
                         let has = e.music.is_some();
                         ToolTile(
-                            Icons::Filled::MusicOff(),
+                            crate::ui::icons::MusicOff(),
                             string_resource(Res::string::video_music_remove()),
                             Color::White,
                             Rc::new(move || {
@@ -953,13 +956,13 @@ fn Tools(
                     let b0 = b.clone();
                     this.item(content = move || {
                         let b = b0.clone();
-                        ToolTile(Icons::AutoMirrored::Filled::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
+                        ToolTile(crate::ui::icons::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
                     });
                     let (e0, c0, ph0, ch0) = (e.clone(), c.clone(), ph.clone(), chosen_text.clone());
                     this.item(content = move || {
                         let (e, c, ph, ch) = (e0.clone(), c0.clone(), ph0.clone(), ch0.clone());
                         ToolTile(
-                            Icons::Filled::Add(),
+                            crate::ui::icons::Add(),
                             string_resource(Res::string::layer_text()),
                             Color::White,
                             Rc::new(move || {
@@ -975,17 +978,17 @@ fn Tools(
                     // (each tile: its icon, its name, whether it is on, what it does to the text)
                     type Does = fn(&mut sergi_edit::video::VideoText, f32);
                     let tiles: [(fn() -> ImageVector, StringResource, bool, Does); 4] = [
-                        (|| Icons::Filled::FormatBold(), Res::string::layer_bold(), t.bold, |t, _| t.bold = !t.bold),
-                        (|| Icons::Filled::FormatColorFill(), Res::string::layer_plate(), t.plate.is_some(), |t, _| {
+                        (|| crate::ui::icons::FormatBold(), Res::string::layer_bold(), t.bold, |t, _| t.bold = !t.bold),
+                        (|| crate::ui::icons::FormatColorFill(), Res::string::layer_plate(), t.plate.is_some(), |t, _| {
                             t.plate = if t.plate.is_some() { None } else { Some(0x99000000) }
                         }),
-                        (|| Icons::Filled::FirstPage(), Res::string::video_text_from(), false, |t, at| {
+                        (|| crate::ui::icons::FirstPage(), Res::string::video_text_from(), false, |t, at| {
                             t.from = at;
                             if t.to <= at {
                                 t.to = at + sergi_edit::video::TEXT_LENGTH;
                             }
                         }),
-                        (|| Icons::AutoMirrored::Filled::LastPage(), Res::string::video_text_to(), false, |t, at| {
+                        (|| crate::ui::icons::LastPage(), Res::string::video_text_to(), false, |t, at| {
                             if at > t.from {
                                 t.to = at;
                             }
@@ -1012,7 +1015,7 @@ fn Tools(
                     this.item(content = move || {
                         let (e, c, ch) = (e0.clone(), c0.clone(), ch0.clone());
                         ToolTile(
-                            Icons::Filled::Delete(),
+                            crate::ui::icons::Delete(),
                             string_resource(Res::string::layer_delete()),
                             Color::White,
                             Rc::new(move || {
@@ -1030,13 +1033,13 @@ fn Tools(
                     let b0 = b.clone();
                     this.item(content = move || {
                         let b = b0.clone();
-                        ToolTile(Icons::AutoMirrored::Filled::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
+                        ToolTile(crate::ui::icons::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
                     });
                     let (e0, c0) = (e.clone(), c.clone());
                     this.item(content = move || {
                         let (e, c) = (e0.clone(), c0.clone());
                         ToolTile(
-                            Icons::Filled::Refresh(),
+                            crate::ui::icons::Refresh(),
                             string_resource(Res::string::reset()),
                             Color::White,
                             Rc::new(move || {
@@ -1053,7 +1056,7 @@ fn Tools(
                     let b0 = b.clone();
                     this.item(content = move || {
                         let b = b0.clone();
-                        ToolTile(Icons::AutoMirrored::Filled::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
+                        ToolTile(crate::ui::icons::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
                     });
                     let mut all: Vec<Option<sergi_edit::Filter>> = vec![None];
                     all.extend(sergi_edit::Filter::ALL.iter().copied().map(Some));
@@ -1062,7 +1065,7 @@ fn Tools(
                         this.item(content = move || {
                             let (e2, c) = (e.clone(), c.clone());
                             ToolTile(
-                                Icons::Filled::Palette(),
+                                crate::ui::icons::Palette(),
                                 string_resource(crate::ui::editor::filters::label(f)),
                                 Color::White,
                                 Rc::new(move || {
@@ -1081,14 +1084,14 @@ fn Tools(
                     let b = b.clone();
                     this.item(content = move || {
                         let b = b.clone();
-                        ToolTile(Icons::Filled::ContentCut(), string_resource(Res::string::video_tool_edit()), Color::White, Rc::new(move || b.set(Bar::Edit)));
+                        ToolTile(crate::ui::icons::ContentCut(), string_resource(Res::string::video_tool_edit()), Color::White, Rc::new(move || b.set(Bar::Edit)));
                     });
                     let (ba, ea) = (b.clone(), e.clone());
                     this.item(content = move || {
                         let b = ba.clone();
                         let plain = ea.adjust.per_pixel();
                         ToolTile(
-                            Icons::Filled::Tune(),
+                            crate::ui::icons::Tune(),
                             string_resource(Res::string::tab_adjust()),
                             Color::White,
                             Rc::new(move || b.set(Bar::Adjust(sergi_edit::Tool::Exposure))),
@@ -1099,7 +1102,7 @@ fn Tools(
                     this.item(content = move || {
                         let b = bf.clone();
                         ToolTile(
-                            Icons::Filled::Palette(),
+                            crate::ui::icons::Palette(),
                             string_resource(Res::string::tab_filters()),
                             Color::White,
                             Rc::new(move || b.set(Bar::Filters)),
@@ -1110,7 +1113,7 @@ fn Tools(
                     this.item(content = move || {
                         let b = bm.clone();
                         ToolTile(
-                            Icons::Filled::MusicNote(),
+                            crate::ui::icons::MusicNote(),
                             string_resource(Res::string::video_music()),
                             Color::White,
                             Rc::new(move || b.set(Bar::Music)),
@@ -1121,7 +1124,7 @@ fn Tools(
                     this.item(content = move || {
                         let b = bt.clone();
                         ToolTile(
-                            Icons::Filled::TextFields(),
+                            crate::ui::icons::TextFields(),
                             string_resource(Res::string::layer_text()),
                             Color::White,
                             Rc::new(move || b.set(Bar::Text)),
@@ -1132,7 +1135,7 @@ fn Tools(
                     this.item(content = move || {
                         let b = bc.clone();
                         ToolTile(
-                            Icons::Filled::Crop(),
+                            crate::ui::icons::Crop(),
                             string_resource(Res::string::tab_crop()),
                             Color::White,
                             Rc::new(move || b.set(Bar::Crop)),
@@ -1144,7 +1147,7 @@ fn Tools(
                         let (e, c, k) = (e1.clone(), c1.clone(), k1.clone());
                         let turned = e.quarter_turns != 0;
                         ToolTile(
-                            Icons::Filled::Rotate90DegreesCcw(),
+                            crate::ui::icons::Rotate90DegreesCcw(),
                             string_resource(Res::string::rotate()),
                             Color::White,
                             Rc::new(move || {
@@ -1162,7 +1165,7 @@ fn Tools(
                         let (e, c) = (e2.clone(), c2.clone());
                         let muted = e.mute;
                         ToolTile(
-                            if muted { Icons::AutoMirrored::Filled::VolumeOff() } else { Icons::AutoMirrored::Filled::VolumeUp() },
+                            if muted { crate::ui::icons::VolumeOff() } else { crate::ui::icons::VolumeUp() },
                             string_resource(if muted { Res::string::sound_off() } else { Res::string::sound_on() }),
                             Color::White,
                             Rc::new(move || {
@@ -1178,13 +1181,13 @@ fn Tools(
                 let b0 = b.clone();
                 this.item(content = move || {
                     let b = b0.clone();
-                    ToolTile(Icons::AutoMirrored::Filled::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
+                    ToolTile(crate::ui::icons::ArrowBack(), string_resource(Res::string::back()), Color::White, Rc::new(move || b.set(Bar::Main)));
                 });
                 let (e1, c1, s1, ph1) = (e.clone(), c.clone(), s.clone(), ph.clone());
                 this.item(content = move || {
                     let (e, c, s, ph) = (e1.clone(), c1.clone(), s1.clone(), ph1.clone());
                     ToolTile(
-                        Icons::Filled::ContentCut(),
+                        crate::ui::icons::ContentCut(),
                         string_resource(Res::string::video_split()),
                         Color::White,
                         Rc::new(move || {
@@ -1199,11 +1202,11 @@ fn Tools(
                 let pc = pick_clip.clone();
                 this.item(content = move || {
                     let pc = pc.clone();
-                    ToolTile(Icons::Filled::VideoLibrary(), string_resource(Res::string::video_add_clip()), Color::White, Rc::new(move || pc()));
+                    ToolTile(crate::ui::icons::VideoLibrary(), string_resource(Res::string::video_add_clip()), Color::White, Rc::new(move || pc()));
                 });
                 for (by, icon, label) in [
-                    (-1isize, Icons::AutoMirrored::Filled::ArrowLeft as fn() -> ImageVector, Res::string::video_earlier()),
-                    (1, Icons::AutoMirrored::Filled::ArrowRight, Res::string::video_later()),
+                    (-1isize, crate::ui::icons::ArrowLeft as fn() -> ImageVector, Res::string::video_earlier()),
+                    (1, crate::ui::icons::ArrowRight, Res::string::video_later()),
                 ] {
                     let (e, c, s) = (e.clone(), c.clone(), s.clone());
                     this.item(content = move || {
@@ -1229,7 +1232,7 @@ fn Tools(
                 this.item(content = move || {
                     let b = b1.clone();
                     ToolTile(
-                        Icons::Filled::Speed(),
+                        crate::ui::icons::Speed(),
                         string_resource(Res::string::video_speed()),
                         Color::White,
                         Rc::new(move || b.set(if b.get() == Bar::Speed { Bar::Edit } else { Bar::Speed })),
@@ -1240,7 +1243,7 @@ fn Tools(
                 this.item(content = move || {
                     let b = b2.clone();
                     ToolTile(
-                        Icons::AutoMirrored::Filled::VolumeUp(),
+                        crate::ui::icons::VolumeUp(),
                         string_resource(Res::string::video_volume()),
                         Color::White,
                         Rc::new(move || b.set(if b.get() == Bar::Volume { Bar::Edit } else { Bar::Volume })),
@@ -1252,7 +1255,7 @@ fn Tools(
                     let (e, c, s) = (e3.clone(), c3.clone(), s3.clone());
                     let can = e.segments.len() > 1;
                     ToolTile(
-                        Icons::Outlined::Delete(),
+                        crate::ui::icons::Delete(),
                         string_resource(Res::string::delete()),
                         Color::White,
                         Rc::new(move || {

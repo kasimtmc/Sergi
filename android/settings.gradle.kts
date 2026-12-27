@@ -21,7 +21,9 @@ dependencyResolutionManagement {
 // KompozR's Android modules, where Cargo has their crates (a path dependency's folder, or the checkout of a git one):
 // `cargo metadata`'s manifests. kompoz-platform's android/ module is `:kompoz` (KompozActivity, what every module
 // compiles against); a library's is its crate's name. Only the libraries Sergi uses on the phone and that bring no
-// Google dependency: the authentication prompt (the phone's own lock for hidden albums).
+// Google dependency: the media engine on MediaCodec (`:kompoz-media`, without `media-exoplayer`), the file picker
+// (subtitles, the video editor's music), the authentication prompt (the phone's own lock for hidden albums) and the
+// wallpaper's colors (the "system colours" setting) and picture-in-picture (the video player's small window).
 val kompozModules: Map<String, File> = run {
     val process = ProcessBuilder("cargo", "metadata", "--format-version", "1", "--manifest-path",
         rootDir.resolve("../Cargo.toml").path)
@@ -32,7 +34,9 @@ val kompozModules: Map<String, File> = run {
     val crates = Regex("\"manifest_path\":\"((?:[^\"\\\\]|\\\\.)*)\"").findAll(json)
         .map { File(it.groupValues[1].replace("\\\\", "\\")).parentFile }
         .associateBy { it.name }
-    mapOf("kompoz" to "kompoz-platform", "kompoz-authentication" to "kompoz-authentication").mapValues { (_, crate) ->
+    mapOf("kompoz" to "kompoz-platform", "kompoz-media" to "kompoz-media", "kompoz-filekit" to "kompoz-filekit",
+        "kompoz-authentication" to "kompoz-authentication",
+        "kompoz-wallpaper-color-scheme" to "kompoz-wallpaper-color-scheme", "kompoz-pip" to "kompoz-pip").mapValues { (_, crate) ->
         crates[crate]?.resolve("android") ?: throw GradleException("$crate isn't among the app's crates (cargo metadata)")
     }
 }
@@ -43,4 +47,4 @@ for ((name, dir) in kompozModules) {
     include(":$name")
     project(":$name").projectDir = dir
 }
-// (no `:kompoz-media`: it brings Media3's ExoPlayer; Sergi plays video on KompozR's own MediaCodec engine)
+// (no `:kompoz-media-exoplayer`: Media3's ExoPlayer; Sergi plays video on KompozR's own MediaCodec engine)

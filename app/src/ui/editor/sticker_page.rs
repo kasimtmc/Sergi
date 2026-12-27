@@ -98,7 +98,7 @@ fn PackGrid(kind: Kind, id: String, on_sticker: Rc<dyn Fn(String)>) {
                 placeholder = Some(Rc::new(move || {
                     Text(string_resource(if kind == Kind::Emoji { Res::string::emoji_search() } else { Res::string::sticker_search() }))
                 }) as Rc<dyn Fn()>),
-                leading_icon = Some(Rc::new(|| VectorIcon(Icons::Filled::Search(), None)) as Rc<dyn Fn()>),
+                leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::Search(), None)) as Rc<dyn Fn()>),
                 single_line = true,
             );
             let (g, groups) = (group.clone(), groups.clone());

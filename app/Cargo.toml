@@ -8,7 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-kompoz = { workspace = true, features = ["material3", "resources", "icons-filled", "icons-outlined", "coil", "zoomable", "media", "media-codecs", "authentication"] }
+kompoz = { workspace = true, features = ["material3", "resources", "coil", "zoomable", "media", "media-codecs", "filekit", "authentication", "wallpaper-color-scheme", "pip", "json"] }
 sergi-index = { path = "../crates/sergi-index" }
 sergi-vault = { path = "../crates/sergi-vault" }
 plyg-mpv = { path = "../crates/plyg-mpv" }
@@ -18,12 +18,16 @@ image = { version = "0.25", default-features = false, features = ["jpeg"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 # A downloaded model's SHA-256.
 sha2 = "0.10"
-serde_json = "1"
 # The PIN of the hidden albums, kept as a memory-hard hash.
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
 zeroize = { version = "1.7", default-features = false }
 
 # The program's Windows resources (icon, manifest, version).
+# The desktop's: the system's keyring, for the hidden albums' key (the phone has its Keystore, through SergiBridge);
+# mpv drawn inside the window (the phone's mpv draws on Android's own surface, through plyg-mpv).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+kompoz = { workspace = true, features = ["secrets", "mpv", "folder-watch", "storage-volumes", "single-instance"] }
+
 [build-dependencies]
 kompoz-platform.workspace = true
 
@@ -36,7 +40,18 @@ kompoz = { workspace = true, features = ["test"] }
 name = "Sergi"
 id = "com.plyg.sergi"
 summary = "Photos and videos, with AI editing tools"
+# The .deb's, .rpm's and AUR package's maintainer (Debian's tools want an address)
+maintainer = "Kasim Atmaca <kasim.atmaca@proton.me>"
+# Shipped with it besides the crates' licenses: coolicons' (the icons it draws, app/src/ui/icons.rs)
+licenses = ["licenses/coolicons.txt"]
 icons = ["icons/icon-16.png", "icons/icon-32.png", "icons/icon-48.png", "icons/icon-256.png"]
 categories = ["Graphics", "Photography"]
+# What "Open with" offers Sergi for (the desktop entry's MimeType), several given at once as paths (`%F`)
+mime_types = [
+    "image/jpeg", "image/png", "image/webp", "image/gif", "image/heif", "image/heic", "image/avif",
+    "video/mp4", "video/quicktime", "video/x-matroska", "video/webm", "video/x-msvideo", "video/x-ms-wmv",
+    "video/x-flv", "video/mp2t", "video/3gpp",
+]
+opens = "files"
 # (libmpv not shipped: it would bring FFmpeg's own HEVC and VVC decoders; Sergi loads the system's where there is one)
 mpv = false

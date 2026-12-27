@@ -4,7 +4,9 @@
 use sergi::platform::bridge;
 use sergi::{safe, vault};
 use sergi_index::MediaItem;
+use kompoz::secrets::{MemorySecretBackend, set_secret_backend};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// A GIF of one white pixel.
@@ -39,8 +41,6 @@ fn files_go_in_and_come_back_the_same() {
     // SAFETY: the only test of this process, before any other thread reads them.
     unsafe {
         std::env::set_var("SERGI_DIR", &pics);
-        // (the development vault: on Linux encryption waits for the system's keyring)
-        std::env::set_var("SERGI_DEV_VAULT", "1");
         std::env::set_var("HOME", &home);
         std::env::set_var("TMPDIR", &home);
     }
@@ -54,6 +54,9 @@ fn files_go_in_and_come_back_the_same() {
         std::fs::write(album.join("hareketli.gif"), GIF).unwrap();
     };
     put();
+    // (the system's keyring, as the platform sets it as it starts: a test's own)
+    let keyring = Arc::new(MemorySecretBackend::new().with_default_service("com.plyg.sergi"));
+    set_secret_backend(Some(keyring.clone()));
     let vault_dir = bridge().vault_dir().unwrap();
     let all = || -> Vec<MediaItem> { bridge().query_media(true) };
     let sealed = |name: &str| safe::state().items.iter().find(|i| i.path.ends_with(name)).cloned().unwrap();
@@ -62,6 +65,9 @@ fn files_go_in_and_come_back_the_same() {
     let code = sergi_vault::new_code().unwrap();
     assert!(!safe::state().on && safe::turn_on(&code) && safe::state().on);
     assert!(!safe::turn_on(&code), "never over a key in use");
+    assert_eq!(keyring.len(), 1, "the key the master key is sealed with, in the keyring");
+    assert!(std::fs::read_to_string(vault_dir.join("key.txt")).unwrap().lines().any(|l| l.starts_with("phone 6b657972696e6731")),
+        "sealed through the keyring");
 
     // in: the photos and the video, not what isn't a photo
     assert!(safe::seal(all()));

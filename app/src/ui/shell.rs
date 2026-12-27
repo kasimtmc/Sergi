@@ -41,7 +41,7 @@ pub fn Shell(library: Library, on_open: OnOpen) {
     });
     // a wide window: the columns its width fits, until a pinch or Ctrl+wheel changes them (then the user's, until the
     // settings' columns change)
-    let width = crate::ui::rail::window_width_dp();
+    let width = crate::ui::window_width_dp();
     let wide = sergi_index::wide::is_wide(width);
     let fits = sergi_index::wide::columns_for(width);
     let auto = remember(|| mutable_state_of(0u32));
@@ -97,7 +97,8 @@ pub fn Shell(library: Library, on_open: OnOpen) {
                 .filter(|i| (filter == Filter::Trash || !i.trashed) && filter.keeps(i))
                 .max_by_key(|i| i.sort_time_ms())
                 .cloned();
-            let ground = MaterialTheme::color_scheme().background;
+            let ground = crate::ui::glass::screen_ground_here(MaterialTheme::color_scheme().background);
+            let into = crate::dragging::drop_folder(&library.items, if let Filter::Album(b) = filter { Some(b) } else { None });
             Box(modifier = Modifier.fill_max_size().background(ground), content = move || {
                 PhotoGround(newest.clone());
                 let (back, trashed, library, album_columns, on_open, title) =
@@ -128,8 +129,8 @@ pub fn Shell(library: Library, on_open: OnOpen) {
                                         back.set(s);
                                     },
                                     content = || {
-                                        VectorIcon(
-                                            Icons::AutoMirrored::Filled::ArrowBack(),
+                                        crate::ui::tip::TipIcon(
+                                            crate::ui::icons::ArrowBack(),
                                             Some(string_resource(Res::string::back())),
                                         )
                                     },
@@ -144,6 +145,8 @@ pub fn Shell(library: Library, on_open: OnOpen) {
                         );
                     },
                 );
+                // photos and videos dropped from another app: into this album, if it is one
+                crate::ui::drop::DropZone(into.clone());
             });
         }
         _ => {
@@ -182,12 +185,9 @@ pub fn Shell(library: Library, on_open: OnOpen) {
             let selecting = remember(|| mutable_state_of(false));
             let newest: Option<MediaItem> =
                 library.items.iter().filter(|i| !i.trashed && now.filter().unwrap_or(Filter::All).keeps(i)).max_by_key(|i| i.sort_time_ms()).cloned();
-            let tabs: Vec<(ImageVector, String)> = TABS.iter().map(|t| (t.icon(), tab_name(*t))).collect();
-            let (rail_tab, rail_search, rail_settings) = (tab.clone(), open_search.clone(), open_settings.clone());
-            Row(modifier = Modifier.fill_max_size().draw_behind(glow(&MaterialTheme::color_scheme())), content = move || {
-            if wide {
-                crate::ui::rail::Rail(rail_tab.clone(), tabs.clone(), rail_search.clone(), rail_settings.clone());
-            }
+            // (the theme's glows under it all on the phone; the window's glass in their place on a desktop)
+            let ground = if crate::ui::glass::pictures_here() { Modifier.draw_behind(glow(&MaterialTheme::color_scheme())) } else { Modifier };
+            Row(modifier = Modifier.fill_max_size().then(ground), content = move || {
             let (library, photo_columns, on_open, header, selecting, open_search, open_settings, open_album, tab_bar, newest) = (
                 library.clone(), photo_columns.clone(), on_open.clone(), header.clone(), selecting.clone(), open_search.clone(),
                 open_settings.clone(), open_album.clone(), tab_bar.clone(), newest.clone(),
@@ -212,10 +212,7 @@ pub fn Shell(library: Library, on_open: OnOpen) {
                         // the top frosted as the grid passes under it (as iOS's): blurred most at the edge, less
                         // further down, the theme's surface fading out with it
                         TopFrost();
-                        // search, over the grid's top (a wide window: in the sidebar)
-                        if wide {
-                            return;
-                        }
+                        // search and settings, over the grid's top
                         let (search, settings) = (open_search.clone(), open_settings.clone());
                         Row(
                             modifier = Modifier.align(Alignment::TopEnd).window_insets_padding(WindowInsets::status_bars()).padding(8.dp()),
@@ -223,19 +220,21 @@ pub fn Shell(library: Library, on_open: OnOpen) {
                                 let (search, settings) = (search.clone(), settings.clone());
                                 IconButton(
                                     on_click = move || search(),
-                                    content = || VectorIcon(Icons::Filled::Search(), Some(string_resource(Res::string::search()))),
+                                    content = || crate::ui::tip::TipIcon(crate::ui::icons::Search(), Some(string_resource(Res::string::search()))),
                                 );
                                 IconButton(
                                     on_click = move || settings(),
-                                    content = || VectorIcon(Icons::Filled::Settings(), Some(string_resource(Res::string::settings()))),
+                                    content = || crate::ui::tip::TipIcon(crate::ui::icons::Settings(), Some(string_resource(Res::string::settings()))),
                                 );
                             },
                         );
                     } else {
                         AlbumsScreen(library.clone(), open_album.clone());
                     }
+                    // photos and videos dropped from another app: into Pictures/Sergi
+                    crate::ui::drop::DropZone(crate::remote::save_dir());
                     // the tabs: a pill floating over the bottom (a selection's bar in its place)
-                    if wide || (now != Tab::Albums && selecting.get()) {
+                    if now != Tab::Albums && selecting.get() {
                         return;
                     }
                     let t = tab_bar.clone();
@@ -284,11 +283,11 @@ impl Tab {
 
     fn icon(self) -> ImageVector {
         match self {
-            Tab::All => Icons::Filled::GridView(),
-            Tab::Photos => Icons::Filled::Image(),
-            Tab::Videos => Icons::Filled::Videocam(),
-            Tab::Moving => Icons::Filled::GifBox(),
-            Tab::Albums => Icons::Filled::PhotoAlbum(),
+            Tab::All => crate::ui::icons::GridView(),
+            Tab::Photos => crate::ui::icons::Image(),
+            Tab::Videos => crate::ui::icons::Videocam(),
+            Tab::Moving => crate::ui::icons::GifBox(),
+            Tab::Albums => crate::ui::icons::PhotoAlbum(),
         }
     }
 }
@@ -361,6 +360,10 @@ fn glow(colors: &ColorScheme) -> impl Fn(&mut DrawScope<'_>) + 'static {
 /// mostly white (paper, snow, a bright sky) would leave a washed-out ground, so it gives way to our own: a warm glow.
 #[kompozable]
 pub(crate) fn PhotoGround(item: Option<MediaItem>) {
+    // (a desktop window has its glass under the screens, no pictures)
+    if !crate::ui::glass::pictures_here() {
+        return;
+    }
     let colors = MaterialTheme::color_scheme();
     let dark = colors.background.luminance() < 0.5;
     // (the picture's colours switched off in the settings: always our own)
@@ -407,10 +410,15 @@ fn too_light(path: &std::path::Path) -> bool {
     sum / n > 0.72 || white / n > 0.5
 }
 
-/// Our own ground: a photo of ours, small and blurred so only its colours are left, under a veil of the theme's
-/// background: on a dark theme a dandelion's seeds on black, on a light one seed heads in autumn.
+/// Our own ground: a picture of ours, small and blurred so only its colours are left, under a veil of the theme's
+/// background: on a dark theme faint mauve, teal and warm brown glows in the dark, on a light one pale sky, sea green
+/// and a warm sand.
 #[kompozable]
 pub(crate) fn OwnGround(dark: bool) {
+    // (a desktop window has its glass under the screens, no pictures)
+    if !crate::ui::glass::pictures_here() {
+        return;
+    }
     let veil = MaterialTheme::color_scheme().background;
     let photo = if dark { Res::drawable::ground_night() } else { Res::drawable::ground_day() };
     Box(
@@ -467,7 +475,7 @@ fn TabPill(tab: MutableState<i32>) {
                 IconButton(
                     on_click = move || t.set(i as i32),
                     content = move || {
-                        VectorIcon(
+                        crate::ui::tip::TipIcon(
                             each.icon(),
                             Some(tab_name(each)),
                             tint = if on { colors.on_surface } else { colors.on_surface.copy(alpha = 0.45) },

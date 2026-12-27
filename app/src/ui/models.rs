@@ -59,7 +59,7 @@ pub fn ModelsScreen() {
                 navigation_icon = || {
                     IconButton(
                         on_click = || open_state().set(false),
-                        content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back()))),
+                        content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back()))),
                     );
                 },
             );
