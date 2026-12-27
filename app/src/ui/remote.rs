@@ -239,7 +239,11 @@ fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
         if hd {
             s.set(Some(0.0));
             let s2 = s.clone();
-            let got = with_context_background(Dispatchers::IO, move || async move { crate::remote::whole(&d, &it, &move |x| s2.set(Some(x))) }).await;
+            // (this effect cancelled, its viewer left or SD chosen: the download stops at its next piece)
+            let stop = StopOnDrop::default();
+            let stopped = stop.0.clone();
+            let got = with_context_background(Dispatchers::IO, move || async move { crate::remote::whole(&d, &it, &move |x| s2.set(Some(x)), &stopped) }).await;
+            drop(stop);
             s.set(None);
             match got {
                 Some(p) => f.set(Some(Some(p.to_string_lossy().to_string()))),
@@ -428,5 +432,15 @@ fn SaveLine() {
             None => IndeterminateLinearProgressIndicator(modifier = Modifier.fill_max_width().height(2.dp())),
         },
         None => {}
+    }
+}
+
+/// Set as it is dropped: the flag a background download checks, set as the effect that started it is cancelled.
+#[derive(Default)]
+struct StopOnDrop(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }

@@ -253,30 +253,56 @@ pub fn thumb(device: &str, item: &RemoteItem, size: u32) -> Option<PathBuf> {
     write(&path, &konrul::base64(&v, "image")?)
 }
 
-/// The whole photo, read in pieces into the cache (`progress`: 0..=1 as they come).
-pub fn whole(device: &str, item: &RemoteItem, progress: &dyn Fn(f32)) -> Option<PathBuf> {
+/// The whole photo, read in pieces into the cache (`progress`: 0..=1 as they come); stopped by `stop` (its viewer
+/// left, or SD chosen again), it goes on from there the next time.
+pub fn whole(device: &str, item: &RemoteItem, progress: &dyn Fn(f32), stop: &AtomicBool) -> Option<PathBuf> {
     let path = dir(device).join(whole_name(item));
     if path.exists() {
         return Some(path);
     }
-    let mut data = Vec::with_capacity(item.size as usize);
-    loop {
+    let read = |offset: usize| {
         let p = params(|p| {
             p.put("device", device);
             p.put("path", item.path.as_str());
-            p.put("offset", data.len());
+            p.put("offset", offset);
             p.put("length", PIECE);
         });
         let v = konrul::call("files.read", p).ok()?;
-        let piece = konrul::base64(&v, "data")?;
-        let size = unsigned(v.get("size")).unwrap_or(0) as usize;
-        data.extend_from_slice(&piece);
-        progress(if size > 0 { data.len() as f32 / size as f32 } else { 1.0 });
-        if piece.is_empty() || data.len() >= size {
+        Some((konrul::base64(&v, "data")?, unsigned(v.get("size")).unwrap_or(0) as usize))
+    };
+    // (one at a time: one stopped finishes its piece before another goes on with the same part)
+    static FETCHING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = FETCHING.lock().unwrap_or_else(|e| e.into_inner());
+    if path.exists() {
+        return Some(path);
+    }
+    fetch_into(&path, &read, progress, stop)
+}
+
+/// A file fetched piece by piece into `path`'s `.part` beside it, from where the part already ends (a fetch stopped
+/// before goes on); `read(offset)` gives the piece there and the whole size. Stopped when `stop` is set, between
+/// pieces: the part stays for the next time.
+fn fetch_into(path: &std::path::Path, read: &dyn Fn(usize) -> Option<(Vec<u8>, usize)>, progress: &dyn Fn(f32), stop: &AtomicBool) -> Option<PathBuf> {
+    use std::io::Write;
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    let part = path.with_extension("part");
+    let mut out = std::fs::OpenOptions::new().create(true).append(true).open(&part).ok()?;
+    let mut have = out.metadata().ok()?.len() as usize;
+    loop {
+        if stop.load(Ordering::SeqCst) {
+            return None;
+        }
+        let (piece, size) = read(have)?;
+        out.write_all(&piece).ok()?;
+        have += piece.len();
+        progress(if size > 0 { have as f32 / size as f32 } else { 1.0 });
+        if piece.is_empty() || have >= size {
             break;
         }
     }
-    write(&path, &data)
+    drop(out);
+    std::fs::rename(&part, path).ok()?;
+    Some(path.to_path_buf())
 }
 
 fn write(path: &std::path::Path, bytes: &[u8]) -> Option<PathBuf> {
@@ -427,6 +453,40 @@ pub fn summary(saves: &[Transfer]) -> Option<Progress> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A file of `size` bytes read in 4-byte pieces; the offsets asked for written down.
+    fn source(size: usize, asked: &std::cell::RefCell<Vec<usize>>) -> impl Fn(usize) -> Option<(Vec<u8>, usize)> + '_ {
+        move |offset| {
+            asked.borrow_mut().push(offset);
+            let end = (offset + 4).min(size);
+            Some(((offset..end).map(|i| i as u8).collect(), size))
+        }
+    }
+
+    #[test]
+    fn a_whole_file_stopped_halfway_goes_on_from_where_it_stopped() {
+        let dir = std::env::temp_dir().join(format!("sergi-fetch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.jpg");
+        let asked = std::cell::RefCell::new(Vec::new());
+        let read = source(10, &asked);
+        // (stopped after the first piece: nothing whole, the part kept)
+        let stop = AtomicBool::new(false);
+        let got = fetch_into(&path, &read, &|_| stop.store(true, Ordering::SeqCst), &stop);
+        assert_eq!(got, None);
+        assert!(!path.exists());
+        assert_eq!(std::fs::metadata(path.with_extension("part")).unwrap().len(), 4);
+        // (again: from byte 4 on, not from the start)
+        asked.borrow_mut().clear();
+        let go = AtomicBool::new(false);
+        let got = fetch_into(&path, &read, &|_| {}, &go);
+        assert_eq!(got.as_deref(), Some(path.as_path()));
+        assert_eq!(*asked.borrow(), vec![4, 8]);
+        assert_eq!(std::fs::read(&path).unwrap(), (0..10).collect::<Vec<u8>>());
+        assert!(!path.with_extension("part").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     use sergi_index::konrul::{Transfer, TransferState};
 
     fn t(id: &str, files: (u32, u32), bytes: (u64, u64), state: TransferState) -> Transfer {
