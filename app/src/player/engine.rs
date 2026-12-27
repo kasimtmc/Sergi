@@ -71,6 +71,9 @@ impl Engine for super::Player {
     }
 }
 
+/// How long a lighter copy may stay paused and go on: Konrul stops making one unread for 2 minutes.
+const LIVE_PAUSE_LIMIT: std::time::Duration = std::time::Duration::from_secs(90);
+
 /// Another device's video as its lighter copy plays (`remote::Live`): shown as the whole video (its position from
 /// where the copy starts, the list's length), and seeking in it opens the copy again from there (`reopen`), as the
 /// copy itself can't seek.
@@ -78,6 +81,8 @@ pub struct LiveEngine {
     pub inner: std::rc::Rc<dyn Engine>,
     pub live: crate::remote::Live,
     pub reopen: std::rc::Rc<dyn Fn(i64)>,
+    /// Since when it is paused (kept by the screen across its recompositions).
+    pub paused_at: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
 }
 
 impl Engine for LiveEngine {
@@ -92,10 +97,22 @@ impl Engine for LiveEngine {
         self.inner.stop()
     }
     fn pause(&self) {
+        if self.paused_at.get().is_none() {
+            self.paused_at.set(Some(std::time::Instant::now()));
+        }
         self.inner.pause()
     }
     fn toggle_pause(&self) {
-        self.inner.toggle_pause()
+        if !self.inner.state().paused {
+            return self.pause();
+        }
+        // (paused long, Konrul has stopped making the copy (after 2 minutes unread): opened again from here)
+        let long = self.paused_at.take().is_some_and(|at| at.elapsed() >= LIVE_PAUSE_LIMIT);
+        if long {
+            self.seek_to(self.state().position_ms);
+        } else {
+            self.inner.toggle_pause()
+        }
     }
     fn seek_to(&self, ms: i64) {
         let end = if self.live.length_ms > 0 { self.live.length_ms } else { i64::MAX };
@@ -201,15 +218,20 @@ mod tests {
     struct Still {
         at_ms: i64,
         seeks: std::cell::RefCell<Vec<i64>>,
+        paused: std::cell::Cell<bool>,
     }
 
     impl Engine for Still {
         fn state(&self) -> PlayerState {
-            PlayerState { position_ms: self.at_ms, duration_ms: 0, ..Default::default() }
+            PlayerState { position_ms: self.at_ms, duration_ms: 0, paused: self.paused.get(), ..Default::default() }
         }
         fn stop(&self) {}
-        fn pause(&self) {}
-        fn toggle_pause(&self) {}
+        fn pause(&self) {
+            self.paused.set(true);
+        }
+        fn toggle_pause(&self) {
+            self.paused.set(!self.paused.get());
+        }
         fn seek_to(&self, ms: i64) {
             self.seeks.borrow_mut().push(ms);
         }
@@ -234,6 +256,7 @@ mod tests {
             inner: inner.clone(),
             live: crate::remote::Live { offset_ms: 30_000, length_ms: 90_000 },
             reopen: std::rc::Rc::new(move |at| r.borrow_mut().push(at)),
+            paused_at: Default::default(),
         };
         // (2 s into a copy that starts at 30 s: 32 s of a 90 s video)
         assert_eq!(live.state().position_ms, 32_000);
@@ -252,11 +275,35 @@ mod tests {
             inner: std::rc::Rc::new(Still { at_ms: 2_000, ..Default::default() }),
             live: crate::remote::Live { offset_ms: 30_000, length_ms: 0 },
             reopen: std::rc::Rc::new(move |at| r.borrow_mut().push(at)),
+            paused_at: Default::default(),
         };
         assert_eq!(live.state().position_ms, 32_000);
         assert_eq!(live.state().duration_ms, 0);
         live.seek_by(10_000);
         assert_eq!(*reopened.borrow(), vec![42_000]);
+    }
+
+    #[test]
+    fn a_lighter_copy_paused_long_is_opened_again_as_it_goes_on() {
+        let inner = std::rc::Rc::new(Still { at_ms: 2_000, ..Default::default() });
+        let reopened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let r = reopened.clone();
+        let live = LiveEngine {
+            inner: inner.clone(),
+            live: crate::remote::Live { offset_ms: 30_000, length_ms: 90_000 },
+            reopen: std::rc::Rc::new(move |at| r.borrow_mut().push(at)),
+            paused_at: Default::default(),
+        };
+        // (paused a moment: it goes on itself)
+        live.toggle_pause();
+        live.toggle_pause();
+        assert!(!inner.paused.get());
+        assert!(reopened.borrow().is_empty());
+        // (paused past Konrul's 2 minutes, by the app leaving: its copy stopped, opened again from where it was)
+        live.pause();
+        live.paused_at.set(Some(std::time::Instant::now() - std::time::Duration::from_secs(200)));
+        live.toggle_pause();
+        assert_eq!(*reopened.borrow(), vec![32_000]);
     }
 
     #[test]

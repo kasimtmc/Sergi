@@ -294,10 +294,12 @@ fn MpvScreen(source: String, title: String, on_close: Rc<dyn Fn()>, at: i64) {
 #[kompozable]
 fn PlayerView(source: String, title: String, on_close: Rc<dyn Fn()>, player: Rc<dyn Engine>, surface: Rc<dyn Fn(Modifier)>) {
     // (another device's video as its lighter copy: shown whole, seeking opens it again from there)
+    let paused_at = remember_keyed(source.clone(), || Rc::new(std::cell::Cell::new(None::<std::time::Instant>)));
     let player: Rc<dyn Engine> = match crate::remote::live(&source) {
         Some(live) => {
             let again = source.clone();
-            Rc::new(crate::player::engine::LiveEngine { inner: player, live, reopen: Rc::new(move |at| crate::ui::remote::reopen_live(&again, at)) })
+            let reopen: Rc<dyn Fn(i64)> = Rc::new(move |at| crate::ui::remote::reopen_live(&again, at));
+            Rc::new(crate::player::engine::LiveEngine { inner: player, live, reopen, paused_at })
         }
         None => player,
     };
