@@ -7,6 +7,7 @@ use crate::thumbs::{ThumbState, remember_thumbnail};
 use crate::ui::filter::Filter;
 use sergi_index::memories::{MemoryKind, memories};
 use sergi_index::{Album, albums};
+use sergi_index::konrul::{Device, KonrulStatus};
 use kompoz::prelude::*;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -31,6 +32,19 @@ struct Card {
 
 #[kompozable]
 pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
+    // Konrul's devices read again every few seconds while the albums are shown (a computer comes online after
+    // Sergi starts; the status read then would leave it out until the library is read again)
+    let fresh = remember(|| mutable_state_of(None::<KonrulStatus>));
+    let reading = fresh.clone();
+    LaunchedEffect((), async move {
+        loop {
+            let now = with_context_background(Dispatchers::IO, || async { crate::platform::bridge().konrul_status() }).await;
+            if now.is_some() && reading.get() != now {
+                reading.set(now);
+            }
+            delay(5_000).await;
+        }
+    });
     let items = library.items.clone();
     let list: Rc<Vec<Album>> = remember_keyed(Arc::as_ptr(&items) as *const u8 as usize, || Rc::new(albums(&items)));
     let (trash, konrul) = (string_resource(Res::string::trash()), string_resource(Res::string::konrul_album()));
@@ -198,12 +212,7 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
                 this.item(content = move || crate::ui::people::PeopleRow(people.clone(), on.clone()));
             }
             // another device's photos and videos, through Konrul (API 5): those online now
-            let devices: Vec<sergi_index::konrul::Device> = library
-                .konrul
-                .as_ref()
-                .filter(|a| a.api_version >= crate::konrul::API_VERSION)
-                .map(|a| a.devices.iter().filter(|d| d.online).cloned().collect())
-                .unwrap_or_default();
+            let devices = devices_online(fresh.get().as_ref(), library.konrul.as_ref());
             if !devices.is_empty() {
                 this.item(content = || SectionTitle(string_resource(Res::string::remote_devices())));
                 for d in devices {
@@ -461,4 +470,38 @@ pub(crate) fn AlbumTile(cover: sergi_index::MediaItem, name: String, count: i32,
             );
         },
     );
+}
+
+/// Another device's pictures can be looked through: those online in Konrul's newest status (read again while the
+/// albums are shown: a computer comes online after Sergi starts), else in the one read as it started.
+fn devices_online(fresh: Option<&KonrulStatus>, at_start: Option<&KonrulStatus>) -> Vec<Device> {
+    fresh
+        .or(at_start)
+        .filter(|a| a.api_version >= crate::konrul::API_VERSION)
+        .map(|a| a.devices.iter().filter(|d| d.online).cloned().collect())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status(online: bool) -> KonrulStatus {
+        KonrulStatus {
+            api_version: crate::konrul::API_VERSION,
+            fling_target: None,
+            devices: vec![Device { id: "pc".into(), name: "cachyPC".into(), platform: "linux".into(), online, takes_fling: false }],
+        }
+    }
+
+    #[test]
+    fn a_computer_that_came_online_after_the_start_is_listed() {
+        let (offline, online) = (status(false), status(true));
+        assert!(devices_online(None, Some(&offline)).is_empty());
+        assert_eq!(devices_online(Some(&online), Some(&offline)).len(), 1);
+        assert_eq!(devices_online(None, Some(&online))[0].name, "cachyPC");
+        // (an older Konrul: none)
+        let old = KonrulStatus { api_version: 4, ..online.clone() };
+        assert!(devices_online(Some(&old), None).is_empty());
+    }
 }

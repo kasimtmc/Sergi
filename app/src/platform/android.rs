@@ -227,7 +227,10 @@ impl Bridge for Android {
     fn konrul_call(&self, line: &str) -> Option<String> {
         use kompoz::lifecycle::BundleGetters as _;
         use kompoz::prelude::ContentResolver;
+        let t = std::time::Instant::now();
         let answer = ContentResolver::default().try_call_authority("com.plyg.airlink.api", "request", Some(line), None);
+        let method = line.split("\"method\":\"").nth(1).and_then(|m| m.split('"').next()).unwrap_or("?");
+        crate::perf::took(&format!("Konrul's {method}"), t);
         answer.ok().flatten()?.get_string("response").filter(|r| !r.is_empty())
     }
 
