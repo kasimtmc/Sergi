@@ -47,6 +47,16 @@ pub fn RemoteScreen(device: String, name: String) {
     let viewing = remember(|| mutable_state_of(None::<usize>));
     let v = viewing.clone();
     BackHandler(on_back = move || if v.get().is_some() { v.set(None) } else { close() });
+    // a video asked for again in the other quality (by the player's SD/HD, from a thread): opened here, on the UI's
+    // thread, where opening is listened to
+    let again = reopen().get();
+    LaunchedEffect(again.as_ref().map(|p| p.source.clone()), async move {
+        if let Some(p) = again {
+            reopen().set(None);
+            playing().set(Some(p.clone()));
+            crate::platform::open_requested(crate::platform::OpenRequest::Video { source: p.source, title: p.item.name });
+        }
+    });
     let loaded = remember_keyed(device.clone(), || mutable_state_of(Loaded { items: Vec::new(), next: Some(0), error: None, loading: false }));
     // the next page, when asked for (the first at once)
     let want = remember_keyed(device.clone(), || mutable_state_of(0usize));
@@ -342,6 +352,13 @@ fn playing() -> &'static MutableState<Option<Playing>> {
     PLAYING.get_or_init(|| mutable_state_of(None))
 }
 
+/// The video [`PlayerQuality`] asked for in the other quality, until [`RemoteScreen`] opens it (opening is listened
+/// to on the UI's thread only).
+fn reopen() -> &'static MutableState<Option<Playing>> {
+    static REOPEN: std::sync::OnceLock<MutableState<Option<Playing>>> = std::sync::OnceLock::new();
+    REOPEN.get_or_init(|| mutable_state_of(None))
+}
+
 /// SD or HD in the player's bar, when it plays another device's video: the other one asked for, then played from
 /// where it was (`at`: the position now).
 #[kompozable]
@@ -353,8 +370,7 @@ pub fn PlayerQuality(source: String, at: Rc<dyn Fn() -> i64>) {
             let Ok(url) = crate::remote::stream(&now.device, &now.item, !hd) else { return };
             if url != now.source {
                 crate::remote::start_from(&url, at_ms);
-                playing().set(Some(Playing { source: url.clone(), ..now.clone() }));
-                crate::platform::open_requested(crate::platform::OpenRequest::Video { source: url, title: now.item.name.clone() });
+                reopen().set(Some(Playing { source: url, ..now }));
             }
         });
     }));
