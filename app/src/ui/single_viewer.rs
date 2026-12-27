@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 #[kompozable]
-pub fn SingleViewer(paths: Arc<[PathBuf]>, on_close: Rc<dyn Fn()>) {
+pub fn SingleViewer(paths: Arc<[PathBuf]>, failed: bool, on_close: Rc<dyn Fn()>) {
     let opened = Arc::as_ptr(&paths) as *const u8 as usize;
     let count = paths.len() as i32;
     let pager = remember_pager_state(initial_page = 0, page_count = move || count);
@@ -55,6 +55,16 @@ pub fn SingleViewer(paths: Arc<[PathBuf]>, on_close: Rc<dyn Fn()>) {
         modifier = Modifier.fill_max_size().background(crate::ui::glass::screen_ground_here(ground)).focus_requester(&focus).on_key_event(keys).focusable(),
         content = move || {
             crate::ui::shell::OwnGround(dark);
+            // (none yet: still being copied from the app that opened it, or it couldn't be read)
+            if paths.is_empty() {
+                Box(modifier = Modifier.fill_max_size(), content_alignment = Alignment::Center, content = move || {
+                    if failed {
+                        Text(string_resource(Res::string::couldnt_open()), color = ink);
+                    } else {
+                        IndeterminateCircularProgressIndicator();
+                    }
+                });
+            }
             let paths = paths.clone();
             HorizontalPager(
                 pager.clone(),
@@ -94,7 +104,8 @@ pub fn SingleViewer(paths: Arc<[PathBuf]>, on_close: Rc<dyn Fn()>) {
                         },
                     );
                     Text(name.clone(), color = ink, max_lines = 1, modifier = Modifier.weight(1.0));
-                    if bridge().has(crate::platform::Feature::Share) {
+                    // (nothing to share while the photo comes, or when it couldn't be read)
+                    if count > 0 && bridge().has(crate::platform::Feature::Share) {
                         IconButton(
                             on_click = || bridge().share_opened(),
                             content = || {

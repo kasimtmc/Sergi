@@ -380,6 +380,11 @@ pub enum OpenRequest {
     Video { source: String, title: String },
     /// Several photos that may not be in the library, paged through (the desktop's "Open with").
     Files(Vec<PathBuf>),
+    /// A photo on its way: being copied from the app that opened it (its screen shows that it comes, not the photo
+    /// before); `File` follows, or `Failed`.
+    Coming,
+    /// The photo on its way couldn't be read.
+    Failed,
 }
 
 type OnOpen = Option<Box<dyn Fn(OpenRequest)>>;

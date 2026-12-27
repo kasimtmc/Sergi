@@ -871,16 +871,35 @@ object SergiBridge {
             uri.lastPathSegment?.toLongOrNull()?.let { nativeOpenMedia(it); return }
         }
         openedUri = uri
+        // (its screen at once shows that it comes, not the photo opened before, while a large one is copied)
+        val asked = openings.incrementAndGet()
+        nativeOpenComing(false)
         Thread({
             val name = clean(queryName(uri) ?: "photo")
-            val dir = File(activity.cacheDir, "opened").apply { deleteRecursively(); mkdirs() }
+            // (each into a folder of its own: one asked for meanwhile doesn't delete it, nor it the next)
+            val opened = File(activity.cacheDir, "opened")
+            val dir = File(opened, asked.toString()).apply { mkdirs() }
             val out = File(dir, name)
             val ok = try {
-                activity.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } } != null
-            } catch (e: Exception) { false }
-            if (ok) activity.runOnUiThread { nativeOpenFile(out.absolutePath.toByteArray(), mime.toByteArray()) }
+                activity.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it, 1 shl 16) } } != null
+            } catch (e: Exception) {
+                android.util.Log.w("sergi", "the photo another app opened couldn't be read: $uri", e)
+                false
+            }
+            activity.runOnUiThread {
+                // (only the last asked for is shown; the others' copies go)
+                if (asked != openings.get()) {
+                    dir.deleteRecursively()
+                    return@runOnUiThread
+                }
+                opened.listFiles()?.filter { it != dir }?.forEach { it.deleteRecursively() }
+                if (ok) nativeOpenFile(out.absolutePath.toByteArray(), mime.toByteArray()) else nativeOpenComing(true)
+            }
         }, "sergi-open").start()
     }
+
+    /** How many photos other apps asked to show: the last one is shown. */
+    private val openings = java.util.concurrent.atomic.AtomicLong(0)
 
     private fun queryName(uri: Uri): String? = try {
         activity.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -955,6 +974,7 @@ object SergiBridge {
     @JvmStatic private external fun nativeRequestResult(requestCode: Int, ok: Boolean)
     @JvmStatic private external fun nativeOpenMedia(id: Long)
     @JvmStatic private external fun nativeOpenFile(path: ByteArray, mime: ByteArray)
+    @JvmStatic private external fun nativeOpenComing(failed: Boolean)
     @JvmStatic private external fun nativeOpenVideo(fd: Int, name: ByteArray)
     @JvmStatic private external fun nativeTransferChanged(id: ByteArray)
     @JvmStatic private external fun nativeVaultRead(handle: Long, offset: Long, size: Int): ByteArray?

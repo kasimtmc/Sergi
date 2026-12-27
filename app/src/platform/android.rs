@@ -470,6 +470,11 @@ pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeOpenMedia(_: *mut J
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeOpenComing(_: *mut JNIEnv, _: jclass, failed: u8) {
+    super::open_from_outside(if failed != 0 { super::OpenRequest::Failed } else { super::OpenRequest::Coming });
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeOpenFile(
     env: *mut JNIEnv,
     _: jclass,

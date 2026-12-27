@@ -113,11 +113,15 @@ pub fn Root() {
     let editing = editing_state().clone();
     // The photos another app opened that aren't in the library (one, or several to page through).
     let opened_file = remember(|| mutable_state_of(None::<Arc<[std::path::PathBuf]>>));
+    // (the photo on its way couldn't be read)
+    let opened_failed = remember(|| mutable_state_of(false));
     let items_now = library.clone();
     DisposableEffect((), || {
         // (files that are all the library's open in its viewer, with what it offers; else on their own)
-        let (viewing_files, opened) = (viewing.clone(), opened_file.clone());
+        let (viewing_files, opened, failed) = (viewing.clone(), opened_file.clone(), opened_failed.clone());
+        let (opened2, failed2) = (opened.clone(), failed.clone());
         let show_files = move |paths: Vec<std::path::PathBuf>| {
+            failed.set(false);
             let items = items_now.get().items.clone();
             let ids: Option<Vec<i64>> =
                 paths.iter().map(|p| items.iter().find(|i| !i.trashed && std::path::Path::new(&i.path) == p).map(|i| i.id)).collect();
@@ -146,6 +150,20 @@ pub fn Root() {
                     show_files(paths)
                 }
                 OpenRequest::Video { source, title } => playing.set(Some((source, title))),
+                // (over what was open: the photo before isn't shown while the next comes)
+                OpenRequest::Coming => {
+                    playing.set(None);
+                    viewing.set(None);
+                    failed2.set(false);
+                    opened2.set(Some(Arc::from(Vec::new())));
+                }
+                // (only the last photo asked for is told about; it may come before its Coming did, Sergi just started)
+                OpenRequest::Failed => {
+                    playing.set(None);
+                    viewing.set(None);
+                    failed2.set(true);
+                    opened2.set(Some(Arc::from(Vec::new())));
+                }
             }
         });
         on_dispose(|| {})
@@ -212,7 +230,7 @@ pub fn Root() {
     // The player and the editor open over the rest, which stays as it was (the grid's place, the viewer's page).
     if let Some(paths) = opened_file.get() {
         let close = opened_file.clone();
-        SingleViewer(paths, Rc::new(move || closed(&close)));
+        SingleViewer(paths, opened_failed.get(), Rc::new(move || closed(&close)));
     } else if lib.loaded && lib.permission == Permission::None {
         PermissionScreen();
     } else {
