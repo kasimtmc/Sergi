@@ -83,8 +83,10 @@ pub struct LiveEngine {
 impl Engine for LiveEngine {
     fn state(&self) -> PlayerState {
         let s = self.inner.state();
+        // (a length the list doesn't know, 0: shown as unknown, the position as it goes)
         let length = self.live.length_ms.max(0);
-        PlayerState { position_ms: (self.live.offset_ms + s.position_ms.max(0)).min(length), duration_ms: length, ..s }
+        let at = self.live.offset_ms + s.position_ms.max(0);
+        PlayerState { position_ms: if length > 0 { at.min(length) } else { at }, duration_ms: length, ..s }
     }
     fn stop(&self) {
         self.inner.stop()
@@ -96,7 +98,8 @@ impl Engine for LiveEngine {
         self.inner.toggle_pause()
     }
     fn seek_to(&self, ms: i64) {
-        (self.reopen)(ms.clamp(0, self.live.length_ms.max(0)))
+        let end = if self.live.length_ms > 0 { self.live.length_ms } else { i64::MAX };
+        (self.reopen)(ms.clamp(0, end))
     }
     fn seek_by(&self, ms: i64) {
         self.seek_to(self.state().position_ms + ms)
@@ -239,6 +242,21 @@ mod tests {
         live.seek_by(-10_000);
         assert_eq!(*reopened.borrow(), vec![60_000, 22_000]);
         assert!(inner.seeks.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_lighter_copy_of_unknown_length_still_shows_where_it_is() {
+        let reopened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let r = reopened.clone();
+        let live = LiveEngine {
+            inner: std::rc::Rc::new(Still { at_ms: 2_000, ..Default::default() }),
+            live: crate::remote::Live { offset_ms: 30_000, length_ms: 0 },
+            reopen: std::rc::Rc::new(move |at| r.borrow_mut().push(at)),
+        };
+        assert_eq!(live.state().position_ms, 32_000);
+        assert_eq!(live.state().duration_ms, 0);
+        live.seek_by(10_000);
+        assert_eq!(*reopened.borrow(), vec![42_000]);
     }
 
     #[test]

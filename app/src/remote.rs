@@ -372,8 +372,9 @@ pub fn live(source: &str) -> Option<Live> {
 
 /// The address of the same lighter copy, from `at_ms` on.
 pub fn live_from(source: &str, at_ms: i64) -> String {
-    let end = live(source).map_or(i64::MAX, |l| l.length_ms);
-    format!("{}?start_ms={}", live_base(source), at_ms.clamp(0, end.max(0)))
+    // (a length the list doesn't know, 0: no end)
+    let end = live(source).map(|l| l.length_ms).filter(|l| *l > 0).unwrap_or(i64::MAX);
+    format!("{}?start_ms={}", live_base(source), at_ms.clamp(0, end))
 }
 
 /// Where the player starts a video another device's Konrul sends again in the other quality: from where it was.
@@ -523,6 +524,10 @@ mod tests {
         assert_eq!(live_from(&later, 20_000), "http://127.0.0.1:4000/k3y/clip.mp4?start_ms=20000");
         assert_eq!(live_from(&later, -5), "http://127.0.0.1:4000/k3y/clip.mp4?start_ms=0");
         assert_eq!(live(&live_from(url, 999_999)).map(|l| l.offset_ms), Some(90_000));
+        // (a length the list doesn't know: no end to keep to)
+        let unknown = "http://127.0.0.1:4000/n0/clip.mp4";
+        remember_live(unknown, 0);
+        assert_eq!(live_from(unknown, 50_000), "http://127.0.0.1:4000/n0/clip.mp4?start_ms=50000");
         // (another address: not one)
         assert_eq!(live("http://127.0.0.1:4000/other/clip.mp4"), None);
     }
