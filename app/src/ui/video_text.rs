@@ -109,16 +109,16 @@ pub fn TextTools(edit: VideoEdit, i: usize, change: Rc<dyn Fn(VideoEdit)>) {
         vertical_arrangement = Arrangement::spaced_by(8.dp()),
         content = move || {
             let (e, c) = (edit.clone(), change.clone());
-            StringOutlinedTextField(
+            crate::ui::field::Field(
                 t.text.clone(),
-                move |v: String| {
+                Rc::new(move |v: String| {
                     let mut n = e.clone();
                     n.texts[i].text = v;
                     c(n);
-                },
+                }),
+                crate::ui::field::Around { placeholder: Some(string_resource(Res::string::layer_text_hint())), ..Default::default() },
+                true,
                 modifier = Modifier.fill_max_width(),
-                placeholder = Some(Rc::new(|| Text(string_resource(Res::string::layer_text_hint()))) as Rc<dyn Fn()>),
-                single_line = true,
             );
             let (e, c) = (edit.clone(), change.clone());
             crate::ui::editor::layers::ColorRow(

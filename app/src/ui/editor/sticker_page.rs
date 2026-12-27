@@ -91,15 +91,13 @@ fn PackGrid(kind: Kind, id: String, on_sticker: Rc<dyn Fn(String)>) {
         modifier = Modifier.fill_max_size(),
         content = move || {
             let q = query.clone();
-            StringOutlinedTextField(
+            let hint = string_resource(if kind == Kind::Emoji { Res::string::emoji_search() } else { Res::string::sticker_search() });
+            crate::ui::field::Field(
                 q.get(),
-                move |v: String| q.set(v),
+                Rc::new(move |v: String| q.set(v)),
+                crate::ui::field::Around { placeholder: Some(hint), search: true, ..Default::default() },
+                true,
                 modifier = Modifier.fill_max_width().padding_hv(12.dp(), 2.dp()),
-                placeholder = Some(Rc::new(move || {
-                    Text(string_resource(if kind == Kind::Emoji { Res::string::emoji_search() } else { Res::string::sticker_search() }))
-                }) as Rc<dyn Fn()>),
-                leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::Search(), None)) as Rc<dyn Fn()>),
-                single_line = true,
             );
             let (g, groups) = (group.clone(), groups.clone());
             Row(

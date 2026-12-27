@@ -75,11 +75,11 @@ fn RenameDialog(key: i64, name: String, renaming: MutableState<Option<(i64, Stri
         title = Some(Rc::new(|| Text(string_resource(Res::string::people_rename())))),
         text = Some(Rc::new(move || {
             let set = t.clone();
-            StringTextField(
+            crate::ui::field::Field(
                 t.get(),
-                move |it| set.set(it),
-                placeholder = Some(Rc::new(|| Text(string_resource(Res::string::people_name()))) as Rc<dyn Fn()>),
-                single_line = true,
+                Rc::new(move |it| set.set(it)),
+                crate::ui::field::Around { placeholder: Some(string_resource(Res::string::people_name())), ..Default::default() },
+                false,
             );
         })),
         confirm_button = move || {

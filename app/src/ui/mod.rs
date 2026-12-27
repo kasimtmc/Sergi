@@ -1,4 +1,5 @@
 pub mod drop;
+pub mod field;
 pub mod icons;
 pub mod tip;
 pub mod actions;

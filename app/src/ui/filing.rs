@@ -81,11 +81,11 @@ pub fn AlbumSheet(items: Rc<Vec<MediaItem>>, keep: bool, on_close: Rc<dyn Fn()>,
                     let n = naming.clone();
                     this.item(content = move || {
                         let n = n.clone();
-                        ListItem(
-                            headline_content = || Text(string_resource(Res::string::album_new())),
+                        ContentListItem(
                             leading_content = Some(Rc::new(|| VectorIcon(crate::ui::icons::Add(), None)) as Rc<dyn Fn()>),
                             modifier = Modifier.clickable(on_click = move || n.set(true)),
                             colors = ListItemDefaults.colors(container_color = Color::Transparent),
+                            content = || Text(string_resource(Res::string::album_new())),
                         );
                     });
                     for (dir, name, count) in list.iter().cloned() {
@@ -93,8 +93,7 @@ pub fn AlbumSheet(items: Rc<Vec<MediaItem>>, keep: bool, on_close: Rc<dyn Fn()>,
                         this.item(content = move || {
                             let (items, close, done, dir) = (items.clone(), close.clone(), done.clone(), dir.clone());
                             let c = count as i32;
-                            ListItem(
-                                headline_content = { let n = name.clone(); move || Text(n.clone(), max_lines = 1) },
+                            ContentListItem(
                                 supporting_content = Some(Rc::new(move || Text(plural_string_resource_formatted(Res::plurals::item_count(), c, &[&c]))) as Rc<dyn Fn()>),
                                 leading_content = Some(Rc::new(|| VectorIcon(crate::ui::icons::PhotoAlbum(), None)) as Rc<dyn Fn()>),
                                 colors = ListItemDefaults.colors(container_color = Color::Transparent),
@@ -102,6 +101,7 @@ pub fn AlbumSheet(items: Rc<Vec<MediaItem>>, keep: bool, on_close: Rc<dyn Fn()>,
                                     close();
                                     file(&items, dir.clone(), keep, done.clone());
                                 }),
+                                content = { let n = name.clone(); move || Text(n.clone(), max_lines = 1) },
                             );
                         });
                     }
@@ -124,11 +124,11 @@ fn NewAlbumDialog(on_cancel: Rc<dyn Fn()>, on_name: Rc<dyn Fn(String)>) {
         title = Some(Rc::new(|| Text(string_resource(Res::string::album_new())))),
         text = Some(Rc::new(move || {
             let set = t.clone();
-            StringTextField(
+            crate::ui::field::Field(
                 t.get(),
-                move |it| set.set(it),
-                placeholder = Some(Rc::new(|| Text(string_resource(Res::string::album_name_hint()))) as Rc<dyn Fn()>),
-                single_line = true,
+                Rc::new(move |it| set.set(it)),
+                crate::ui::field::Around { placeholder: Some(string_resource(Res::string::album_name_hint())), ..Default::default() },
+                false,
             );
         })),
         confirm_button = move || {

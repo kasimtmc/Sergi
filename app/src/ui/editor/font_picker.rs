@@ -82,13 +82,12 @@ pub fn FontPicker(chosen: Option<String>, on_pick: Rc<dyn Fn(String)>, on_back: 
                 },
             );
             let q = query.clone();
-            StringOutlinedTextField(
+            crate::ui::field::Field(
                 q.get(),
-                move |v: String| q.set(v),
+                Rc::new(move |v: String| q.set(v)),
+                crate::ui::field::Around { placeholder: Some(string_resource(Res::string::gf_search())), search: true, ..Default::default() },
+                true,
                 modifier = Modifier.fill_max_width().padding_hv(16.dp(), 4.dp()),
-                placeholder = Some(Rc::new(|| Text(string_resource(Res::string::gf_search()))) as Rc<dyn Fn()>),
-                leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::Search(), None)) as Rc<dyn Fn()>),
-                single_line = true,
             );
             let sh = show.clone();
             Row(

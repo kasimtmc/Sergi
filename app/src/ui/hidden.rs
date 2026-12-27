@@ -499,12 +499,12 @@ fn Encrypt(files: Vec<MediaItem>, on_done: Rc<dyn Fn()>) {
                 content = || Text(string_resource(Res::string::safe_code_copy())),
             );
             let set = typed.clone();
-            StringOutlinedTextField(
+            crate::ui::field::Field(
                 typed.get(),
-                move |v: String| set.set(v),
+                Rc::new(move |v: String| set.set(v)),
+                crate::ui::field::Around { label: Some(string_resource(Res::string::safe_code_last())), ..Default::default() },
+                true,
                 modifier = Modifier.fill_max_width(),
-                label = Some(Rc::new(|| Text(string_resource(Res::string::safe_code_last()))) as Rc<dyn Fn()>),
-                single_line = true,
             );
             // (read as a whole code: the same letters may be typed several ways)
             let last = code.len().saturating_sub(5);
@@ -542,15 +542,15 @@ fn EnterCode(open: Rc<dyn Fn(&str) -> bool>) {
         content = move || {
             Text(string_resource(Res::string::safe_code_enter()));
             let (set, w) = (typed.clone(), wrong.clone());
-            StringOutlinedTextField(
+            crate::ui::field::Field(
                 typed.get(),
-                move |v: String| {
+                Rc::new(move |v: String| {
                     w.set(false);
                     set.set(v);
-                },
+                }),
+                crate::ui::field::Around { label: Some(string_resource(Res::string::safe_code())), ..Default::default() },
+                true,
                 modifier = Modifier.fill_max_width(),
-                label = Some(Rc::new(|| Text(string_resource(Res::string::safe_code()))) as Rc<dyn Fn()>),
-                single_line = true,
             );
             if wrong.get() {
                 Text(string_resource(Res::string::safe_code_wrong()), color = MaterialTheme::color_scheme().error);

@@ -78,13 +78,12 @@ pub fn SearchScreen(library: Library, columns: MutableState<u32>, on_open: OnOpe
                         content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back()))),
                     );
                     let set = q.clone();
-                    StringTextField(
+                    crate::ui::field::Field(
                         q.get(),
-                        move |it| set.set(it),
+                        Rc::new(move |it| set.set(it)),
+                        crate::ui::field::Around { placeholder: Some(string_resource(Res::string::search_hint())), search: true, ..Default::default() },
+                        false,
                         modifier = Modifier.weight(1.0).focus_requester(&focus),
-                        placeholder = Some(Rc::new(|| Text(string_resource(Res::string::search_hint()))) as Rc<dyn Fn()>),
-                        leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::Search(), None)) as Rc<dyn Fn()>),
-                        single_line = true,
                     );
                 },
             );

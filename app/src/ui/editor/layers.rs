@@ -634,7 +634,7 @@ pub fn LayersSheet(history: MutableState<History>, ui: LayerUi, items: Arc<[Medi
         Page::Emoji => Res::string::layer_emoji(),
         _ => Res::string::signature(),
     });
-    let state = remember_modal_bottom_sheet_state(skip_partially_expanded = true);
+    let state = remember_bottom_sheet_state(SheetValue::Hidden, enabled_values = kompoz::runtime::kt::set_of([SheetValue::Hidden, SheetValue::Expanded]));
     crate::ui::glass::GlassSheet(
         close,
         sheet_state = Some(state),

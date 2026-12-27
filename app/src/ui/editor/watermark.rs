@@ -427,13 +427,16 @@ fn SettingsList(history: MutableState<History>, s: Settings, picking: MutableSta
             string_resource(Res::string::wm_texts()),
             Rc::new(move || {
                 let t = set.clone();
-                StringOutlinedTextField(
+                crate::ui::field::Field(
                     s.custom_text.clone(),
-                    move |v: String| t(true, Rc::new(move |s: &mut Settings| s.custom_text = v.clone())),
+                    Rc::new(move |v: String| t(true, Rc::new(move |s: &mut Settings| s.custom_text = v.clone()))),
+                    crate::ui::field::Around {
+                        label: Some(string_resource(Res::string::wm_custom_text())),
+                        placeholder: Some(string_resource(Res::string::wm_custom_hint())),
+                        search: false,
+                    },
+                    true,
                     modifier = Modifier.fill_max_width(),
-                    label = Some(Rc::new(|| Text(string_resource(Res::string::wm_custom_text()))) as Rc<dyn Fn()>),
-                    placeholder = Some(Rc::new(|| Text(string_resource(Res::string::wm_custom_hint()))) as Rc<dyn Fn()>),
-                    single_line = true,
                 );
                 let toggles: [Toggled; 5] = [
                     (Res::string::wm_show_model(), s.show_model, |s, v| s.show_model = v),

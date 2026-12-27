@@ -233,7 +233,7 @@ pub fn thumb(device: &str, item: &RemoteItem, size: u32) -> Option<PathBuf> {
     if path.exists() {
         return Some(path);
     }
-    // (a computer's Konrul sends a PNG up to twice the size asked: on Android an answer over 1 MiB doesn't come, so
+    // (Konrul keeps its JPEG under 230 KiB; an older one may not, and on Android an answer over 1 MiB doesn't come:
     // once more at half the size)
     let ask = |size: u32| {
         konrul::call(
