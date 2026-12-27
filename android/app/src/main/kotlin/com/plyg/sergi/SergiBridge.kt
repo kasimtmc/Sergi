@@ -231,6 +231,11 @@ object SergiBridge {
         f.getOrNull(0)?.toLongOrNull()?.let { id -> contentUri(id, f.getOrNull(1) == "V") }
     }.toList()
 
+    /** Back to the app that opened what Sergi showed. */
+    fun leave() {
+        activity.runOnUiThread { activity.finish() }
+    }
+
     fun share(rows: ByteArray) {
         val list = uris(rows)
         if (list.isEmpty()) return

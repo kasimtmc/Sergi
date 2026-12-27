@@ -206,6 +206,10 @@ impl Bridge for Android {
         crate::konrul::read_status()
     }
 
+    fn leave(&self) {
+        self.call(c"leave", c"()V", |env, obj, m| env.call_void(obj, m, &[]).then_some(()));
+    }
+
     fn send_to_device(&self, items: &[MediaItem], device: Option<&str>) {
         let rows = super::action_rows(items);
         let device = device.unwrap_or("").to_string();
@@ -462,7 +466,7 @@ pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeRequestResult(
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeOpenMedia(_: *mut JNIEnv, _: jclass, id: i64) {
-    super::open_requested(super::OpenRequest::Media(id));
+    super::open_from_outside(super::OpenRequest::Media(id));
 }
 
 #[unsafe(no_mangle)]
@@ -475,7 +479,7 @@ pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeOpenFile(
     // SAFETY: the env of this native call.
     let env = unsafe { Env::from_raw(env) };
     let (Some(path), Some(mime)) = (env.utf8(path), env.utf8(mime)) else { return };
-    super::open_requested(super::OpenRequest::File { path: PathBuf::from(path), mime });
+    super::open_from_outside(super::OpenRequest::File { path: PathBuf::from(path), mime });
 }
 
 /// Bytes of an encrypted video at `offset`; null if they can't be read.
@@ -530,7 +534,7 @@ pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeOpenVideo(env: *mut
     // SAFETY: the env of this native call.
     let env = unsafe { Env::from_raw(env) };
     let title = env.utf8(name).unwrap_or_default();
-    super::open_requested(super::OpenRequest::Video { source: format!("fdclose://{fd}"), title });
+    super::open_from_outside(super::OpenRequest::Video { source: format!("fdclose://{fd}"), title });
 }
 
 #[unsafe(no_mangle)]

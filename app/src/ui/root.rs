@@ -150,7 +150,7 @@ pub fn Root() {
         });
         on_dispose(|| {})
     });
-    BackHandler(enabled = opened_file.get().is_some(), on_back = || opened_file.set(None));
+    BackHandler(enabled = opened_file.get().is_some(), on_back = || closed(&opened_file));
     let lib = library.get();
     // the library in two: the screens', and the hidden albums' area's (each with its own trash)
     let crate::settings::Settings { hidden, locked, .. } = crate::settings::get();
@@ -212,7 +212,7 @@ pub fn Root() {
     // The player and the editor open over the rest, which stays as it was (the grid's place, the viewer's page).
     if let Some(paths) = opened_file.get() {
         let close = opened_file.clone();
-        SingleViewer(paths, Rc::new(move || close.set(None)));
+        SingleViewer(paths, Rc::new(move || closed(&close)));
     } else if lib.loaded && lib.permission == Permission::None {
         PermissionScreen();
     } else {
@@ -247,7 +247,7 @@ pub fn Root() {
                 Library { items: whole.clone(), ..lib.clone() },
                 ids,
                 at,
-                Rc::new(move || close.set(None)),
+                Rc::new(move || closed(&close)),
                 Rc::new(move |item: sergi_index::MediaItem| {
                     let name = item.path.rsplit('/').next().unwrap_or_default().to_string();
                     let source = if crate::safe::is_sealed(&item) { crate::safe::play(&item) } else { Some(item.path.clone()) };
@@ -287,7 +287,7 @@ pub fn Root() {
             // (keyed by the video: another one gets a player of its own, its zoom, loop and volume fresh)
             key(&source, || MaterialTheme(color_scheme = crate::settings::dark_scheme(), content = || PlayerScreen(source.clone(), title.clone(), Rc::new({
                 let close = close.clone();
-                move || close.set(None)
+                move || closed(&close)
             }))));
         }));
     }
@@ -459,4 +459,13 @@ fn editing_state() -> &'static MutableState<Option<sergi_index::MediaItem>> {
 /// Opens the photo in the editor (the grid's menu).
 pub fn edit(item: sergi_index::MediaItem) {
     editing_state().set(Some(item));
+}
+
+/// A screen closed (the viewer, a file's, the player); what another app opened leaves Sergi as it closes, back to
+/// that app.
+fn closed<T: Clone + 'static>(screen: &MutableState<Option<T>>) {
+    screen.set(None);
+    if platform::close_leaves() {
+        platform::bridge().leave();
+    }
 }
