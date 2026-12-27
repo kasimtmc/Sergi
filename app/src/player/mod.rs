@@ -397,7 +397,7 @@ pub fn keep_frame_decoder() {
 /// Written whole or not at all.
 pub fn kompoz_frame(path: &str, at_ms: i64, size: u32, out: &std::path::Path) -> bool {
     let Some(Some(decode)) = FRAME_DECODER.get() else { return false };
-    let Some(frame) = decode(&own::uri_of(path), at_ms.max(0), &Default::default()) else { return false };
+    let Some(frame) = decode(&own::uri_of(path), at_ms.max(0), kompoz::media_engine::SeekMode::EXACT, &Default::default()) else { return false };
     let (w, h) = (frame.width.max(0) as u32, frame.height.max(0) as u32);
     let shown_w = frame.display_width().max(1) as f64;
     let Some(img) = ::image::RgbaImage::from_raw(w, h, frame.rgba) else { return false };
