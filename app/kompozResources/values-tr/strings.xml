@@ -402,6 +402,7 @@
     <string name="shape_ellipse">Elips</string>
     <string name="markup_width">Kalınlık</string>
     <string name="markup_opacity">Saydamlık</string>
+    <string name="markup_close">Kapat</string>
     <string name="tab_beauty">Güzelleştir</string>
     <string name="beauty_skin">Cilt</string>
     <string name="beauty_face">Yüz</string>

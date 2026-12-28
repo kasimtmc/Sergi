@@ -1,8 +1,8 @@
 //! The editor's drawing tab: a finger draws a stroke over the picture (the preview shows it as it goes: the same
 //! drawing as saving), each stroke one undo step; the eraser takes away the strokes it touches. Under it: the
-//! pens, the shapes, the colours and the line's size.
+//! pens, the shapes, the colours and the line's size, in one row that opens one of them at a time.
 
-use super::tiles::{ACCENT, TileRow, ToolTile, tint};
+use super::tiles::{ACCENT, tint};
 use crate::Res;
 use crate::watermark::draw::{fit, frame_of};
 use sergi_edit::markup::{Pen, Shape, Stroke};
@@ -167,56 +167,177 @@ fn shape_name(s: Shape) -> StringResource {
     }
 }
 
+/// What the drawing tab's row can open: one at a time, over the row.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Choice {
+    Pen,
+    Shape,
+    Color,
+    Width,
+    Opacity,
+}
+
+/// The choice opened after tapping `tapped` while `open` was: the same one again closes it.
+fn toggled(open: Option<Choice>, tapped: Choice) -> Option<Choice> {
+    if open == Some(tapped) { None } else { Some(tapped) }
+}
+
+/// The choices shown in the row: the shape, colour and opacity not for the eraser; a mosaic and a blur have no colour
+/// or opacity.
+fn choices(pen: Pen, erasing: bool) -> Vec<Choice> {
+    if erasing {
+        return vec![Choice::Pen, Choice::Width];
+    }
+    let mut all = vec![Choice::Pen, Choice::Shape];
+    if !pen.hides() {
+        all.push(Choice::Color);
+    }
+    all.push(Choice::Width);
+    if !pen.hides() {
+        all.push(Choice::Opacity);
+    }
+    all
+}
+
+/// The drawing tab's tools in a single row, each showing what is chosen (the pen, the shape, the colour, the size, the
+/// opacity); tapping one opens its own choices over the row (the photo keeps the room the five rows took).
 #[kompozable]
 pub fn MarkupTools(ui: MarkupUi) {
+    let open = remember(|| mutable_state_of(None::<Choice>));
     let (pen, erasing) = (ui.pen.get(), ui.erasing.get());
+    // (a choice gone from the row with the pen, the eraser say, closes)
+    let shown = choices(pen, erasing);
+    if open.get().is_some_and(|c| !shown.contains(&c)) {
+        open.set(None);
+    }
     Column(
         modifier = Modifier.fill_max_width().padding_hv(0.dp(), 8.dp()),
-        vertical_arrangement = Arrangement::spaced_by(6.dp()),
+        vertical_arrangement = Arrangement::spaced_by(8.dp()),
         content = move || {
-            let u = ui.clone();
-            Box(
-                modifier = Modifier.padding_hv(12.dp(), 0.dp()),
-                content = move || {
-                    let u = u.clone();
-                    TileRow(Rc::new(move |row: &mut LazyListScope| {
-                        for p in Pen::ALL {
-                            let u = u.clone();
-                            row.item(content = move || {
-                                let u2 = u.clone();
-                                ToolTile(
-                                    pen_icon(p),
-                                    string_resource(pen_name(p)),
-                                    pen_tint(p),
-                                    Rc::new(move || {
-                                        u2.pen.set(p);
-                                        u2.erasing.set(false);
-                                    }),
-                                    selected = !u.erasing.get() && u.pen.get() == p,
-                                );
-                            });
-                        }
+            if let Some(choice) = open.get() {
+                let (u, o) = (ui.clone(), open.clone());
+                Row(
+                    modifier = Modifier.fill_max_width().padding_hv(12.dp(), 0.dp()),
+                    vertical_alignment = Alignment::CenterVertically,
+                    content = move || {
                         let u = u.clone();
-                        row.item(content = move || {
-                            let u2 = u.clone();
-                            ToolTile(
-                                crate::ui::icons::CleaningServices(),
-                                string_resource(Res::string::pen_eraser()),
-                                tint::GREY,
-                                Rc::new(move || u2.erasing.set(true)),
-                                selected = u.erasing.get(),
-                            );
-                        });
-                    }));
-                },
-            );
-            if erasing {
-                return;
+                        Box(modifier = Modifier.weight(1.0), content = move || Opened(u.clone(), choice));
+                        let o = o.clone();
+                        IconButton(
+                            on_click = move || o.set(None),
+                            content = || {
+                                crate::ui::tip::TipIcon(
+                                    crate::ui::icons::KeyboardArrowRight(),
+                                    Some(string_resource(Res::string::markup_close())),
+                                    tint = Color::White,
+                                    modifier = Modifier.rotate(90.0),
+                                )
+                            },
+                        );
+                    },
+                );
             }
-            // the shapes
-            let shape = ui.shape.clone();
+            let (u, o, shown) = (ui.clone(), open.clone(), shown.clone());
             Row(
                 modifier = Modifier.fill_max_width().horizontal_scroll(&remember_scroll_state()).padding_hv(12.dp(), 0.dp()),
+                horizontal_arrangement = Arrangement::spaced_by(8.dp()),
+                vertical_alignment = Alignment::CenterVertically,
+                content = move || {
+                    for c in shown.clone() {
+                        let (u, o2) = (u.clone(), o.clone());
+                        let on = o.get() == Some(c);
+                        Row(
+                            modifier = Modifier
+                                .height(44.dp())
+                                .clip(RoundedCornerShape(50.dp()))
+                                .background(if on { ACCENT.copy(alpha = 0.25) } else { Color::White.copy(alpha = 0.08) })
+                                .border(if on { 2.dp() } else { 0.dp() }, if on { ACCENT } else { Color::Transparent }, Arc::new(RoundedCornerShape(50.dp())))
+                                .clickable(on_click = move || o2.set(toggled(o2.get(), c)))
+                                .padding_hv(14.dp(), 0.dp()),
+                            horizontal_arrangement = Arrangement::spaced_by(8.dp()),
+                            vertical_alignment = Alignment::CenterVertically,
+                            content = move || Chosen(u.clone(), c),
+                        );
+                    }
+                },
+            );
+        },
+    );
+}
+
+/// What a button of the row shows: what is chosen.
+#[kompozable]
+fn Chosen(ui: MarkupUi, c: Choice) {
+    let white = Color::White;
+    match c {
+        Choice::Pen if ui.erasing.get() => {
+            VectorIcon(crate::ui::icons::CleaningServices(), None, tint = tint::GREY, modifier = Modifier.size(22.dp()));
+            Text(string_resource(Res::string::pen_eraser()), color = white);
+        }
+        Choice::Pen => {
+            let p = ui.pen.get();
+            VectorIcon(pen_icon(p), None, tint = pen_tint(p), modifier = Modifier.size(22.dp()));
+            Text(string_resource(pen_name(p)), color = white);
+        }
+        Choice::Shape => Text(string_resource(shape_name(ui.shape.get())), color = white),
+        Choice::Color => Box(
+            modifier = Modifier
+                .size(24.dp())
+                .clip(CircleShape)
+                .background(Color::from_argb(ui.color.get()))
+                .border(1.dp(), Color::White.copy(alpha = 0.5), Arc::new(CircleShape)),
+        ),
+        Choice::Width => {
+            // (a dot as large as the line, and its number)
+            let v = slider_of(ui.width.get());
+            Box(modifier = Modifier.size(20.dp()), content_alignment = Alignment::Center, content = move || {
+                Box(modifier = Modifier.size((4.0 + v * 16.0).dp()).clip(CircleShape).background(Color::White));
+            });
+            Text(format!("{:.0}", v * 100.0), color = white);
+        }
+        Choice::Opacity => {
+            VectorIcon(crate::ui::icons::Opacity(), Some(string_resource(Res::string::markup_opacity())), tint = white, modifier = Modifier.size(22.dp()));
+            Text(format!("{:.0}", ui.opacity.get() * 100.0), color = white);
+        }
+    }
+}
+
+/// A choice opened over the row.
+#[kompozable]
+fn Opened(ui: MarkupUi, c: Choice) {
+    match c {
+        Choice::Pen => {
+            let u = ui.clone();
+            Row(
+                modifier = Modifier.fill_max_width().horizontal_scroll(&remember_scroll_state()),
+                horizontal_arrangement = Arrangement::spaced_by(8.dp()),
+                content = move || {
+                    for p in Pen::ALL {
+                        let u2 = u.clone();
+                        FilterChip(
+                            selected = !u.erasing.get() && u.pen.get() == p,
+                            on_click = move || {
+                                u2.pen.set(p);
+                                u2.erasing.set(false);
+                            },
+                            label = move || Text(string_resource(pen_name(p))),
+                            leading_icon = Some(Rc::new(move || VectorIcon(pen_icon(p), None, tint = pen_tint(p), modifier = Modifier.size(18.dp())))),
+                        );
+                    }
+                    let u2 = u.clone();
+                    FilterChip(
+                        selected = u.erasing.get(),
+                        on_click = move || u2.erasing.set(true),
+                        label = || Text(string_resource(Res::string::pen_eraser())),
+                        leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::CleaningServices(), None, tint = tint::GREY, modifier = Modifier.size(18.dp())))),
+                    );
+                },
+            );
+        }
+        Choice::Shape => {
+            let shape = ui.shape.clone();
+            Row(
+                modifier = Modifier.fill_max_width().horizontal_scroll(&remember_scroll_state()),
                 horizontal_arrangement = Arrangement::spaced_by(8.dp()),
                 content = move || {
                     for sh in Shape::ALL {
@@ -225,42 +346,56 @@ pub fn MarkupTools(ui: MarkupUi) {
                     }
                 },
             );
-            // the colours (a mosaic and a blur have none)
-            if !pen.hides() {
-                let color = ui.color.clone();
-                Row(
-                    modifier = Modifier.fill_max_width().horizontal_scroll(&remember_scroll_state()).padding_hv(12.dp(), 2.dp()),
-                    horizontal_arrangement = Arrangement::spaced_by(10.dp()),
-                    content = move || {
-                        for argb in COLORS {
-                            let c = color.clone();
-                            let on = color.get() == argb;
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp())
-                                    .clip(CircleShape)
-                                    .background(Color::from_argb(argb))
-                                    .border(if on { 3.dp() } else { 1.dp() }, if on { ACCENT } else { Color::White.copy(alpha = 0.3) }, Arc::new(CircleShape))
-                                    .clickable(on_click = move || c.set(argb)),
-                            );
-                        }
-                    },
-                );
-            }
-            let (width, opacity) = (ui.width.clone(), ui.opacity.clone());
-            Column(
-                modifier = Modifier.fill_max_width().padding_hv(16.dp(), 0.dp()),
+        }
+        Choice::Color => {
+            let color = ui.color.clone();
+            Row(
+                modifier = Modifier.fill_max_width().horizontal_scroll(&remember_scroll_state()).padding_hv(0.dp(), 2.dp()),
+                horizontal_arrangement = Arrangement::spaced_by(10.dp()),
                 content = move || {
-                    let w = width.clone();
-                    SliderRow(string_resource(Res::string::markup_width()), slider_of(width.get()), Rc::new(move |v| w.set(width_of(v))));
-                    if !pen.hides() {
-                        let o = opacity.clone();
-                        SliderRow(string_resource(Res::string::markup_opacity()), opacity.get(), Rc::new(move |v| o.set(v.max(0.05))));
+                    for argb in COLORS {
+                        let c = color.clone();
+                        let on = color.get() == argb;
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp())
+                                .clip(CircleShape)
+                                .background(Color::from_argb(argb))
+                                .border(if on { 3.dp() } else { 1.dp() }, if on { ACCENT } else { Color::White.copy(alpha = 0.3) }, Arc::new(CircleShape))
+                                .clickable(on_click = move || c.set(argb)),
+                        );
                     }
                 },
             );
-        },
-    );
+        }
+        Choice::Width => {
+            let w = ui.width.clone();
+            SliderRow(string_resource(Res::string::markup_width()), slider_of(ui.width.get()), Rc::new(move |v| w.set(width_of(v))));
+        }
+        Choice::Opacity => {
+            let o = ui.opacity.clone();
+            SliderRow(string_resource(Res::string::markup_opacity()), ui.opacity.get(), Rc::new(move |v| o.set(v.max(0.05))));
+        }
+    }
+}
+
+#[cfg(test)]
+mod row_tests {
+    use super::*;
+
+    #[test]
+    fn tapping_a_choice_opens_it_and_tapping_it_again_closes_it() {
+        assert_eq!(toggled(None, Choice::Color), Some(Choice::Color));
+        assert_eq!(toggled(Some(Choice::Color), Choice::Width), Some(Choice::Width));
+        assert_eq!(toggled(Some(Choice::Width), Choice::Width), None);
+    }
+
+    #[test]
+    fn the_row_shows_only_what_the_pen_uses() {
+        assert_eq!(choices(Pen::Pen, false), vec![Choice::Pen, Choice::Shape, Choice::Color, Choice::Width, Choice::Opacity]);
+        assert_eq!(choices(Pen::Mosaic, false), vec![Choice::Pen, Choice::Shape, Choice::Width]);
+        assert_eq!(choices(Pen::Pen, true), vec![Choice::Pen, Choice::Width]);
+    }
 }
 
 #[kompozable]

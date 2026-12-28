@@ -403,6 +403,7 @@
     <string name="shape_ellipse">Ellipse</string>
     <string name="markup_width">Size</string>
     <string name="markup_opacity">Opacity</string>
+    <string name="markup_close">Close</string>
     <string name="tab_beauty">Beautify</string>
     <string name="beauty_skin">Skin</string>
     <string name="beauty_face">Face</string>
