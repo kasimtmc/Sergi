@@ -19,6 +19,8 @@ pub mod tiles;
 use crate::Res;
 use crate::platform::{self, bridge};
 use crate::settings::SaveAs;
+use crate::player::engine::Zoom;
+use kompoz::ui::input::{PointerEventPass, PointerInputScope};
 use sergi_edit::{EditStack, History, export_image, load_oriented, render};
 use sergi_index::MediaItem;
 use ::image::RgbaImage;
@@ -127,6 +129,33 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
     let ai = remember_keyed(item.id, || mutable_state_of(ai::AiState::default()));
     let tab = remember(|| mutable_state_of(Tab::Adjust));
     let comparing = remember(|| mutable_state_of(false));
+    // the picture's zoom (two fingers; one is the tools'), and the area it is in
+    let zoom = remember(|| mutable_state_of(Zoom::FITTED));
+    let area_size = remember(|| mutable_state_of((0.0f32, 0.0f32)));
+    let pinch = {
+        let (zoom, area) = (zoom.clone(), area_size.clone());
+        move |s: PointerInputScope| {
+            let (zoom, area) = (zoom.clone(), area.clone());
+            async move {
+                s.await_pointer_event_scope(move |s| async move {
+                    loop {
+                        let e = s.await_pointer_event_with(PointerEventPass::Initial).await;
+                        if e.changes.iter().filter(|c| c.pressed && c.previous_pressed).count() < 2 {
+                            continue;
+                        }
+                        let (from, pan, window) = (e.calculate_centroid(false), e.calculate_pan(), area.get());
+                        let from = (from.x - window.0 / 2.0, from.y - window.1 / 2.0);
+                        let to = zoom.get().pinched(from, (pan.x, pan.y), e.calculate_zoom(), window, window);
+                        if to != zoom.get() {
+                            zoom.set(to);
+                        }
+                        e.changes.iter().for_each(|c| c.consume());
+                    }
+                })
+                .await
+            }
+        }
+    };
     let asking_discard = remember(|| mutable_state_of(false));
     let saving = remember(|| mutable_state_of(Saving::No));
     let wm_ctx = watermark::remember_ctx(item.clone());
@@ -292,64 +321,87 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
             let wide = sergi_index::wide::is_wide(crate::ui::window_width_dp());
             let area = || {
             Box(
-                modifier = if wide { Modifier.weight(1.0).fill_max_height() } else { Modifier.fill_max_width().weight(1.0) },
+                modifier = (if wide { Modifier.weight(1.0).fill_max_height() } else { Modifier.fill_max_width().weight(1.0) })
+                    .clip_to_bounds()
+                    .on_size_changed({
+                        let s = area_size.clone();
+                        move |z: IntSize| s.set((z.width as f32, z.height as f32))
+                    })
+                    .pointer_input(0u8, pinch.clone()),
                 content_alignment = Alignment::Center,
                 content = || {
                     let original = bases.get().preview(0);
                     let picture = if comparing.get() { original } else { rendered.get().or(source.clone()) };
-                    let over = shown.watermark.is_some() || !shown.layers.is_empty() || !shown.strokes.is_empty();
-                    match (picture.clone(), over) {
-                        (Some(img), true) if !comparing.get() => {
-                            watermark::PicturePreview(img, shown.watermark.clone(), shown.layers.clone(), shown.strokes.clone(), wm_ctx.clone())
+                    // the picture and what is drawn over it, zoomed together (two fingers)
+                    let z = zoom.get();
+                    Box(
+                        modifier = Modifier.fill_max_size().graphics_layer(scale_x = z.factor, scale_y = z.factor, translation_x = z.x, translation_y = z.y),
+                        content_alignment = Alignment::Center,
+                        content = || {
+                        let original = bases.get().preview(0);
+                        let picture = if comparing.get() { original } else { rendered.get().or(source.clone()) };
+                        let over = shown.watermark.is_some() || !shown.layers.is_empty() || !shown.strokes.is_empty();
+                        match (picture.clone(), over) {
+                            (Some(img), true) if !comparing.get() => {
+                                watermark::PicturePreview(img, shown.watermark.clone(), shown.layers.clone(), shown.strokes.clone(), wm_ctx.clone())
+                            }
+                            (Some(img), _) => Preview(img),
+                            _ => IndeterminateCircularProgressIndicator(),
                         }
-                        (Some(img), _) => Preview(img),
-                        _ => IndeterminateCircularProgressIndicator(),
-                    }
-                    if tab.get() == Tab::Layers
-                        && !comparing.get()
-                        && let Some(img) = rendered.get().or(source.clone())
-                    {
-                        layers::LayersOverlay(history.clone(), layer_ui.clone(), (img.width(), img.height()), shown.watermark.clone(), wm_ctx.clone());
-                    }
-                    if tab.get() == Tab::Beauty
-                        && !comparing.get()
-                        && beauty_ui.section.get() == beauty::Section::Body
-                        && let Some(img) = rendered.get()
-                    {
-                        beauty::BeautyOverlay(history.clone(), beauty_ui.clone(), (img.width(), img.height()));
-                    }
-                    if tab.get() == Tab::Markup
-                        && !comparing.get()
-                        && let Some(img) = rendered.get().or(source.clone())
-                    {
-                        markup::MarkupOverlay(history.clone(), markup_ui.clone(), (img.width(), img.height()), shown.watermark.clone());
-                    }
-                    if tab.get() == Tab::Crop
-                        && let Some(img) = rendered.get()
-                    {
-                        match (whole, rendered_whole.get()) {
-                            (true, true) => crop::FreeFrame(history.clone(), img.width(), img.height()),
-                            (false, false) => crop::CropFrame(history.clone(), crop_ui.clone(), img.width(), img.height()),
-                            _ => {}
+                        if tab.get() == Tab::Layers
+                            && !comparing.get()
+                            && let Some(img) = rendered.get().or(source.clone())
+                        {
+                            layers::LayersOverlay(history.clone(), layer_ui.clone(), (img.width(), img.height()), shown.watermark.clone(), wm_ctx.clone());
                         }
-                    }
-                    if tab.get() == Tab::Ai
-                        && let Some(img) = source.clone()
-                    {
-                        ai::AiCanvas(ai.clone(), img.width(), img.height(), bases.get().full(history.get().current().base));
-                    }
+                        if tab.get() == Tab::Beauty
+                            && !comparing.get()
+                            && beauty_ui.section.get() == beauty::Section::Body
+                            && let Some(img) = rendered.get()
+                        {
+                            beauty::BeautyOverlay(history.clone(), beauty_ui.clone(), (img.width(), img.height()));
+                        }
+                        if tab.get() == Tab::Markup
+                            && !comparing.get()
+                            && let Some(img) = rendered.get().or(source.clone())
+                        {
+                            markup::MarkupOverlay(history.clone(), markup_ui.clone(), (img.width(), img.height()), shown.watermark.clone());
+                        }
+                        if tab.get() == Tab::Crop
+                            && let Some(img) = rendered.get()
+                        {
+                            match (whole, rendered_whole.get()) {
+                                (true, true) => crop::FreeFrame(history.clone(), img.width(), img.height()),
+                                (false, false) => crop::CropFrame(history.clone(), crop_ui.clone(), img.width(), img.height()),
+                                _ => {}
+                            }
+                        }
+                        if tab.get() == Tab::Ai
+                            && let Some(img) = source.clone()
+                        {
+                            ai::AiCanvas(ai.clone(), img.width(), img.height(), bases.get().full(history.get().current().base));
+                        }
+                        },
+                    );
                     if saving.get() == Saving::Busy || ai.get().busy {
                         IndeterminateCircularProgressIndicator();
                     }
-                    // before / after: the original while on
+                    // before / after, on the picture's bottom-right corner: the original while on
+                    let density = LocalDensity.current();
+                    let (aw, ah) = area_size.get();
+                    let dims = picture.as_ref().map_or((1, 1), |i| (i.width(), i.height()));
+                    let (cx, cy) = picture_corner((aw, ah), density.to_px(16.dp()), dims);
                     let c = comparing.clone();
                     Box(
-                        modifier = Modifier.align(Alignment::BottomEnd).padding(8.dp()),
+                        modifier = Modifier
+                            .align(Alignment::BottomEnd)
+                            .padding_sides(end = Dp((aw - cx).max(0.0) / density.density) + 8.dp(), bottom = Dp((ah - cy).max(0.0) / density.density) + 8.dp()),
                         content = move || {
                             let c = c.clone();
                             IconToggleButton(
                                 checked = c.get(),
                                 on_checked_change = move |v| c.set(v),
+                                modifier = Modifier.size(40.dp()).clip(CircleShape).background(Color::Black.copy(alpha = 0.45)),
                                 content = || crate::ui::tip::TipIcon(crate::ui::icons::Compare(), Some(string_resource(Res::string::compare())), tint = Color::White),
                             );
                         },
@@ -410,6 +462,15 @@ pub fn Editor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn()>) 
             }
         },
     );
+}
+
+/// The bottom-right corner of a picture of `img` pixels fitted in an area of `area` (less `pad` all round), in the
+/// middle of it.
+fn picture_corner(area: (f32, f32), pad: f32, img: (u32, u32)) -> (f32, f32) {
+    let room = ((area.0 - 2.0 * pad).max(0.0), (area.1 - 2.0 * pad).max(0.0));
+    let shape = img.0.max(1) as f32 / img.1.max(1) as f32;
+    let (w, h) = (room.0.min(room.1 * shape), room.1.min(room.0 / shape));
+    ((area.0 + w) / 2.0, (area.1 + h) / 2.0)
 }
 
 /// The picture, its pixels handed to the renderer once per render.
@@ -531,4 +592,22 @@ fn Tabs(tab: MutableState<Tab>) {
         .collect();
     let chosen = TABS.iter().position(|t| *t == tab.get()).unwrap_or(0);
     tiles::SectionStrip(names, chosen, Rc::new(move |i| tab.set(TABS[i])));
+}
+
+#[cfg(test)]
+mod picture_tests {
+    use super::*;
+
+    #[test]
+    fn the_compare_button_sits_at_the_fitted_pictures_bottom_right() {
+        // a wide photo in a tall area: as wide as the area less its padding, in the middle up and down
+        assert_eq!(picture_corner((400.0, 800.0), 16.0, (2000, 1000)), (384.0, 492.0));
+        // a tall photo in a wide area: as tall as it, in the middle sideways
+        assert_eq!(picture_corner((800.0, 400.0), 16.0, (1000, 2000)), (492.0, 384.0));
+    }
+
+    #[test]
+    fn an_area_not_measured_yet_puts_it_in_its_corner() {
+        assert_eq!(picture_corner((0.0, 0.0), 16.0, (1000, 1000)), (0.0, 0.0));
+    }
 }

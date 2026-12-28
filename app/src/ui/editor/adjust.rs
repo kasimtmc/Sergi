@@ -82,32 +82,43 @@ fn picks(section: usize) -> Vec<Pick> {
     }
 }
 
-/// The tab: the chosen tool's slider (or the curve, the colours' panel) over one row of all the tools, each section's
-/// after its name (one row, not the sections' chips over their tools: the photo has the room).
 #[kompozable]
 pub fn AdjustTools(history: MutableState<History>) {
+    let section = remember(|| mutable_state_of(0usize));
     let pick = remember(|| mutable_state_of(Pick::Tool(Tool::Exposure)));
     Column(
         modifier = Modifier.fill_max_width().padding_hv(16.dp(), 8.dp()),
-        vertical_arrangement = Arrangement::spaced_by(6.dp()),
         content = move || {
             match pick.get() {
                 Pick::Tool(t) => ToolSlider(history.clone(), t),
                 Pick::Curve => super::grade::CurvePanel(history.clone()),
                 Pick::Hsl => super::grade::HslPanel(history.clone()),
             }
-            let (pick, history) = (pick.clone(), history.clone());
-            super::tiles::TileRow(std::rc::Rc::new(move |this: &mut LazyListScope| {
-                let names = [Res::string::adjust_light(), Res::string::adjust_colors(), Res::string::adjust_details()];
-                for (section, name) in names.into_iter().enumerate() {
-                    // (the section's name, muted, before its tools)
-                    this.item(content = move || {
-                        Box(modifier = Modifier.height(40.dp()).padding_sides(start = if section > 0 { 8.dp() } else { 0.dp() }), content_alignment = Alignment::Center, content = {
-                            let name = name.clone();
-                            move || Text(string_resource(name.clone()), color = Color::White.copy(alpha = 0.55), style = MaterialTheme::typography().label_large)
-                        });
-                    });
-                    for x in picks(section) {
+            let (sec, p) = (section.clone(), pick.clone());
+            Row(
+                modifier = Modifier.fill_max_width().padding_sides(bottom = 8.dp()),
+                horizontal_arrangement = Arrangement::spaced_by(8.dp()),
+                content = move || {
+                    let names = [Res::string::adjust_light(), Res::string::adjust_colors(), Res::string::adjust_details()];
+                    for (i, name) in names.into_iter().enumerate() {
+                        let (s2, p) = (sec.clone(), p.clone());
+                        FilterChip(
+                            selected = sec.get() == i,
+                            on_click = move || {
+                                s2.set(i);
+                                p.set(picks(i)[0]);
+                            },
+                            label = move || Text(string_resource(name.clone())),
+                        );
+                    }
+                },
+            );
+            let (pick, history, now) = (pick.clone(), history.clone(), section.get());
+            // (each section's row starts at its first tool)
+            key(&now, || {
+                let (pick, history) = (pick.clone(), history.clone());
+                super::tiles::TileRow(std::rc::Rc::new(move |this: &mut LazyListScope| {
+                    for x in picks(now) {
                         let (pick, history) = (pick.clone(), history.clone());
                         this.item(content = move || {
                             let h = history.get();
@@ -128,8 +139,8 @@ pub fn AdjustTools(history: MutableState<History>) {
                             );
                         });
                     }
-                }
-            }));
+                }));
+            });
         },
     );
 }
