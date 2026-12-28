@@ -179,7 +179,8 @@ pub fn Root() {
                 }
             }
         });
-        on_dispose(|| {})
+        // (Android: the activity closed, the process stays: a request coming meanwhile waits for the next screen's)
+        on_dispose(platform::clear_on_open)
     });
     BackHandler(enabled = opened_file.get().is_some(), on_back = || closed(&opened_file));
     BackHandler(enabled = remote_one.get().is_some(), on_back = || closed(&remote_one));
@@ -253,10 +254,7 @@ pub fn Root() {
         }
     });
     // The player and the editor open over the rest, which stays as it was (the grid's place, the viewer's page).
-    if let Some((device, item)) = remote_one.get() {
-        let (close, handed) = (remote_one.clone(), remote_one.clone());
-        crate::ui::remote::RemoteOne(device, item, Rc::new(move || closed(&close)), Rc::new(move || handed.set(None)));
-    } else if let Some(paths) = opened_file.get() {
+    if let Some(paths) = opened_file.get() {
         let close = opened_file.clone();
         SingleViewer(paths, opened_failed.get(), Rc::new(move || closed(&close)));
     } else if lib.loaded && lib.permission == Permission::None {
@@ -324,6 +322,14 @@ pub fn Root() {
     // another device's photos (from the albums); the player opens over it
     if let Some((device, name)) = crate::ui::remote::opened() {
         Over(Rc::new(move || crate::ui::remote::RemoteScreen(device.clone(), name.clone())));
+    }
+    // another device's photo or video another app asked for: over the grid of another device's photos too
+    if let Some((device, item)) = remote_one.get() {
+        let (close, handed) = (remote_one.clone(), remote_one.clone());
+        Over(Rc::new(move || {
+            let (close, handed) = (close.clone(), handed.clone());
+            crate::ui::remote::RemoteOne(device.clone(), item.clone(), Rc::new(move || closed(&close)), Rc::new(move || handed.set(None)));
+        }));
     }
     if let Some((source, title)) = playing.get() {
         let close = playing.clone();

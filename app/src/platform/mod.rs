@@ -405,6 +405,12 @@ pub fn set_on_open(f: impl Fn(OpenRequest) + 'static) {
     }
 }
 
+/// The screen that took requests went (Android: its activity closed, the process stays): one coming now waits for
+/// the next screen's [`set_on_open`].
+pub fn clear_on_open() {
+    ON_OPEN.with(|c| *c.borrow_mut() = None);
+}
+
 /// On the UI thread: another app asked to show `request` (Android's intents); closing what it shows leaves Sergi
 /// ([`close_leaves`]).
 pub fn open_from_outside(request: OpenRequest) {
@@ -578,5 +584,23 @@ mod outside_tests {
         open_from_outside(photo());
         open_requested(photo());
         assert!(!close_leaves());
+    }
+
+    #[test]
+    fn a_request_after_the_screen_went_waits_for_the_next_screen() {
+        // (Android: Sergi's screen closed and opened again in the same process, a message coming in between)
+        let photo = || OpenRequest::File { path: PathBuf::from("/p/b.jpg"), mime: String::new() };
+        let first = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let f = first.clone();
+        set_on_open(move |r| f.borrow_mut().push(r));
+        clear_on_open();
+        open_from_outside(photo());
+        assert!(first.borrow().is_empty());
+        let next = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let n = next.clone();
+        set_on_open(move |r| n.borrow_mut().push(r));
+        assert_eq!(*next.borrow(), vec![photo()]);
+        clear_on_open();
+        let _ = close_leaves();
     }
 }

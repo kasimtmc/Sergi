@@ -44,7 +44,8 @@ object SergiBridge {
      *  itself from the background: the sender opens it (Raf starts it right after), before or after this comes. */
     fun appMessage(body: String) {
         val now = System.currentTimeMillis()
-        if (::activity.isInitialized && !activity.isDestroyed) {
+        // (a screen closing, back from what another app opened: the next one takes it)
+        if (::activity.isInitialized && !activity.isDestroyed && !activity.isFinishing) {
             // (a photo still being copied isn't shown after it)
             openings.incrementAndGet()
             activity.runOnUiThread { nativeAppMessage(body.toByteArray()) }
