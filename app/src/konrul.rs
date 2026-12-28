@@ -156,6 +156,23 @@ pub fn message_asked(line: &str) -> Option<(String, RemoteItem)> {
     view_remote(&v.get("body")?.to_string())
 }
 
+/// Whether `key` (a device and path) was asked for to be shown within the last 10 s: Konrul may hand the same message
+/// twice (Android: its broadcast, and held for Sergi's first call); `last` remembers the one before.
+fn repeated(key: &str, now: std::time::Instant, last: &mut Option<(String, std::time::Instant)>) -> bool {
+    let again = last.as_ref().is_some_and(|(k, at)| k == key && now.duration_since(*at) < std::time::Duration::from_secs(10));
+    if !again {
+        *last = Some((key.to_string(), now));
+    }
+    again
+}
+
+/// Whether another app's ask to show `item` of `device` is a new one (not the same message come twice).
+pub fn first_ask(device: &str, item: &RemoteItem) -> bool {
+    static LAST: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    !repeated(&format!("{device}\n{}", item.path), std::time::Instant::now(), &mut last)
+}
+
 /// A page of `media.list`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Page {
@@ -256,7 +273,7 @@ pub fn socket_call(line: &str) -> Option<String> {
             return Some(back);
         }
         // (another app's message kept for Sergi by Konrul comes with its first request after Konrul started it)
-        if let Some(x) = message_asked(&back) {
+        if let Some(x) = message_asked(&back).filter(|(d, i)| first_ask(d, i)) {
             asked().set(Some(x));
         }
     }
@@ -271,9 +288,19 @@ pub fn asked() -> &'static kompoz::prelude::MutableState<Option<(String, RemoteI
 
 /// On a computer: a connection to Konrul kept open while Sergi runs, for another app's messages (`apps.message`
 /// comes on every connection Sergi has); opened again a few seconds after it closes (Konrul not running, restarted).
-/// (Android's come through its receiver.)
+/// Android: its messages come through its receiver; one Konrul couldn't hand over as Sergi was closed (the phone's
+/// system didn't start Sergi for its broadcast) Konrul keeps 15 s for Sergi's first call, read here from `events`.
 #[cfg(not(all(unix, not(target_os = "android"))))]
-pub fn listen() {}
+pub fn listen() {
+    std::thread::spawn(|| {
+        let Ok(events) = call("events", params(|p| _ = p.put("wait_ms", 3000))) else { return };
+        for e in events.as_array().map(|a| a.to_vec()).unwrap_or_default() {
+            if let Some(x) = message_asked(&e.to_string()).filter(|(d, i)| first_ask(d, i)) {
+                asked().set(Some(x));
+            }
+        }
+    });
+}
 
 #[cfg(all(unix, not(target_os = "android")))]
 pub fn listen() {
@@ -286,7 +313,7 @@ pub fn listen() {
                 if s.write_all(hello.as_bytes()).and_then(|_| s.write_all(b"\n")).is_ok() {
                     for line in BufReader::new(s).lines() {
                         let Ok(line) = line else { break };
-                        if let Some(x) = message_asked(&line) {
+                        if let Some(x) = message_asked(&line).filter(|(d, i)| first_ask(d, i)) {
                             asked().set(Some(x));
                         }
                     }
@@ -443,6 +470,18 @@ mod tests {
         assert!(message_asked(r#"{"event":"devices","devices":[]}"#).is_none());
         assert!(message_asked(r#"{"id":3,"result":{}}"#).is_none());
         assert!(message_asked(r#"{"event":"apps.message","device":"ph1","app":"raf","body":{"tini":1,"play":"x"}}"#).is_none());
+    }
+
+    #[test]
+    fn the_same_picture_asked_for_twice_at_once_is_shown_once() {
+        let t = std::time::Instant::now();
+        let s = std::time::Duration::from_secs(1);
+        let mut last = None;
+        assert!(!repeated("pc/a.jpg", t, &mut last));
+        assert!(repeated("pc/a.jpg", t + 3 * s, &mut last));
+        assert!(!repeated("pc/b.jpg", t + 4 * s, &mut last));
+        // (asked for again later: shown again)
+        assert!(!repeated("pc/b.jpg", t + 30 * s, &mut last));
     }
 
     #[test]

@@ -184,8 +184,8 @@ pub fn Root() {
     });
     BackHandler(enabled = opened_file.get().is_some(), on_back = || closed(&opened_file));
     BackHandler(enabled = remote_one.get().is_some(), on_back = || closed(&remote_one));
-    // another app's picture of another device asked for through Konrul on a computer (Android's comes through its
-    // receiver): shown here, on the UI's thread
+    // another app's picture of another device asked for through Konrul (a computer's connection; on Android one Konrul
+    // kept while Sergi was closed, its receiver bringing the others): shown here, on the UI's thread
     let asked = crate::konrul::asked().get();
     LaunchedEffect(asked.as_ref().map(|(d, i)| (d.clone(), i.path.clone())), async move {
         if let Some((device, item)) = asked {

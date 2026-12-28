@@ -497,7 +497,8 @@ pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeAppMessage(env: *mu
     let env = unsafe { Env::from_raw(env) };
     let Some(body) = env.utf8(body) else { return };
     match crate::konrul::view_remote(&body) {
-        Some((device, item)) => super::open_from_outside(super::OpenRequest::Remote { device, item }),
+        Some((device, item)) if crate::konrul::first_ask(&device, &item) => super::open_from_outside(super::OpenRequest::Remote { device, item }),
+        Some(_) => {}
         None => super::log("a message through Konrul Sergi doesn't know"),
     }
 }
