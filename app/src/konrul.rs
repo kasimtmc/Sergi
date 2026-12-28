@@ -147,6 +147,15 @@ pub fn view_remote(body: &str) -> Option<(String, RemoteItem)> {
     Some((device, by_path(&path, number(ask, "size"), number(ask, "duration_ms"), video)))
 }
 
+/// An `apps.message` event line from Konrul asking Sergi to show a picture of another device (see [`view_remote`]).
+pub fn message_asked(line: &str) -> Option<(String, RemoteItem)> {
+    let v = Json.try_parse_to_json_element(line.trim()).ok()?;
+    if string(v.get("event")) != Some("apps.message") {
+        return None;
+    }
+    view_remote(&v.get("body")?.to_string())
+}
+
 /// A page of `media.list`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Page {
@@ -246,7 +255,46 @@ pub fn socket_call(line: &str) -> Option<String> {
         if is_answer(&back) {
             return Some(back);
         }
+        // (another app's message kept for Sergi by Konrul comes with its first request after Konrul started it)
+        if let Some(x) = message_asked(&back) {
+            asked().set(Some(x));
+        }
     }
+}
+
+/// What another app asked Sergi to show through Konrul on a computer (Raf's picture of another device), until the UI
+/// shows it.
+pub fn asked() -> &'static kompoz::prelude::MutableState<Option<(String, RemoteItem)>> {
+    static ASKED: std::sync::OnceLock<kompoz::prelude::MutableState<Option<(String, RemoteItem)>>> = std::sync::OnceLock::new();
+    ASKED.get_or_init(|| kompoz::prelude::mutable_state_of(None))
+}
+
+/// On a computer: a connection to Konrul kept open while Sergi runs, for another app's messages (`apps.message`
+/// comes on every connection Sergi has); opened again a few seconds after it closes (Konrul not running, restarted).
+/// (Android's come through its receiver.)
+#[cfg(not(all(unix, not(target_os = "android"))))]
+pub fn listen() {}
+
+#[cfg(all(unix, not(target_os = "android")))]
+pub fn listen() {
+    use std::io::{BufRead, BufReader, Write};
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        std::thread::spawn(|| loop {
+            if let Ok(mut s) = std::os::unix::net::UnixStream::connect(socket_path()) {
+                let hello = request_line(0, "status", params(|_| {}));
+                if s.write_all(hello.as_bytes()).and_then(|_| s.write_all(b"\n")).is_ok() {
+                    for line in BufReader::new(s).lines() {
+                        let Ok(line) = line else { break };
+                        if let Some(x) = message_asked(&line) {
+                            asked().set(Some(x));
+                        }
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        });
+    });
 }
 
 /// A line that answers a request (not an event).
@@ -384,6 +432,17 @@ mod tests {
         assert!(view_remote(r#"{"sergi":1,"view_remote":{"device":"75ec","type":"image"}}"#).is_none());
         assert!(view_remote(r#"{"sergi":1,"view_remote":{"device":"","path":"/a.jpg","type":"image"}}"#).is_none());
         assert!(view_remote("not json").is_none());
+    }
+
+    #[test]
+    fn a_message_event_from_konrul_carries_what_to_show() {
+        let line = r#"{"event":"apps.message","device":"ph1","app":"raf","body":{"sergi":1,"view_remote":{"device":"75ec","path":"/a/b.png","type":"image"}}}"#;
+        let (device, item) = message_asked(line).unwrap();
+        assert_eq!((device.as_str(), item.name.as_str()), ("75ec", "b.png"));
+        // (another event, an answer, another app's message: nothing)
+        assert!(message_asked(r#"{"event":"devices","devices":[]}"#).is_none());
+        assert!(message_asked(r#"{"id":3,"result":{}}"#).is_none());
+        assert!(message_asked(r#"{"event":"apps.message","device":"ph1","app":"raf","body":{"tini":1,"play":"x"}}"#).is_none());
     }
 
     #[test]
