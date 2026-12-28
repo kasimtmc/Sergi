@@ -115,6 +115,9 @@ pub fn Root() {
     let opened_file = remember(|| mutable_state_of(None::<Arc<[std::path::PathBuf]>>));
     // (the photo on its way couldn't be read)
     let opened_failed = remember(|| mutable_state_of(false));
+    // Another device's photo or video another app asked for (Raf's, by its path there).
+    let remote_one = remember(|| mutable_state_of(None::<(String, crate::konrul::RemoteItem)>));
+    let remote = remote_one.clone();
     let items_now = library.clone();
     DisposableEffect((), || {
         // (files that are all the library's open in its viewer, with what it offers; else on their own)
@@ -136,7 +139,17 @@ pub fn Root() {
             editing.set(None);
             crate::ui::collage::close();
             crate::vault::leave();
+            // (a video comes from it too: it goes as the player takes it)
+            if !matches!(request, OpenRequest::Video { .. }) {
+                remote.set(None);
+            }
             match request {
+                OpenRequest::Remote { device, item } => {
+                    playing.set(None);
+                    viewing.set(None);
+                    opened2.set(None);
+                    remote.set(Some((device, item)));
+                }
                 OpenRequest::Media(id) => {
                     playing.set(None);
                     viewing.set(Some((Arc::from(vec![id]), 0)))
@@ -169,6 +182,8 @@ pub fn Root() {
         on_dispose(|| {})
     });
     BackHandler(enabled = opened_file.get().is_some(), on_back = || closed(&opened_file));
+    BackHandler(enabled = remote_one.get().is_some(), on_back = || closed(&remote_one));
+    crate::ui::remote::RemoteReopen();
     let lib = library.get();
     // the library in two: the screens', and the hidden albums' area's (each with its own trash)
     let crate::settings::Settings { hidden, locked, .. } = crate::settings::get();
@@ -228,7 +243,10 @@ pub fn Root() {
         }
     });
     // The player and the editor open over the rest, which stays as it was (the grid's place, the viewer's page).
-    if let Some(paths) = opened_file.get() {
+    if let Some((device, item)) = remote_one.get() {
+        let (close, handed) = (remote_one.clone(), remote_one.clone());
+        crate::ui::remote::RemoteOne(device, item, Rc::new(move || closed(&close)), Rc::new(move || handed.set(None)));
+    } else if let Some(paths) = opened_file.get() {
         let close = opened_file.clone();
         SingleViewer(paths, opened_failed.get(), Rc::new(move || closed(&close)));
     } else if lib.loaded && lib.permission == Permission::None {

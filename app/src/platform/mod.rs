@@ -385,6 +385,9 @@ pub enum OpenRequest {
     Coming,
     /// The photo on its way couldn't be read.
     Failed,
+    /// A photo or video on another Konrul device, by its path there (Raf's files): shown as Sergi shows another
+    /// device's pictures, SD first.
+    Remote { device: String, item: crate::konrul::RemoteItem },
 }
 
 type OnOpen = Option<Box<dyn Fn(OpenRequest)>>;
@@ -416,6 +419,12 @@ pub fn close_leaves() -> bool {
 
 /// What another app opened is on the screen.
 static OUTSIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `request` shown as part of what is open now, whoever opened that (another device's video handed to the player:
+/// closing it leaves Sergi if another app opened the video).
+pub fn open_keeping_origin(request: OpenRequest) {
+    deliver(request);
+}
 
 /// On the UI thread: `request` shown (Sergi's own, or from the command line).
 pub fn open_requested(request: OpenRequest) {

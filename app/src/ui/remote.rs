@@ -47,23 +47,7 @@ pub fn RemoteScreen(device: String, name: String) {
     let viewing = remember(|| mutable_state_of(None::<usize>));
     let v = viewing.clone();
     BackHandler(on_back = move || if v.get().is_some() { v.set(None) } else { close() });
-    // a video asked for again in the other quality (by the player's SD/HD, from a thread): opened here, on the UI's
-    // thread, where opening is listened to
-    LaunchedEffect((), async move {
-        let offered = with_context_background(Dispatchers::IO, || async {
-            crate::konrul::call("status", crate::konrul::params(|_| {})).is_ok_and(|s| crate::konrul::offers(&s, "files.stream.preview"))
-        })
-        .await;
-        previews().set(offered);
-    });
-    let again = reopen().get();
-    LaunchedEffect(again.as_ref().map(|p| p.source.clone()), async move {
-        if let Some(p) = again {
-            reopen().set(None);
-            playing().set(Some(p.clone()));
-            crate::platform::open_requested(crate::platform::OpenRequest::Video { source: p.source, title: p.item.name });
-        }
-    });
+    LaunchedEffect((), async move { read_previews().await });
     let loaded = remember_keyed(device.clone(), || mutable_state_of(Loaded { items: Vec::new(), next: Some(0), error: None, loading: false }));
     // the next page, when asked for (the first at once)
     let want = remember_keyed(device.clone(), || mutable_state_of(0usize));
@@ -182,7 +166,51 @@ pub fn RemoteScreen(device: String, name: String) {
         && let Some(item) = state.items.get(i).cloned()
     {
         let v = viewing.clone();
-        RemoteViewer(device.clone(), item, Rc::new(move || v.set(None)));
+        let close: Rc<dyn Fn()> = Rc::new(move || v.set(None));
+        RemoteViewer(device.clone(), item, close.clone(), close);
+    }
+}
+
+/// Whether this phone's Konrul makes the lighter copy of a computer's video, read into [`previews`].
+async fn read_previews() {
+    let offered = with_context_background(Dispatchers::IO, || async {
+        crate::konrul::call("status", crate::konrul::params(|_| {})).is_ok_and(|s| crate::konrul::offers(&s, "files.stream.preview"))
+    })
+    .await;
+    previews().set(offered);
+}
+
+/// A video asked for again in the other quality (by the player's SD/HD, from a thread): opened on the UI's thread,
+/// where opening is listened to. Always there: the player may have come from [`RemoteOne`], gone by then.
+#[kompozable]
+pub fn RemoteReopen() {
+    let again = reopen().get();
+    LaunchedEffect(again.as_ref().map(|p| p.source.clone()), async move {
+        if let Some(p) = again {
+            reopen().set(None);
+            playing().set(Some(p.clone()));
+            crate::platform::open_keeping_origin(crate::platform::OpenRequest::Video { source: p.source, title: p.item.name });
+        }
+    });
+}
+
+/// One photo or video of another device that another app asked Sergi to show (Raf's, by its path there): as the
+/// grid's viewer shows it, SD first. `on_handed`: a video given to the player (this screen goes, the player stays).
+#[kompozable]
+pub fn RemoteOne(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>, on_handed: Rc<dyn Fn()>) {
+    // (what Konrul can do read first: a video's SD needs it)
+    let ready = remember_keyed(item.key(), || mutable_state_of(false));
+    let r = ready.clone();
+    LaunchedEffect(item.key(), async move {
+        read_previews().await;
+        r.set(true);
+    });
+    if ready.get() {
+        RemoteViewer(device, item, on_close, on_handed);
+    } else {
+        Box(modifier = Modifier.fill_max_size().background(Color::Black), content_alignment = Alignment::Center, content = || {
+            IndeterminateCircularProgressIndicator(color = Color::White)
+        });
     }
 }
 
@@ -220,14 +248,14 @@ fn Thumb(device: String, item: RemoteItem) {
 
 /// One item, over the grid: a photo shown at a screen's size (SD) or whole (HD), a video handed to the player.
 #[kompozable]
-fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
+fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>, on_handed: Rc<dyn Fn()>) {
     let file = remember_keyed(item.key(), || mutable_state_of(None::<Option<String>>));
     // (the whole photo coming for HD: how much of it, while the preview stays on the screen)
     let share = remember_keyed(item.key(), || mutable_state_of(None::<f32>));
     let note = remember_keyed(item.key(), || mutable_state_of(None::<String>));
     let hd = !item.video && hd_chosen().get();
     let (f, s, n) = (file.clone(), share.clone(), note.clone());
-    let (d, it, done) = (device.clone(), item.clone(), on_close.clone());
+    let (d, it, done) = (device.clone(), item.clone(), on_handed.clone());
     let failed = string_resource(Res::string::remote_failed());
     LaunchedEffect((item.key(), hd), async move {
         if it.video {
@@ -236,7 +264,8 @@ fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>) {
             match with_context_background(Dispatchers::IO, move || async move { crate::remote::stream(&d2, &i2, low) }).await {
                 Ok(url) => {
                     playing().set(Some(Playing { device: d.clone(), item: it.clone(), source: url.clone() }));
-                    crate::platform::open_requested(crate::platform::OpenRequest::Video { source: url, title: it.name.clone() });
+                    // (the player closing leaves Sergi if another app asked for the video)
+                    crate::platform::open_keeping_origin(crate::platform::OpenRequest::Video { source: url, title: it.name.clone() });
                     done();
                 }
                 Err(code) => n.set(Some(string_resource(why(&code)))),

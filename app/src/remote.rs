@@ -236,6 +236,17 @@ pub fn thumb(device: &str, item: &RemoteItem, size: u32) -> Option<PathBuf> {
     // (Konrul keeps its JPEG under 230 KiB; an older one may not, and on Android an answer over 1 MiB doesn't come:
     // once more at half the size)
     let ask = |size: u32| {
+        // (one known only by its path, another app's: by its path, at most 1024 there)
+        if item.id.is_null() {
+            return konrul::call(
+                "files.thumb",
+                params(|p| {
+                    p.put("device", device);
+                    p.put("path", item.path.as_str());
+                    p.put("size", size.min(1024));
+                }),
+            );
+        }
         konrul::call(
             "media.thumb",
             params(|p| {

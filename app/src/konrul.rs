@@ -113,12 +113,38 @@ pub struct RemoteItem {
 impl RemoteItem {
     /// A name for files kept of it here: its id's text, safe in a file name.
     pub fn key(&self) -> String {
+        // (one known only by its path, another app's: a hash of it, a path being long)
+        if self.id.is_null() {
+            let hash = self.path.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+            return format!("path-{hash:016x}");
+        }
         let id = match self.id.as_primitive() {
             Some(p) if p.is_string() => p.content(),
             _ => self.id.to_string(),
         };
         id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
     }
+}
+
+/// A photo or video another app knows only by its path on the device (Raf's files): no id from `media.list`, so its
+/// picture is asked for by path (`files.thumb`). `size` and `duration_ms` as the app gives them (0: unknown).
+pub fn by_path(path: &str, size: u64, duration_ms: u64, video: bool) -> RemoteItem {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path).to_string();
+    RemoteItem { id: JsonElement::default(), name, path: path.to_string(), album: String::new(), size, date_ms: 0, video, width: 0, height: 0, duration_ms }
+}
+
+/// What another plyGround app asks of Sergi through Konrul (`apps.send`'s body): show a picture of another device,
+/// `{"sergi":1,"view_remote":{"device","path","type":"image"|"video","size"?,"duration_ms"?}}`; the device it is on and
+/// the item.
+pub fn view_remote(body: &str) -> Option<(String, RemoteItem)> {
+    let v = Json.try_parse_to_json_element(body.trim()).ok()?;
+    let ask = v.get("view_remote")?;
+    let (device, path) = (text(ask, "device"), text(ask, "path"));
+    if device.is_empty() || path.is_empty() {
+        return None;
+    }
+    let video = string(ask.get("type")) == Some("video");
+    Some((device, by_path(&path, number(ask, "size"), number(ask, "duration_ms"), video)))
 }
 
 /// A page of `media.list`.
@@ -343,6 +369,41 @@ mod tests {
         assert_eq!(base64(&json(r#"{ "data": "aGk" }"#), "data"), Some(b"hi".to_vec()));
         assert_eq!(base64(&json(r#"{ "data": "" }"#), "data"), Some(Vec::new()));
         assert_eq!(base64(&json(r#"{ "data": "@@" }"#), "data"), None);
+    }
+
+    #[test]
+    fn another_app_asks_through_konrul_to_show_a_picture_of_another_device() {
+        let (device, item) = view_remote(r#"{"sergi":1,"view_remote":{"device":"75ec","path":"/home/k/a.jpg","type":"image","size":900}}"#).unwrap();
+        assert_eq!(device, "75ec");
+        assert_eq!((item.path.as_str(), item.name.as_str(), item.size, item.video), ("/home/k/a.jpg", "a.jpg", 900, false));
+        let (_, v) = view_remote(r#"{"sergi":1,"view_remote":{"device":"75ec","path":"/v/gezi.mp4","type":"video","duration_ms":64000}}"#).unwrap();
+        assert!(v.video);
+        assert_eq!((v.size, v.duration_ms), (0, 64_000));
+        // (something else, or one missing what it needs: nothing)
+        assert!(view_remote(r#"{"tini":1,"play":"x"}"#).is_none());
+        assert!(view_remote(r#"{"sergi":1,"view_remote":{"device":"75ec","type":"image"}}"#).is_none());
+        assert!(view_remote(r#"{"sergi":1,"view_remote":{"device":"","path":"/a.jpg","type":"image"}}"#).is_none());
+        assert!(view_remote("not json").is_none());
+    }
+
+    #[test]
+    fn a_picture_known_only_by_its_path_is_named_and_kept_by_it() {
+        let a = by_path("/home/k/Resimler/Tatil 2026/deniz.jpg", 4_000_000, 0, false);
+        assert_eq!(a.name, "deniz.jpg");
+        assert_eq!(a.path, "/home/k/Resimler/Tatil 2026/deniz.jpg");
+        assert_eq!(a.size, 4_000_000);
+        assert!(!a.video);
+        // (its files in the cache: a name of its own, safe and short, whatever the path)
+        let key = a.key();
+        assert!(!key.is_empty() && key.len() <= 40, "{key}");
+        assert!(key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'), "{key}");
+        assert_eq!(by_path("/home/k/Resimler/Tatil 2026/deniz.jpg", 1, 0, false).key(), key);
+        assert_ne!(by_path("/home/k/Resimler/Tatil 2026/kum.jpg", 1, 0, false).key(), key);
+        assert_ne!(by_path(&format!("/{}", "a/".repeat(200)), 1, 0, false).key(), key);
+        let v = by_path("C:\\Videolar\\gezi.mp4", 0, 64_000, true);
+        assert_eq!(v.name, "gezi.mp4");
+        assert_eq!(v.duration_ms, 64_000);
+        assert!(v.video);
     }
 }
 

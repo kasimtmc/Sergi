@@ -490,6 +490,18 @@ pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeOpenFile(
     super::open_from_outside(super::OpenRequest::File { path: PathBuf::from(path), mime });
 }
 
+/// Another plyGround app's message through Konrul (`apps.send`'s body): Raf's photo or video of another device.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeAppMessage(env: *mut JNIEnv, _: jclass, body: JObject) {
+    // SAFETY: the env of this native call.
+    let env = unsafe { Env::from_raw(env) };
+    let Some(body) = env.utf8(body) else { return };
+    match crate::konrul::view_remote(&body) {
+        Some((device, item)) => super::open_from_outside(super::OpenRequest::Remote { device, item }),
+        None => super::log("a message through Konrul Sergi doesn't know"),
+    }
+}
+
 /// Bytes of an encrypted video at `offset`; null if they can't be read.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_plyg_sergi_SergiBridge_nativeVaultRead(

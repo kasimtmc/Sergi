@@ -25,6 +25,7 @@ class MainActivity : KompozActivity() {
         super.onCreate(savedInstanceState)
         SergiBridge.init(this)
         SergiBridge.handleIntent(intent)
+        SergiBridge.takePendingMessage()
     }
 
     override fun onNewIntent(intent: Intent) {

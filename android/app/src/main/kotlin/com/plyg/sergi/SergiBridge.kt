@@ -40,6 +40,32 @@ object SergiBridge {
         lastPermission = permissionState()
     }
 
+    /** A message another plyGround app sent through Konrul (its body, JSON text). Sergi can't come to the front by
+     *  itself from the background: the sender opens it (Raf starts it right after), before or after this comes. */
+    fun appMessage(body: String) {
+        val now = System.currentTimeMillis()
+        if (::activity.isInitialized && !activity.isDestroyed) {
+            // (a photo still being copied isn't shown after it)
+            openings.incrementAndGet()
+            activity.runOnUiThread { nativeAppMessage(body.toByteArray()) }
+        } else {
+            pendingMessage = body to now
+        }
+    }
+
+    // (one that came before Sergi's screen was there: shown as it comes, if recent)
+    private var pendingMessage: Pair<String, Long>? = null
+
+    /** Sergi's screen is there: a message that came before it is shown. */
+    fun takePendingMessage() {
+        val (body, at) = pendingMessage ?: return
+        pendingMessage = null
+        if (System.currentTimeMillis() - at < 30_000) {
+            openings.incrementAndGet()
+            nativeAppMessage(body.toByteArray())
+        }
+    }
+
     /** Back in front: read the library again (what changed while away, a permission changed in the settings). */
     fun resumed() {
         if (!::activity.isInitialized) return
@@ -975,6 +1001,7 @@ object SergiBridge {
     @JvmStatic private external fun nativeOpenMedia(id: Long)
     @JvmStatic private external fun nativeOpenFile(path: ByteArray, mime: ByteArray)
     @JvmStatic private external fun nativeOpenComing(failed: Boolean)
+    @JvmStatic private external fun nativeAppMessage(body: ByteArray)
     @JvmStatic private external fun nativeOpenVideo(fd: Int, name: ByteArray)
     @JvmStatic private external fun nativeTransferChanged(id: ByteArray)
     @JvmStatic private external fun nativeVaultRead(handle: Long, offset: Long, size: Int): ByteArray?
