@@ -1,0 +1,15 @@
+[alias]
+# KompozR's tasks for this app, run from this folder (its packages: `cargo kompoz package linux --manifest-path Cargo.toml`).
+kompoz = ["run", "--manifest-path", "../KompozR/xtask/Cargo.toml", "--"]
+
+[build]
+# Not built incrementally: KompozR's crates are many, and their incremental caches take gigabytes.
+incremental = false
+
+# KompozR comes from the tag Cargo.toml names (`v0.5.0`). To build against a local KompozR instead, add a patch in
+# your own `~/.cargo/config.toml` (not here):
+#
+# [patch."https://github.com/kasimtmc/KompozR"]
+# kompoz = { path = "../KompozR/crates/core/kompoz" }
+# kompoz-platform = { path = "../KompozR/crates/core/kompoz-platform" }
+# kompoz-test = { path = "../KompozR/crates/core/kompoz-test" }

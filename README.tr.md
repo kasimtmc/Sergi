@@ -72,7 +72,7 @@ docs/                   tasarım ve ilerleme, Konrul sözleşmesi, ölçümler, 
 ## Derleme
 
 Rust (kararlı; Cargo [KompozR](https://github.com/kasimtmc/KompozR)'ı `Cargo.toml`'un belirttiği etiketten alır, ya da
-kendi `.cargo/config.toml`'unuzdaki bir `[patch]` ile yerel bir kopyayı kullanır) ve Android için SDK, NDK
+kendi `~/.cargo/config.toml`'unuzdaki bir `[patch]` ile yerel bir kopyayı kullanır) ve Android için SDK, NDK
 29.0.14206865, `cargo-ndk` ile `aarch64-linux-android` hedefi gerekir. Android için libmpv
 `scripts/build-libmpv-android.sh` ile derlenir (bkz. [docs/libmpv.md](docs/libmpv.md)).
 
