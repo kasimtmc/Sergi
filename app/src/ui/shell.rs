@@ -472,17 +472,22 @@ fn TabPill(tab: MutableState<i32>) {
             for (i, each) in TABS.into_iter().enumerate() {
                 let t = tab.clone();
                 let on = tab.get() == i as i32;
-                IconButton(
-                    on_click = move || t.set(i as i32),
-                    content = move || {
-                        crate::ui::tip::TipIcon(
-                            each.icon(),
-                            Some(tab_name(each)),
-                            tint = if on { colors.on_surface } else { colors.on_surface.copy(alpha = 0.45) },
-                            modifier = Modifier.size(28.dp()),
-                        )
-                    },
-                );
+                // (the tab shown: its icon on a disc of the theme's colour, the others dimmed)
+                let disc = if on { colors.secondary_container } else { Color::Transparent };
+                Box(modifier = Modifier.clip(CircleShape).background(disc), content = move || {
+                    let t = t.clone();
+                    IconButton(
+                        on_click = move || t.set(i as i32),
+                        content = move || {
+                            crate::ui::tip::TipIcon(
+                                each.icon(),
+                                Some(tab_name(each)),
+                                tint = if on { colors.on_secondary_container } else { colors.on_surface.copy(alpha = 0.45) },
+                                modifier = Modifier.size(28.dp()),
+                            )
+                        },
+                    );
+                });
             }
         },
     );

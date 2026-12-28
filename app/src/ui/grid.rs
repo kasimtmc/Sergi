@@ -478,7 +478,7 @@ pub fn MediaGrid(
                                     s.toggle_all(&ids);
                                     sel.set(s);
                                 })
-                                .padding_sides(start = 16.dp(), top = 20.dp(), end = 16.dp(), bottom = 10.dp()),
+                                .padding_sides(start = 16.dp(), top = 28.dp(), end = 16.dp(), bottom = 14.dp()),
                             vertical_alignment = Alignment::CenterVertically,
                             content = move || {
                                 // (the place gives way first: cut with an ellipsis where the row is too narrow)
