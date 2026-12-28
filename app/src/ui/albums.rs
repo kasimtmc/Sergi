@@ -7,6 +7,7 @@ use crate::thumbs::{ThumbState, remember_thumbnail};
 use crate::ui::filter::Filter;
 use sergi_index::memories::{MemoryKind, memories};
 use sergi_index::{Album, albums};
+use sergi_index::konrul::{Device, KonrulStatus};
 use kompoz::prelude::*;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -31,6 +32,19 @@ struct Card {
 
 #[kompozable]
 pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
+    // Konrul's devices read again every few seconds while the albums are shown (a computer comes online after
+    // Sergi starts; the status read then would leave it out until the library is read again)
+    let fresh = remember(|| mutable_state_of(None::<KonrulStatus>));
+    let reading = fresh.clone();
+    LaunchedEffect((), async move {
+        loop {
+            let now = with_context_background(Dispatchers::IO, || async { crate::platform::bridge().konrul_status() }).await;
+            if now.is_some() && reading.get() != now {
+                reading.set(now);
+            }
+            delay(5_000).await;
+        }
+    });
     let items = library.items.clone();
     let list: Rc<Vec<Album>> = remember_keyed(Arc::as_ptr(&items) as *const u8 as usize, || Rc::new(albums(&items)));
     let (trash, konrul) = (string_resource(Res::string::trash()), string_resource(Res::string::konrul_album()));
@@ -55,20 +69,20 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
             cards.push(Card { filter, title, icon, cover: c, count: n });
         }
     };
-    kind(Filter::From(Source::Camera), string_resource(Res::string::camera()), Icons::Filled::CameraAlt(), false);
-    kind(Filter::From(Source::Screenshot), string_resource(Res::string::screenshots()), Icons::Filled::Screenshot(), false);
-    kind(Filter::From(Source::ScreenRecording), string_resource(Res::string::screen_recordings()), Icons::Filled::Videocam(), false);
-    kind(Filter::From(Source::Download), string_resource(Res::string::downloads()), Icons::Filled::Download(), false);
-    kind(Filter::Photos, string_resource(Res::string::tab_photos()), Icons::Filled::Image(), true);
-    kind(Filter::Videos, string_resource(Res::string::videos()), Icons::Filled::Videocam(), true);
-    kind(Filter::Favorites, string_resource(Res::string::favorites()), Icons::Filled::Favorite(), true);
-    kind(Filter::From(Source::Other), string_resource(Res::string::other_kinds()), Icons::Filled::Folder(), false);
+    kind(Filter::From(Source::Camera), string_resource(Res::string::camera()), crate::ui::icons::CameraAlt(), false);
+    kind(Filter::From(Source::Screenshot), string_resource(Res::string::screenshots()), crate::ui::icons::Screenshot(), false);
+    kind(Filter::From(Source::ScreenRecording), string_resource(Res::string::screen_recordings()), crate::ui::icons::Videocam(), false);
+    kind(Filter::From(Source::Download), string_resource(Res::string::downloads()), crate::ui::icons::Download(), false);
+    kind(Filter::Photos, string_resource(Res::string::tab_photos()), crate::ui::icons::Image(), true);
+    kind(Filter::Videos, string_resource(Res::string::videos()), crate::ui::icons::Videocam(), true);
+    kind(Filter::Favorites, string_resource(Res::string::favorites()), crate::ui::icons::Favorite(), true);
+    kind(Filter::From(Source::Other), string_resource(Res::string::other_kinds()), crate::ui::icons::Folder(), false);
     // the pinned albums, as cards too (a long press unpins)
     for b in crate::pins::pinned() {
         if let Some(a) = list.iter().find(|a| a.bucket_id == b) {
             let name = if is_konrul(a, &library) { konrul.clone() } else { a.name.clone() };
             let (c, n) = newest(&|i| i.bucket_id == b);
-            cards.push(Card { filter: Filter::Album(b), title: name, icon: Icons::Filled::PushPin(), cover: c, count: n });
+            cards.push(Card { filter: Filter::Album(b), title: name, icon: crate::ui::icons::PushPin(), cover: c, count: n });
         }
     }
     let shortcut_buckets: Vec<i64> = cards.iter().filter_map(|c| if let Filter::Album(b) = c.filter { Some(b) } else { None }).collect();
@@ -198,18 +212,13 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
                 this.item(content = move || crate::ui::people::PeopleRow(people.clone(), on.clone()));
             }
             // another device's photos and videos, through Konrul (API 5): those online now
-            let devices: Vec<sergi_index::konrul::Device> = library
-                .konrul
-                .as_ref()
-                .filter(|a| a.api_version >= crate::konrul::API_VERSION)
-                .map(|a| a.devices.iter().filter(|d| d.online).cloned().collect())
-                .unwrap_or_default();
+            let devices = devices_online(fresh.get().as_ref(), library.konrul.as_ref());
             if !devices.is_empty() {
                 this.item(content = || SectionTitle(string_resource(Res::string::remote_devices())));
                 for d in devices {
                     this.item(content = move || {
                         let (id, name) = (d.id.clone(), d.name.clone());
-                        let icon = if d.is_phone() { Icons::Filled::PhoneAndroid() } else { Icons::Filled::Computer() };
+                        let icon = if d.is_phone() { crate::ui::icons::PhoneAndroid() } else { crate::ui::icons::Computer() };
                         ListRow(icon, d.name.clone(), None, Rc::new(move || crate::ui::remote::open(id.clone(), name.clone())));
                     });
                 }
@@ -227,7 +236,7 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
                             FilledTonalIconButton(
                                 on_click = crate::vault::enter,
                                 modifier = Modifier.padding_sides(top = 16.dp()),
-                                content = || VectorIcon(Icons::Filled::Shield(), Some(string_resource(Res::string::settings_hidden()))),
+                                content = || crate::ui::tip::TipIcon(crate::ui::icons::Shield(), Some(string_resource(Res::string::settings_hidden()))),
                             );
                         }
                     },
@@ -238,12 +247,12 @@ pub fn AlbumsScreen(library: Library, on_album: OnAlbum) {
             }
             let dupes = crate::duplicates::groups().len();
             this.item(content = move || {
-                ListRow(Icons::Filled::ContentCopy(), string_resource(Res::string::duplicates()), Some(dupes), Rc::new(crate::ui::duplicates::open));
+                ListRow(crate::ui::icons::ContentCopy(), string_resource(Res::string::duplicates()), Some(dupes), Rc::new(crate::ui::duplicates::open));
             });
             let (on, trash) = (on_album.clone(), trash.clone());
             this.item(content = move || {
                 let (on, t) = (on.clone(), trash.clone());
-                ListRow(Icons::Filled::Delete(), trash.clone(), Some(trashed), Rc::new(move || on(Filter::Trash, t.clone())));
+                ListRow(crate::ui::icons::Delete(), trash.clone(), Some(trashed), Rc::new(move || on(Filter::Trash, t.clone())));
             });
         },
     );
@@ -398,7 +407,7 @@ pub(crate) fn ListRow(icon: ImageVector, label: String, count: Option<usize>, on
             if let Some(n) = count {
                 Text(n.to_string(), style = MaterialTheme::typography().body_large, color = colors.on_surface_variant);
             }
-            VectorIcon(Icons::AutoMirrored::Filled::KeyboardArrowRight(), None, tint = colors.on_surface_variant);
+            VectorIcon(crate::ui::icons::KeyboardArrowRight(), None, tint = colors.on_surface_variant);
         },
     );
 }
@@ -412,7 +421,7 @@ fn Cover(item: sergi_index::MediaItem, size: u32) {
         ThumbState::Failed => Box(
             modifier = Modifier.fill_max_size(),
             content_alignment = Alignment::Center,
-            content = || VectorIcon(Icons::Filled::BrokenImage(), None, tint = MaterialTheme::color_scheme().on_surface_variant),
+            content = || VectorIcon(crate::ui::icons::BrokenImage(), None, tint = MaterialTheme::color_scheme().on_surface_variant),
         ),
         ThumbState::Pending | ThumbState::Bytes(_) => {}
     }
@@ -441,7 +450,7 @@ pub(crate) fn AlbumTile(cover: sergi_index::MediaItem, name: String, count: i32,
                     ThumbState::Failed => Box(
                         modifier = Modifier.fill_max_size(),
                         content_alignment = Alignment::Center,
-                        content = || VectorIcon(Icons::Filled::BrokenImage(), None, tint = MaterialTheme::color_scheme().on_surface_variant),
+                        content = || VectorIcon(crate::ui::icons::BrokenImage(), None, tint = MaterialTheme::color_scheme().on_surface_variant),
                     ),
                     ThumbState::Bytes(b) => AsyncImage(
                         kompoz::coil::ImageData::Bytes(b),
@@ -461,4 +470,38 @@ pub(crate) fn AlbumTile(cover: sergi_index::MediaItem, name: String, count: i32,
             );
         },
     );
+}
+
+/// Another device's pictures can be looked through: those online in Konrul's newest status (read again while the
+/// albums are shown: a computer comes online after Sergi starts), else in the one read as it started.
+fn devices_online(fresh: Option<&KonrulStatus>, at_start: Option<&KonrulStatus>) -> Vec<Device> {
+    fresh
+        .or(at_start)
+        .filter(|a| a.api_version >= crate::konrul::API_VERSION)
+        .map(|a| a.devices.iter().filter(|d| d.online).cloned().collect())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status(online: bool) -> KonrulStatus {
+        KonrulStatus {
+            api_version: crate::konrul::API_VERSION,
+            fling_target: None,
+            devices: vec![Device { id: "pc".into(), name: "cachyPC".into(), platform: "linux".into(), online, takes_fling: false }],
+        }
+    }
+
+    #[test]
+    fn a_computer_that_came_online_after_the_start_is_listed() {
+        let (offline, online) = (status(false), status(true));
+        assert!(devices_online(None, Some(&offline)).is_empty());
+        assert_eq!(devices_online(Some(&online), Some(&offline)).len(), 1);
+        assert_eq!(devices_online(None, Some(&online))[0].name, "cachyPC");
+        // (an older Konrul: none)
+        let old = KonrulStatus { api_version: 4, ..online.clone() };
+        assert!(devices_online(Some(&old), None).is_empty());
+    }
 }

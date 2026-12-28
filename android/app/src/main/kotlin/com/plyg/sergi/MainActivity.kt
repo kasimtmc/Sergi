@@ -1,16 +1,31 @@
 package com.plyg.sergi
 
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.IntentSender
+import android.os.Build
 import android.os.Bundle
 import dev.kompozr.KompozActivity
 
 /** Sergi's activity: drawn by KompozR (libsergi.so); SergiBridge is what the Rust side calls for Android's media. */
 class MainActivity : KompozActivity() {
+    // Konrul's fling while Sergi is on screen (docs/konrul-contract.md §3): Konrul's ordered broadcast, answered at
+    // once with what Sergi shows (the selection, else the open photo or video; none: nothing to send).
+    private val flung = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            resultCode = Activity.RESULT_OK
+            setResultExtras(Bundle().apply { putStringArrayList(EXTRA_URIS, KonrulShownProvider.uris(SergiBridge.shown)) })
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SergiBridge.init(this)
         SergiBridge.handleIntent(intent)
+        SergiBridge.takePendingMessage()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -54,8 +69,23 @@ class MainActivity : KompozActivity() {
 
     override fun onResume() {
         super.onResume()
+        // (only while on screen: Konrul's broadcast reaches the app in front alone; only Konrul can send it)
+        val filter = IntentFilter(ACTION_FLUNG)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(flung, filter, AIRLINK_PERMISSION, null, RECEIVER_EXPORTED)
+        else registerReceiver(flung, filter, AIRLINK_PERMISSION, null)
         SergiBridge.opensSystemScreen(false)
         // A permission changed in the system's settings while away: the library is read again.
         SergiBridge.resumed()
+    }
+
+    override fun onPause() {
+        unregisterReceiver(flung)
+        super.onPause()
+    }
+
+    private companion object {
+        const val ACTION_FLUNG = "com.plyg.airlink.action.FLUNG"
+        const val EXTRA_URIS = "com.plyg.airlink.extra.URIS"
+        const val AIRLINK_PERMISSION = "com.plyg.permission.AIRLINK_API"
     }
 }

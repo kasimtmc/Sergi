@@ -9,7 +9,8 @@ import android.os.ParcelFileDescriptor
 import java.io.File
 
 /**
- * What Sergi shows now, for Konrul's fling (docs/konrul-contract.md §3): `/shown` lists the items (the selection,
+ * What Sergi shows now, for an older Konrul's fling (docs/konrul-contract.md §3; a newer one asks [MainActivity]'s
+ * receiver): `/shown` lists the items (the selection,
  * else the open photo or video); an item that isn't in MediaStore (a file another app opened here) is served by
  * `/file/<n>`. Guarded by com.plyg.permission.AIRLINK_API (signature): only Konrul reads it.
  */
@@ -19,10 +20,8 @@ class KonrulShownProvider : ContentProvider() {
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor? {
         if (uri.pathSegments.firstOrNull() != "shown") return null
         val cursor = MatrixCursor(arrayOf("uri", "mime", "name"))
-        SergiBridge.shown.forEachIndexed { n, item ->
-            val itemUri = item.mediaUri?.toString() ?: "content://$AUTHORITY/file/$n"
-            cursor.addRow(arrayOf(itemUri, item.mime, item.name))
-        }
+        val shown = SergiBridge.shown
+        uris(shown).forEachIndexed { n, itemUri -> cursor.addRow(arrayOf(itemUri, shown[n].mime, shown[n].name)) }
         return cursor
     }
 
@@ -43,5 +42,9 @@ class KonrulShownProvider : ContentProvider() {
 
     companion object {
         const val AUTHORITY = "com.plyg.sergi.airlink"
+
+        /** The items' uris Konrul reads: a MediaStore uri, else this provider's `/file/<n>`. */
+        fun uris(shown: List<SergiBridge.Shown>): ArrayList<String> =
+            shown.mapIndexedTo(ArrayList()) { n, item -> item.mediaUri?.toString() ?: "content://$AUTHORITY/file/$n" }
     }
 }

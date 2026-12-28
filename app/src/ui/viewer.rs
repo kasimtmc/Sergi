@@ -163,6 +163,19 @@ pub fn Viewer(
     };
     let back = request_close.clone();
     BackHandler(on_back = move || back());
+    // Full screen (F11) while the viewer is open: back takes it out of full screen first, closing the viewer ends it.
+    let fullscreen = LocalWindowFullscreen.current();
+    let leave = fullscreen.clone();
+    BackHandler(enabled = fullscreen.is_fullscreen(), on_back = move || leave.set_fullscreen(false));
+    let ending = fullscreen.clone();
+    DisposableEffect((), move || {
+        let ending = ending.clone();
+        on_dispose(move || {
+            if ending.is_fullscreen() {
+                ending.set_fullscreen(false);
+            }
+        })
+    });
     // A motion photo's video playing over it: its id (none once another page shows, or the picture moves).
     let moving = remember_keyed(opened, || mutable_state_of(None::<i64>));
     let plays = moving.clone();
@@ -230,9 +243,14 @@ pub fn Viewer(
     let keys = {
         let (pager, zoom_now, scope, current, on_play, zoomed, count) =
             (pager.clone(), zoom_now.clone(), key_scope.clone(), current.clone(), on_play.clone(), zoomed.clone(), shown.get().len() as i32);
+        let fullscreen = fullscreen.clone();
         move |e: &KeyEvent| -> bool {
             if e.r#type != KeyEventType::KeyDown {
                 return false;
+            }
+            if let Some(on) = fullscreen_key(e.key, fullscreen.is_fullscreen()) {
+                fullscreen.set_fullscreen(on);
+                return true;
             }
             let zoom = |factor: Option<f32>| {
                 let Some(z) = zoom_now() else { return };
@@ -423,7 +441,7 @@ pub fn Viewer(
                 TopBar(current, close);
             }
             // a wide window's mouse: the previous and next one on the picture's sides, with the bars
-            if bars.get() && !pulled && !on_way && !cfg!(target_os = "android") && sergi_index::wide::is_wide(crate::ui::rail::window_width_dp()) {
+            if bars.get() && !pulled && !on_way && !cfg!(target_os = "android") && sergi_index::wide::is_wide(crate::ui::window_width_dp()) {
                 let (page, count) = (pager.current_page(), shown.get().len() as i32);
                 for next in [false, true] {
                     let to = if next { page + 1 } else { page - 1 };
@@ -441,11 +459,11 @@ pub fn Viewer(
                                     on_click = move || p.request_scroll_to_page(to),
                                     content = move || {
                                         let (icon, label) = if next {
-                                            (Icons::AutoMirrored::Filled::KeyboardArrowRight(), Res::string::viewer_next())
+                                            (crate::ui::icons::KeyboardArrowRight(), Res::string::viewer_next())
                                         } else {
-                                            (Icons::AutoMirrored::Filled::KeyboardArrowLeft(), Res::string::viewer_previous())
+                                            (crate::ui::icons::KeyboardArrowLeft(), Res::string::viewer_previous())
                                         };
-                                        VectorIcon(icon, Some(string_resource(label)), tint = MaterialTheme::color_scheme().on_surface);
+                                        crate::ui::tip::TipIcon(icon, Some(string_resource(label)), tint = MaterialTheme::color_scheme().on_surface);
                                     },
                                 );
                             },
@@ -508,8 +526,8 @@ fn TopBar(item: Option<MediaItem>, on_back: Rc<dyn Fn()>) {
             IconButton(
                 on_click = move || back(),
                 content = || {
-                    VectorIcon(
-                        Icons::AutoMirrored::Filled::ArrowBack(),
+                    crate::ui::tip::TipIcon(
+                        crate::ui::icons::ArrowBack(),
                         Some(string_resource(Res::string::back())),
                         tint = MaterialTheme::color_scheme().on_surface,
                     )
@@ -665,7 +683,7 @@ fn MotionButton(on_click: Rc<dyn Fn()>) {
                 vertical_alignment = Alignment::CenterVertically,
                 horizontal_arrangement = Arrangement::spaced_by(6.dp()),
                 content = || {
-                    VectorIcon(Icons::Filled::MotionPhotosOn(), None, tint = Color::White, modifier = Modifier.size(20.dp()));
+                    VectorIcon(crate::ui::icons::MotionPhotosOn(), None, tint = Color::White, modifier = Modifier.size(20.dp()));
                     Text(string_resource(Res::string::play()), color = Color::White, style = MaterialTheme::typography().label_large);
                 },
             );
@@ -735,8 +753,8 @@ fn VideoPage(item: MediaItem, flying: MutableState<bool>, on_tap: Rc<dyn Fn()>, 
                 on_click = move || on_play(play.clone()),
                 modifier = Modifier.size(72.dp()),
                 content = || {
-                    VectorIcon(
-                        Icons::Filled::PlayArrow(),
+                    crate::ui::tip::TipIcon(
+                        crate::ui::icons::PlayArrow(),
                         Some(string_resource(Res::string::play())),
                         modifier = Modifier.size(40.dp()),
                     )
@@ -778,6 +796,16 @@ fn VideoLabels(format: sergi_index::video_format::VideoFormat) {
     );
 }
 
+/// What a key does to the window's full screen (the new state), if anything: F11 takes it full screen and back,
+/// Escape only back (else it is the viewer's own back).
+fn fullscreen_key(key: Key, fullscreen: bool) -> Option<bool> {
+    match key {
+        Key::F11 => Some(!fullscreen),
+        Key::Escape if fullscreen => Some(false),
+        _ => None,
+    }
+}
+
 /// The zoom for a wheel's turn: a notch (1) a quarter in or out, a touchpad's small steps their share of it.
 fn wheel_zoom(dy: f32) -> f32 {
     1.25f32.powf(-dy)
@@ -786,6 +814,16 @@ fn wheel_zoom(dy: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn f11_takes_the_viewer_full_screen_and_back_escape_only_back() {
+        assert_eq!(fullscreen_key(Key::F11, false), Some(true));
+        assert_eq!(fullscreen_key(Key::F11, true), Some(false));
+        assert_eq!(fullscreen_key(Key::Escape, true), Some(false));
+        // (Escape, not full screen: the viewer's own back)
+        assert_eq!(fullscreen_key(Key::Escape, false), None);
+        assert_eq!(fullscreen_key(Key::Spacebar, true), None);
+    }
 
     #[test]
     fn the_files_name_under_the_date_its_time_smaller() {

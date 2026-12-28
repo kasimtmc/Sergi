@@ -7,20 +7,21 @@ use kompoz::prelude::*;
 use kompoz::test::KompozTestRule;
 use kompoz::ui::authentication::{
     AllowedAuthenticators, AuthenticationAnswer, AuthenticationAvailability, AuthenticationCancel,
-    AuthenticationFailure, AuthenticationRequest, AuthenticationResult,
+    AuthenticationFailure, AuthenticationRequest, AuthenticationResult, PlatformAuthentication,
+    set_authentication_backend,
 };
-use kompoz::ui::platform::PlatformCallbacks;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// The system's prompt: what comes of it, the test's.
 struct Prompt {
-    answer: RefCell<AuthenticationResult>,
-    asked: Cell<u32>,
+    answer: Mutex<AuthenticationResult>,
+    asked: AtomicU32,
 }
 
-impl PlatformCallbacks for Prompt {
-    fn authentication_availability(
+impl PlatformAuthentication for Prompt {
+    fn availability(
         &self,
         _allowed: AllowedAuthenticators,
         answer: AuthenticationAnswer<AuthenticationAvailability>,
@@ -35,8 +36,8 @@ impl PlatformCallbacks for Prompt {
     ) -> Option<AuthenticationCancel> {
         assert_eq!(request.title, "Unlock");
         assert_eq!(request.allowed_authenticators, AllowedAuthenticators::BiometricOrDeviceCredential);
-        self.asked.set(self.asked.get() + 1);
-        answer.give(self.answer.borrow().clone());
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        answer.give(self.answer.lock().unwrap().clone());
         None
     }
 }
@@ -65,11 +66,11 @@ fn the_phone_lock_opens_the_hidden_albums() {
         s.lock_with = LockWith::Phone;
     });
     let rule = KompozTestRule::empty();
-    let prompt = Rc::new(Prompt {
-        answer: RefCell::new(AuthenticationResult::failed(AuthenticationFailure::NotRecognized, "")),
-        asked: Cell::new(0),
+    let prompt = Arc::new(Prompt {
+        answer: Mutex::new(AuthenticationResult::failed(AuthenticationFailure::NotRecognized, "")),
+        asked: AtomicU32::new(0),
     });
-    rule.host().set_callbacks(prompt.clone());
+    set_authentication_backend(Some(prompt.clone()));
     rule.set_content(kompozable_lambda!(|| Hidden()));
     rule.wait_for_idle();
     assert!(lock::ready(), "the system says its lock can be asked for");
@@ -79,15 +80,15 @@ fn the_phone_lock_opens_the_hidden_albums() {
     // asked by itself as the lock shows; not given: still locked, and kept out of screenshots
     vault::enter();
     rule.wait_for_idle();
-    assert_eq!(prompt.asked.get(), 1);
+    assert_eq!(prompt.asked.load(Ordering::SeqCst), 1);
     assert_eq!(vault::area(), vault::Area::Asking);
     assert!(rule.host().secure_window());
 
     // given by the button
-    prompt.answer.replace(AuthenticationResult::Succeeded);
+    *prompt.answer.lock().unwrap() = AuthenticationResult::Succeeded;
     rule.on_node_with_text("Unlock").perform_click();
     rule.wait_for_idle();
-    assert_eq!(prompt.asked.get(), 2);
+    assert_eq!(prompt.asked.load(Ordering::SeqCst), 2);
     assert_eq!(vault::area(), vault::Area::Open);
     assert!(rule.host().secure_window());
 

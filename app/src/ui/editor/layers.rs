@@ -329,12 +329,12 @@ pub fn LayersTools(history: MutableState<History>, ui: LayerUi) {
                     let (ui, history) = (ui.clone(), history.clone());
                     TileRow(Rc::new(move |row: &mut LazyListScope| {
                         let items: [AddTool; 6] = [
-                            (Res::string::layer_photo(), || Icons::Filled::AddPhotoAlternate(), tint::CYAN, Page::Photo { cut: false }),
-                            (Res::string::layer_sticker(), || Icons::Filled::Interests(), tint::PINK, Page::Shapes),
-                            (Res::string::layer_emoji(), || Icons::Filled::EmojiEmotions(), tint::YELLOW, Page::Emoji),
-                            (Res::string::layer_cutout(), || Icons::Filled::ContentCut(), tint::GREEN, Page::Photo { cut: true }),
-                            (Res::string::layer_text(), || Icons::Filled::TextFields(), tint::PURPLE, Page::None),
-                            (Res::string::signature(), || Icons::Filled::Draw(), tint::BLUE, Page::Signature),
+                            (Res::string::layer_photo(), || crate::ui::icons::AddPhotoAlternate(), tint::CYAN, Page::Photo { cut: false }),
+                            (Res::string::layer_sticker(), || crate::ui::icons::Interests(), tint::PINK, Page::Shapes),
+                            (Res::string::layer_emoji(), || crate::ui::icons::EmojiEmotions(), tint::YELLOW, Page::Emoji),
+                            (Res::string::layer_cutout(), || crate::ui::icons::ContentCut(), tint::GREEN, Page::Photo { cut: true }),
+                            (Res::string::layer_text(), || crate::ui::icons::TextFields(), tint::PURPLE, Page::None),
+                            (Res::string::signature(), || crate::ui::icons::Draw(), tint::BLUE, Page::Signature),
                         ];
                         for (label, icon, color, page) in items {
                             let (ui, h) = (ui.clone(), history.clone());
@@ -361,17 +361,18 @@ pub fn LayersTools(history: MutableState<History>, ui: LayerUi) {
 /// The chosen layer's settings: how see-through, its own (blend and fade, colour, text), and order and removal.
 #[kompozable]
 fn LayerPanel(history: MutableState<History>, ui: LayerUi, i: usize, layer: Layer) {
+    let open = remember(|| mutable_state_of(None::<Setting>));
     Column(
         modifier = Modifier.fill_max_width().padding_hv(16.dp(), 0.dp()),
         vertical_arrangement = Arrangement::spaced_by(6.dp()),
         content = move || {
             // the actions: done, to the front, to the back, a copy, away
             let row_actions: [LayerAction; 5] = [
-                (|| Icons::Filled::Check(), Res::string::done(), 0),
-                (|| Icons::Filled::FlipToFront(), Res::string::layer_front(), 1),
-                (|| Icons::Filled::FlipToBack(), Res::string::layer_back(), 2),
-                (|| Icons::Filled::ContentCopy(), Res::string::layer_copy(), 3),
-                (|| Icons::Filled::Delete(), Res::string::layer_delete(), 4),
+                (|| crate::ui::icons::Check(), Res::string::done(), 0),
+                (|| crate::ui::icons::FlipToFront(), Res::string::layer_front(), 1),
+                (|| crate::ui::icons::FlipToBack(), Res::string::layer_back(), 2),
+                (|| crate::ui::icons::ContentCopy(), Res::string::layer_copy(), 3),
+                (|| crate::ui::icons::Delete(), Res::string::layer_delete(), 4),
             ];
             let (h, u) = (history.clone(), ui.clone());
             Row(
@@ -414,12 +415,146 @@ fn LayerPanel(history: MutableState<History>, ui: LayerUi, i: usize, layer: Laye
                                 x.push(s);
                                 h.set(x);
                             },
-                            content = move || VectorIcon(icon(), Some(string_resource(label.clone())), tint = Color::White),
+                            content = move || crate::ui::tip::TipIcon(icon(), Some(string_resource(label.clone())), tint = Color::White),
                         );
                     }
                 },
             );
-            // how see-through
+            // its settings: one row of them, each opening its own choices over it (the photo keeps the room)
+            let shown = settings(&layer.content);
+            if open.get().is_some_and(|c| !shown.contains(&c)) {
+                open.set(None);
+            }
+            if let Some(c) = open.get() {
+                let (h, l, o) = (history.clone(), layer.clone(), open.clone());
+                super::tiles::OpenedRow(Rc::new(move || o.set(None)), Rc::new(move || SettingChoices(h.clone(), i, l.clone(), c)));
+            }
+            let (h, u, l, o) = (history.clone(), ui.clone(), layer.clone(), open.clone());
+            Row(
+                modifier = Modifier.fill_max_width().horizontal_scroll(&remember_scroll_state()),
+                horizontal_arrangement = Arrangement::spaced_by(8.dp()),
+                vertical_alignment = Alignment::CenterVertically,
+                content = move || {
+                    for c in shown.clone() {
+                        let (l, o2) = (l.clone(), o.clone());
+                        super::tiles::ChoicePill(
+                            o.get() == Some(c),
+                            Rc::new(move || o2.set(if o2.get() == Some(c) { None } else { Some(c) })),
+                            Rc::new(move || SettingShown(l.clone(), c)),
+                        );
+                    }
+                    // (the ones turned on or off at a tap)
+                    if matches!(l.content, Content::Shape { .. } | Content::Cutout { .. }) {
+                        let (h, on) = (h.clone(), l.edge);
+                        FilterChip(
+                            selected = on,
+                            on_click = move || change(&h, i, false, |l| l.edge = !l.edge),
+                            label = || Text(string_resource(Res::string::layer_edge())),
+                        );
+                    }
+                    if let Content::Text { plate, bold, .. } = l.content.clone() {
+                        let u = u.clone();
+                        AssistChip(
+                            on_click = move || u.typing.set(Some(i)),
+                            label = || Text(string_resource(Res::string::layer_edit_text())),
+                            leading_icon = Some(Rc::new(|| VectorIcon(crate::ui::icons::Edit(), None)) as Rc<dyn Fn()>),
+                        );
+                        let h1 = h.clone();
+                        FilterChip(
+                            selected = bold,
+                            on_click = move || {
+                                change(&h1, i, false, |l| {
+                                    if let Content::Text { bold, .. } = &mut l.content {
+                                        *bold = !*bold;
+                                    }
+                                })
+                            },
+                            label = || Text(string_resource(Res::string::layer_bold())),
+                        );
+                        let h2 = h.clone();
+                        FilterChip(
+                            selected = plate.is_some(),
+                            on_click = move || {
+                                change(&h2, i, false, |l| {
+                                    if let Content::Text { plate, color, .. } = &mut l.content {
+                                        *plate = if plate.is_some() { None } else { Some(if *color == 0xFFFFFFFF { 0xCC000000 } else { 0xE6FFFFFF }) };
+                                    }
+                                })
+                            },
+                            label = || Text(string_resource(Res::string::layer_plate())),
+                        );
+                    }
+                },
+            );
+        },
+    );
+}
+
+/// A layer's settings that open their choices over the row.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Setting {
+    Opacity,
+    Blend,
+    Feather,
+    Color,
+    Font,
+}
+
+/// The settings a layer of `content` has: how see-through and how it mixes, always; a photo's fade, a shape's and a
+/// text's colour, a text's font.
+fn settings(content: &Content) -> Vec<Setting> {
+    let mut all = vec![Setting::Opacity, Setting::Blend];
+    match content {
+        Content::Photo { .. } => all.push(Setting::Feather),
+        Content::Shape { .. } => all.push(Setting::Color),
+        Content::Text { .. } => all.extend([Setting::Color, Setting::Font]),
+        _ => {}
+    }
+    all
+}
+
+const FACES: [(TextFace, fn() -> StringResource); 4] = [
+    (TextFace::Sans, Res::string::wm_font_sans),
+    (TextFace::Condensed, Res::string::wm_font_condensed),
+    (TextFace::Serif, Res::string::wm_font_serif),
+    (TextFace::Mono, Res::string::wm_font_mono),
+];
+
+/// What a setting's button shows: its value.
+#[kompozable]
+fn SettingShown(layer: Layer, c: Setting) {
+    let white = Color::White;
+    match (c, layer.content.clone()) {
+        (Setting::Opacity, _) => {
+            VectorIcon(crate::ui::icons::Opacity(), None, tint = white, modifier = Modifier.size(20.dp()));
+            Text(format!("{:.0}", layer.opacity * 100.0), color = white);
+        }
+        (Setting::Blend, _) => Text(string_resource(blend_name(layer.blend)), color = white),
+        (Setting::Feather, Content::Photo { feather, .. }) => {
+            Text(string_resource(Res::string::layer_feather()), color = white);
+            Text(format!("{:.0}", feather * 100.0), color = white.copy(alpha = 0.7));
+        }
+        (Setting::Color, Content::Shape { color, .. } | Content::Text { color, .. }) => Box(
+            modifier = Modifier
+                .size(22.dp())
+                .clip(CircleShape)
+                .background(Color::from_argb(color))
+                .border(1.dp(), Color::White.copy(alpha = 0.5), Arc::new(CircleShape)),
+        ),
+        (Setting::Font, Content::Text { face, .. }) => {
+            let name = FACES.iter().find(|(f, _)| *f == face).map_or(FACES[0].1, |(_, n)| *n);
+            VectorIcon(crate::ui::icons::FontDownload(), None, tint = white, modifier = Modifier.size(20.dp()));
+            Text(string_resource(name()), color = white);
+        }
+        _ => {}
+    }
+}
+
+/// A setting's choices, opened over the row.
+#[kompozable]
+fn SettingChoices(history: MutableState<History>, i: usize, layer: Layer, c: Setting) {
+    match (c, layer.content.clone()) {
+        (Setting::Opacity, _) => {
             let (h1, h2) = (history.clone(), history.clone());
             ValueSlider(
                 layer.opacity,
@@ -428,7 +563,8 @@ fn LayerPanel(history: MutableState<History>, ui: LayerUi, i: usize, layer: Laye
                 label = crate::ui::slider::percent(),
                 on_value_change_finished = Some(Rc::new(move || commit(&h2)) as Rc<dyn Fn()>),
             );
-            // how it mixes with what is under it
+        }
+        (Setting::Blend, _) => {
             let (h, blend) = (history.clone(), layer.blend);
             Row(
                 modifier = Modifier.fill_max_width().horizontal_scroll(&remember_scroll_state()),
@@ -440,115 +576,68 @@ fn LayerPanel(history: MutableState<History>, ui: LayerUi, i: usize, layer: Laye
                     }
                 },
             );
-            // a sticker's white edge, on or off
-            if matches!(layer.content, Content::Shape { .. } | Content::Cutout { .. }) {
-                let (h, on) = (history.clone(), layer.edge);
-                FilterChip(
-                    selected = on,
-                    on_click = move || change(&h, i, false, |l| l.edge = !l.edge),
-                    label = || Text(string_resource(Res::string::layer_edge())),
-                );
-            }
-            match layer.content.clone() {
-                Content::Photo { feather, .. } => {
-                    Text(string_resource(Res::string::layer_feather()), color = Color::White, style = MaterialTheme::typography().label_large);
-                    let (h1, h2) = (history.clone(), history.clone());
-                    ValueSlider(
-                        feather,
-                        on_value_change = move |v: f32| {
-                            change(&h1, i, true, |l| {
-                                if let Content::Photo { feather, .. } = &mut l.content {
-                                    *feather = v;
-                                }
-                            })
-                        },
-                        on_value_change_finished = Some(Rc::new(move || commit(&h2)) as Rc<dyn Fn()>),
-                        label = crate::ui::slider::percent(),
-                    );
-                }
-                Content::Shape { color, .. } => ColorRow(color, {
-                    let h = history.clone();
-                    Rc::new(move |c| {
-                        change(&h, i, false, |l| {
-                            if let Content::Shape { color, .. } = &mut l.content {
-                                *color = c;
-                            }
-                        })
+        }
+        (Setting::Feather, Content::Photo { feather, .. }) => {
+            let (h1, h2) = (history.clone(), history.clone());
+            ValueSlider(
+                feather,
+                on_value_change = move |v: f32| {
+                    change(&h1, i, true, |l| {
+                        if let Content::Photo { feather, .. } = &mut l.content {
+                            *feather = v;
+                        }
                     })
-                }),
-                Content::Text { color, plate, bold, face, .. } => {
-                    let (h, u) = (history.clone(), ui.clone());
-                    Row(
-                        modifier = Modifier.fill_max_width().horizontal_scroll(&remember_scroll_state()),
-                        horizontal_arrangement = Arrangement::spaced_by(8.dp()),
-                        content = move || {
-                            let u = u.clone();
-                            AssistChip(
-                                on_click = move || u.typing.set(Some(i)),
-                                label = || Text(string_resource(Res::string::layer_edit_text())),
-                                leading_icon = Some(Rc::new(|| VectorIcon(Icons::Filled::Edit(), None)) as Rc<dyn Fn()>),
-                            );
-                            let h1 = h.clone();
-                            FilterChip(
-                                selected = bold,
-                                on_click = move || {
-                                    change(&h1, i, false, |l| {
-                                        if let Content::Text { bold, .. } = &mut l.content {
-                                            *bold = !*bold;
-                                        }
-                                    })
-                                },
-                                label = || Text(string_resource(Res::string::layer_bold())),
-                            );
-                            let h2 = h.clone();
-                            FilterChip(
-                                selected = plate.is_some(),
-                                on_click = move || {
-                                    change(&h2, i, false, |l| {
-                                        if let Content::Text { plate, color, .. } = &mut l.content {
-                                            *plate = if plate.is_some() { None } else { Some(if *color == 0xFFFFFFFF { 0xCC000000 } else { 0xE6FFFFFF }) };
-                                        }
-                                    })
-                                },
-                                label = || Text(string_resource(Res::string::layer_plate())),
-                            );
-                            for (f, name) in [
-                                (TextFace::Sans, Res::string::wm_font_sans()),
-                                (TextFace::Condensed, Res::string::wm_font_condensed()),
-                                (TextFace::Serif, Res::string::wm_font_serif()),
-                                (TextFace::Mono, Res::string::wm_font_mono()),
-                            ] {
-                                let h3 = h.clone();
-                                FilterChip(
-                                    selected = f == face,
-                                    on_click = move || {
-                                        change(&h3, i, false, |l| {
-                                            if let Content::Text { face, font, .. } = &mut l.content {
-                                                *face = f;
-                                                *font = None;
-                                            }
-                                        })
-                                    },
-                                    label = move || Text(string_resource(name.clone())),
-                                );
-                            }
-                        },
-                    );
-                    ColorRow(color, {
-                        let h = history.clone();
-                        Rc::new(move |c| {
-                            change(&h, i, false, |l| {
-                                if let Content::Text { color, .. } = &mut l.content {
-                                    *color = c;
-                                }
-                            })
-                        })
-                    });
-                }
-                _ => {}
-            }
-        },
-    );
+                },
+                on_value_change_finished = Some(Rc::new(move || commit(&h2)) as Rc<dyn Fn()>),
+                label = crate::ui::slider::percent(),
+            );
+        }
+        (Setting::Color, Content::Shape { color, .. } | Content::Text { color, .. }) => ColorRow(color, {
+            let h = history.clone();
+            Rc::new(move |c| {
+                change(&h, i, false, |l| match &mut l.content {
+                    Content::Shape { color, .. } | Content::Text { color, .. } => *color = c,
+                    _ => {}
+                })
+            })
+        }),
+        (Setting::Font, Content::Text { face, .. }) => {
+            let h = history.clone();
+            Row(
+                modifier = Modifier.fill_max_width().horizontal_scroll(&remember_scroll_state()),
+                horizontal_arrangement = Arrangement::spaced_by(8.dp()),
+                content = move || {
+                    for (f, name) in FACES {
+                        let h3 = h.clone();
+                        FilterChip(
+                            selected = f == face,
+                            on_click = move || {
+                                change(&h3, i, false, |l| {
+                                    if let Content::Text { face, font, .. } = &mut l.content {
+                                        *face = f;
+                                        *font = None;
+                                    }
+                                })
+                            },
+                            label = move || Text(string_resource(name())),
+                        );
+                    }
+                },
+            );
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod setting_tests {
+    use super::*;
+
+    #[test]
+    fn a_layer_shows_only_the_settings_it_has() {
+        let text = Content::Text { text: String::new(), face: TextFace::Sans, font: None, color: 0, plate: None, bold: false };
+        assert_eq!(settings(&text), vec![Setting::Opacity, Setting::Blend, Setting::Color, Setting::Font]);
+    }
 }
 
 /// The colours, the current one ringed.
@@ -604,7 +693,7 @@ pub fn LayersPage(history: MutableState<History>, ui: LayerUi, items: Arc<[Media
                         let close = close.clone();
                         IconButton(
                             on_click = move || close(),
-                            content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
+                            content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
                         );
                         Text(title.clone(), color = Color::White, style = MaterialTheme::typography().title_large);
                     }
@@ -634,7 +723,7 @@ pub fn LayersSheet(history: MutableState<History>, ui: LayerUi, items: Arc<[Medi
         Page::Emoji => Res::string::layer_emoji(),
         _ => Res::string::signature(),
     });
-    let state = remember_modal_bottom_sheet_state(skip_partially_expanded = true);
+    let state = remember_bottom_sheet_state(SheetValue::Hidden, enabled_values = kompoz::runtime::kt::set_of([SheetValue::Hidden, SheetValue::Expanded]));
     crate::ui::glass::GlassSheet(
         close,
         sheet_state = Some(state),

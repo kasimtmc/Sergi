@@ -3,39 +3,56 @@
 //! pictures go through it; Android's sending keeps the earlier contract (`sergi_index::konrul`).
 
 use sergi_index::konrul::{KonrulStatus, Device, Transfer, TransferState};
-use serde_json::{Value, json};
+use crate::json_fields::{flag, string, unsigned};
+use kompoz::prelude::{Json, JsonArray, JsonElement, JsonObject, build_json_object};
 
 /// The API's version these calls need (`media.*`, `files.read`, `files.stream`).
 pub const API_VERSION: u32 = 5;
 
 /// A request line.
-pub fn request_line(id: u64, method: &str, params: Value) -> String {
-    json!({ "id": id, "method": method, "params": params }).to_string()
+pub fn request_line(id: u64, method: &str, params: JsonObject) -> String {
+    build_json_object(|o| {
+        o.put("id", id);
+        o.put("method", method);
+        o.put("params", params);
+    })
+    .to_string()
+}
+
+/// A request's parameters.
+pub fn params(build: impl FnOnce(&mut kompoz::prelude::JsonObjectBuilder)) -> JsonObject {
+    build_json_object(build)
 }
 
 /// An answer line's result, or its error code.
-pub fn answer(line: &str) -> Result<Value, String> {
-    let v: Value = serde_json::from_str(line.trim()).map_err(|_| "bad_answer".to_string())?;
+pub fn answer(line: &str) -> Result<JsonElement, String> {
+    let v = Json.try_parse_to_json_element(line.trim()).map_err(|_| "bad_answer".to_string())?;
     if let Some(e) = v.get("error") {
-        return Err(e.get("code").and_then(Value::as_str).unwrap_or("error").to_string());
+        return Err(string(e.get("code")).unwrap_or("error").to_string());
     }
     v.get("result").cloned().ok_or_else(|| "bad_answer".to_string())
 }
 
-fn text(v: &Value, key: &str) -> String {
-    v.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
+fn text(v: &JsonElement, key: &str) -> String {
+    string(v.get(key)).unwrap_or_default().to_string()
 }
 
-fn number(v: &Value, key: &str) -> u64 {
-    v.get(key).and_then(Value::as_u64).unwrap_or(0)
+fn number(v: &JsonElement, key: &str) -> u64 {
+    unsigned(v.get(key)).unwrap_or(0)
 }
 
-fn flag(v: &Value, key: &str) -> bool {
-    v.get(key).and_then(Value::as_bool).unwrap_or(false)
+fn yes(v: &JsonElement, key: &str) -> bool {
+    flag(v.get(key)).unwrap_or(false)
+}
+
+/// Whether `status` (or `hello`) lists `feature` among what the Konrul asked can do (`files.stream.preview`: the
+/// lighter copy of a computer's video).
+pub fn offers(status: &JsonElement, feature: &str) -> bool {
+    status.get("features").and_then(|f| f.as_array()).is_some_and(|a| a.iter().any(|f| string(Some(f)) == Some(feature)))
 }
 
 /// `status` and `devices` as Sergi's Konrul status.
-pub fn status(status: &Value, devices: &Value) -> Option<KonrulStatus> {
+pub fn status(status: &JsonElement, devices: &JsonElement) -> Option<KonrulStatus> {
     let api_version = number(status, "api_version") as u32;
     if api_version == 0 {
         return None;
@@ -46,7 +63,7 @@ pub fn status(status: &Value, devices: &Value) -> Option<KonrulStatus> {
         .map(|a| {
             a.iter()
                 .filter(|d| !text(d, "id").is_empty())
-                .map(|d| Device { id: text(d, "id"), name: text(d, "name"), platform: text(d, "platform"), online: flag(d, "online"), takes_fling: flag(d, "takes_fling") })
+                .map(|d| Device { id: text(d, "id"), name: text(d, "name"), platform: text(d, "platform"), online: yes(d, "online"), takes_fling: yes(d, "takes_fling") })
                 .collect()
         })
         .unwrap_or_default();
@@ -54,9 +71,9 @@ pub fn status(status: &Value, devices: &Value) -> Option<KonrulStatus> {
 }
 
 /// A transfer row.
-pub fn transfer(v: &Value) -> Option<Transfer> {
+pub fn transfer(v: &JsonElement) -> Option<Transfer> {
     let id = text(v, "id");
-    let state = match v.get("state")?.as_str()? {
+    let state = match string(v.get("state"))? {
         "queued" => TransferState::Queued,
         "running" => TransferState::Running,
         "done" => TransferState::Done,
@@ -80,7 +97,7 @@ pub fn transfer(v: &Value) -> Option<Transfer> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RemoteItem {
     /// As `media.list` gave it, given back to `media.thumb`.
-    pub id: Value,
+    pub id: JsonElement,
     pub name: String,
     /// The device's own path, for `files.read`, `files.stream` and `files.get`.
     pub path: String,
@@ -96,12 +113,64 @@ pub struct RemoteItem {
 impl RemoteItem {
     /// A name for files kept of it here: its id's text, safe in a file name.
     pub fn key(&self) -> String {
-        let id = match &self.id {
-            Value::String(s) => s.clone(),
-            other => other.to_string(),
+        // (one known only by its path, another app's: a hash of it, a path being long)
+        if self.id.is_null() {
+            let hash = self.path.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+            return format!("path-{hash:016x}");
+        }
+        let id = match self.id.as_primitive() {
+            Some(p) if p.is_string() => p.content(),
+            _ => self.id.to_string(),
         };
         id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
     }
+}
+
+/// A photo or video another app knows only by its path on the device (Raf's files): no id from `media.list`, so its
+/// picture is asked for by path (`files.thumb`). `size` and `duration_ms` as the app gives them (0: unknown).
+pub fn by_path(path: &str, size: u64, duration_ms: u64, video: bool) -> RemoteItem {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path).to_string();
+    RemoteItem { id: JsonElement::default(), name, path: path.to_string(), album: String::new(), size, date_ms: 0, video, width: 0, height: 0, duration_ms }
+}
+
+/// What another plyGround app asks of Sergi through Konrul (`apps.send`'s body): show a picture of another device,
+/// `{"sergi":1,"view_remote":{"device","path","type":"image"|"video","size"?,"duration_ms"?}}`; the device it is on and
+/// the item.
+pub fn view_remote(body: &str) -> Option<(String, RemoteItem)> {
+    let v = Json.try_parse_to_json_element(body.trim()).ok()?;
+    let ask = v.get("view_remote")?;
+    let (device, path) = (text(ask, "device"), text(ask, "path"));
+    if device.is_empty() || path.is_empty() {
+        return None;
+    }
+    let video = string(ask.get("type")) == Some("video");
+    Some((device, by_path(&path, number(ask, "size"), number(ask, "duration_ms"), video)))
+}
+
+/// An `apps.message` event line from Konrul asking Sergi to show a picture of another device (see [`view_remote`]).
+pub fn message_asked(line: &str) -> Option<(String, RemoteItem)> {
+    let v = Json.try_parse_to_json_element(line.trim()).ok()?;
+    if string(v.get("event")) != Some("apps.message") {
+        return None;
+    }
+    view_remote(&v.get("body")?.to_string())
+}
+
+/// Whether `key` (a device and path) was asked for to be shown within the last 10 s: Konrul may hand the same message
+/// twice (Android: its broadcast, and held for Sergi's first call); `last` remembers the one before.
+fn repeated(key: &str, now: std::time::Instant, last: &mut Option<(String, std::time::Instant)>) -> bool {
+    let again = last.as_ref().is_some_and(|(k, at)| k == key && now.duration_since(*at) < std::time::Duration::from_secs(10));
+    if !again {
+        *last = Some((key.to_string(), now));
+    }
+    again
+}
+
+/// Whether another app's ask to show `item` of `device` is a new one (not the same message come twice).
+pub fn first_ask(device: &str, item: &RemoteItem) -> bool {
+    static LAST: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    !repeated(&format!("{device}\n{}", item.path), std::time::Instant::now(), &mut last)
 }
 
 /// A page of `media.list`.
@@ -112,7 +181,7 @@ pub struct Page {
     pub items: Vec<RemoteItem>,
 }
 
-pub fn page(v: &Value) -> Option<Page> {
+pub fn page(v: &JsonElement) -> Option<Page> {
     let items = v
         .get("items")?
         .as_array()?
@@ -124,8 +193,8 @@ pub fn page(v: &Value) -> Option<Page> {
                 path: text(i, "path"),
                 album: text(i, "album"),
                 size: number(i, "size"),
-                date_ms: i.get("date").and_then(Value::as_i64).unwrap_or(0),
-                video: flag(i, "video"),
+                date_ms: crate::json_fields::signed(i.get("date")).unwrap_or(0),
+                video: yes(i, "video"),
                 width: number(i, "width") as u32,
                 height: number(i, "height") as u32,
                 duration_ms: number(i, "duration"),
@@ -142,8 +211,8 @@ pub fn next_offset(p: &Page) -> Option<usize> {
 }
 
 /// A base64 field's bytes (`media.thumb`'s `image`, `files.read`'s `data`).
-pub fn base64(v: &Value, key: &str) -> Option<Vec<u8>> {
-    decode64(v.get(key)?.as_str()?)
+pub fn base64(v: &JsonElement, key: &str) -> Option<Vec<u8>> {
+    decode64(string(v.get(key))?)
 }
 
 fn decode64(s: &str) -> Option<Vec<u8>> {
@@ -177,7 +246,7 @@ fn decode64(s: &str) -> Option<Vec<u8>> {
 // ---- the connection ----
 
 /// One request, its answer (on a worker thread: an answer from another device may take 20 s).
-pub fn call(method: &str, params: Value) -> Result<Value, String> {
+pub fn call(method: &str, params: JsonObject) -> Result<JsonElement, String> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let line = request_line(NEXT.fetch_add(1, Ordering::Relaxed), method, params);
@@ -203,12 +272,61 @@ pub fn socket_call(line: &str) -> Option<String> {
         if is_answer(&back) {
             return Some(back);
         }
+        // (another app's message kept for Sergi by Konrul comes with its first request after Konrul started it)
+        if let Some(x) = message_asked(&back).filter(|(d, i)| first_ask(d, i)) {
+            asked().set(Some(x));
+        }
     }
+}
+
+/// What another app asked Sergi to show through Konrul on a computer (Raf's picture of another device), until the UI
+/// shows it.
+pub fn asked() -> &'static kompoz::prelude::MutableState<Option<(String, RemoteItem)>> {
+    static ASKED: std::sync::OnceLock<kompoz::prelude::MutableState<Option<(String, RemoteItem)>>> = std::sync::OnceLock::new();
+    ASKED.get_or_init(|| kompoz::prelude::mutable_state_of(None))
+}
+
+/// On a computer: a connection to Konrul kept open while Sergi runs, for another app's messages (`apps.message`
+/// comes on every connection Sergi has); opened again a few seconds after it closes (Konrul not running, restarted).
+/// Android: its messages come through its receiver; one Konrul couldn't hand over as Sergi was closed (the phone's
+/// system didn't start Sergi for its broadcast) Konrul keeps 15 s for Sergi's first call, read here from `events`.
+#[cfg(not(all(unix, not(target_os = "android"))))]
+pub fn listen() {
+    std::thread::spawn(|| {
+        let Ok(events) = call("events", params(|p| _ = p.put("wait_ms", 3000))) else { return };
+        for e in events.as_array().map(|a| a.to_vec()).unwrap_or_default() {
+            if let Some(x) = message_asked(&e.to_string()).filter(|(d, i)| first_ask(d, i)) {
+                asked().set(Some(x));
+            }
+        }
+    });
+}
+
+#[cfg(all(unix, not(target_os = "android")))]
+pub fn listen() {
+    use std::io::{BufRead, BufReader, Write};
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        std::thread::spawn(|| loop {
+            if let Ok(mut s) = std::os::unix::net::UnixStream::connect(socket_path()) {
+                let hello = request_line(0, "status", params(|_| {}));
+                if s.write_all(hello.as_bytes()).and_then(|_| s.write_all(b"\n")).is_ok() {
+                    for line in BufReader::new(s).lines() {
+                        let Ok(line) = line else { break };
+                        if let Some(x) = message_asked(&line).filter(|(d, i)| first_ask(d, i)) {
+                            asked().set(Some(x));
+                        }
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        });
+    });
 }
 
 /// A line that answers a request (not an event).
 pub fn is_answer(line: &str) -> bool {
-    serde_json::from_str::<Value>(line.trim()).is_ok_and(|v| v.get("id").is_some())
+    Json.try_parse_to_json_element(line.trim()).is_ok_and(|v| v.get("id").is_some())
 }
 
 /// Where Konrul's socket is on Linux.
@@ -229,8 +347,8 @@ unsafe fn libc_getuid() -> u32 {
 
 /// Konrul's status through the API.
 pub fn read_status() -> Option<KonrulStatus> {
-    let s = call("status", json!({})).ok()?;
-    let d = call("devices", json!({})).ok()?;
+    let s = call("status", params(|_| {})).ok()?;
+    let d = call("devices", params(|_| {})).ok()?;
     status(&s, &d)
 }
 
@@ -238,60 +356,74 @@ pub fn read_status() -> Option<KonrulStatus> {
 mod tests {
     use super::*;
 
+    fn json(text: &str) -> JsonElement {
+        Json.parse_to_json_element(text)
+    }
+
     #[test]
     fn a_request_is_one_json_line() {
-        let l = request_line(7, "media.list", json!({ "device": "d1", "offset": 0 }));
+        let l = request_line(7, "media.list", params(|p| {
+            p.put("device", "d1");
+            p.put("offset", 0);
+        }));
         assert!(!l.contains('\n'));
-        let v: Value = serde_json::from_str(&l).unwrap();
-        assert_eq!(v["id"], 7);
-        assert_eq!(v["method"], "media.list");
-        assert_eq!(v["params"]["device"], "d1");
+        assert_eq!(l, r#"{"id":7,"method":"media.list","params":{"device":"d1","offset":0}}"#);
     }
 
     #[test]
     fn answers_give_their_result_or_their_code() {
-        assert_eq!(answer(r#"{"id":1,"result":{"x":2}}"#), Ok(json!({ "x": 2 })));
+        assert_eq!(answer(r#"{"id":1,"result":{"x":2}}"#), Ok(json(r#"{"x":2}"#)));
         assert_eq!(answer(r#"{"id":1,"error":{"code":"not_shared"}}"#), Err("not_shared".into()));
         assert_eq!(answer("nonsense"), Err("bad_answer".into()));
     }
 
     #[test]
+    fn what_konrul_can_do_is_read_by_name() {
+        let s = json(r#"{ "api_version": 6, "features": ["apps.relay", "files.stream.preview"] }"#);
+        assert!(offers(&s, "files.stream.preview"));
+        assert!(!offers(&s, "files.search"));
+        // (an older Konrul lists none)
+        assert!(!offers(&json(r#"{ "api_version": 5 }"#), "files.stream.preview"));
+    }
+
+    #[test]
     fn status_and_devices() {
         let s = status(
-            &json!({ "api_version": 5, "ready": true, "device_id": "me", "name": "pc", "platform": "linux", "fling_target": "" }),
-            &json!([{ "id": "p1", "name": "Phone", "platform": "android", "online": true, "takes_fling": false }]),
+            &json(r#"{ "api_version": 5, "ready": true, "device_id": "me", "name": "pc", "platform": "linux", "fling_target": "" }"#),
+            &json(r#"[{ "id": "p1", "name": "Phone", "platform": "android", "online": true, "takes_fling": false }]"#),
         )
         .unwrap();
         assert_eq!(s.api_version, 5);
         assert_eq!(s.fling_target, None);
         assert_eq!(s.devices.len(), 1);
         assert!(s.devices[0].online && s.devices[0].is_phone());
-        assert_eq!(status(&json!({}), &json!([])), None);
+        assert_eq!(status(&json("{}"), &json("[]")), None);
     }
 
     #[test]
     fn a_transfer_row() {
-        let t = transfer(&json!({
+        let t = transfer(&json(r#"{
             "id": "t1", "device_id": "p1", "name": "a.jpg", "files_done": 1, "files_total": 2,
             "bytes_done": 50, "bytes_total": 100, "state": "running", "error": "", "direction": "outgoing", "origin": "api"
-        }))
+        }"#))
         .unwrap();
         assert_eq!((t.id.as_str(), t.files_total, t.state, t.error.as_deref()), ("t1", 2, TransferState::Running, None));
         assert_eq!(t.fraction(), Some(0.5));
-        assert!(transfer(&json!({ "id": "t1", "state": "odd" })).is_none());
+        assert!(transfer(&json(r#"{ "id": "t1", "state": "odd" }"#)).is_none());
     }
 
     #[test]
     fn a_page_of_pictures_and_the_next_one() {
-        let p = page(&json!({ "offset": 0, "total": 121, "items": [
-            { "id": 42, "name": "a.jpg", "path": "/sdcard/DCIM/a.jpg", "album": "Camera", "size": 10, "date": 1700000000000i64,
+        let p = page(&json(r#"{ "offset": 0, "total": 121, "items": [
+            { "id": 42, "name": "a.jpg", "path": "/sdcard/DCIM/a.jpg", "album": "Camera", "size": 10, "date": 1700000000000,
               "video": false, "width": 4000, "height": 3000, "duration": 0 },
             { "id": "v/7", "name": "b.mp4", "path": "/home/k/Videos/b.mp4", "album": "Videos", "size": 20, "date": 1,
               "video": true, "width": 0, "height": 0, "duration": 0 }
-        ]}))
+        ]}"#))
         .unwrap();
         assert_eq!(p.items.len(), 2);
-        assert_eq!(p.items[0].id, json!(42));
+        assert_eq!(p.items[0].id, json("42"));
+        assert_eq!(p.items[0].date_ms, 1_700_000_000_000);
         assert_eq!(p.items[0].key(), "42");
         assert_eq!(p.items[1].key(), "v_7");
         assert!(p.items[1].video);
@@ -308,10 +440,68 @@ mod tests {
 
     #[test]
     fn base64_fields() {
-        assert_eq!(base64(&json!({ "image": "aGVsbG8=" }), "image"), Some(b"hello".to_vec()));
-        assert_eq!(base64(&json!({ "data": "aGk" }), "data"), Some(b"hi".to_vec()));
-        assert_eq!(base64(&json!({ "data": "" }), "data"), Some(Vec::new()));
-        assert_eq!(base64(&json!({ "data": "@@" }), "data"), None);
+        assert_eq!(base64(&json(r#"{ "image": "aGVsbG8=" }"#), "image"), Some(b"hello".to_vec()));
+        assert_eq!(base64(&json(r#"{ "data": "aGk" }"#), "data"), Some(b"hi".to_vec()));
+        assert_eq!(base64(&json(r#"{ "data": "" }"#), "data"), Some(Vec::new()));
+        assert_eq!(base64(&json(r#"{ "data": "@@" }"#), "data"), None);
+    }
+
+    #[test]
+    fn another_app_asks_through_konrul_to_show_a_picture_of_another_device() {
+        let (device, item) = view_remote(r#"{"sergi":1,"view_remote":{"device":"75ec","path":"/home/k/a.jpg","type":"image","size":900}}"#).unwrap();
+        assert_eq!(device, "75ec");
+        assert_eq!((item.path.as_str(), item.name.as_str(), item.size, item.video), ("/home/k/a.jpg", "a.jpg", 900, false));
+        let (_, v) = view_remote(r#"{"sergi":1,"view_remote":{"device":"75ec","path":"/v/gezi.mp4","type":"video","duration_ms":64000}}"#).unwrap();
+        assert!(v.video);
+        assert_eq!((v.size, v.duration_ms), (0, 64_000));
+        // (something else, or one missing what it needs: nothing)
+        assert!(view_remote(r#"{"tini":1,"play":"x"}"#).is_none());
+        assert!(view_remote(r#"{"sergi":1,"view_remote":{"device":"75ec","type":"image"}}"#).is_none());
+        assert!(view_remote(r#"{"sergi":1,"view_remote":{"device":"","path":"/a.jpg","type":"image"}}"#).is_none());
+        assert!(view_remote("not json").is_none());
+    }
+
+    #[test]
+    fn a_message_event_from_konrul_carries_what_to_show() {
+        let line = r#"{"event":"apps.message","device":"ph1","app":"raf","body":{"sergi":1,"view_remote":{"device":"75ec","path":"/a/b.png","type":"image"}}}"#;
+        let (device, item) = message_asked(line).unwrap();
+        assert_eq!((device.as_str(), item.name.as_str()), ("75ec", "b.png"));
+        // (another event, an answer, another app's message: nothing)
+        assert!(message_asked(r#"{"event":"devices","devices":[]}"#).is_none());
+        assert!(message_asked(r#"{"id":3,"result":{}}"#).is_none());
+        assert!(message_asked(r#"{"event":"apps.message","device":"ph1","app":"raf","body":{"tini":1,"play":"x"}}"#).is_none());
+    }
+
+    #[test]
+    fn the_same_picture_asked_for_twice_at_once_is_shown_once() {
+        let t = std::time::Instant::now();
+        let s = std::time::Duration::from_secs(1);
+        let mut last = None;
+        assert!(!repeated("pc/a.jpg", t, &mut last));
+        assert!(repeated("pc/a.jpg", t + 3 * s, &mut last));
+        assert!(!repeated("pc/b.jpg", t + 4 * s, &mut last));
+        // (asked for again later: shown again)
+        assert!(!repeated("pc/b.jpg", t + 30 * s, &mut last));
+    }
+
+    #[test]
+    fn a_picture_known_only_by_its_path_is_named_and_kept_by_it() {
+        let a = by_path("/home/k/Resimler/Tatil 2026/deniz.jpg", 4_000_000, 0, false);
+        assert_eq!(a.name, "deniz.jpg");
+        assert_eq!(a.path, "/home/k/Resimler/Tatil 2026/deniz.jpg");
+        assert_eq!(a.size, 4_000_000);
+        assert!(!a.video);
+        // (its files in the cache: a name of its own, safe and short, whatever the path)
+        let key = a.key();
+        assert!(!key.is_empty() && key.len() <= 40, "{key}");
+        assert!(key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'), "{key}");
+        assert_eq!(by_path("/home/k/Resimler/Tatil 2026/deniz.jpg", 1, 0, false).key(), key);
+        assert_ne!(by_path("/home/k/Resimler/Tatil 2026/kum.jpg", 1, 0, false).key(), key);
+        assert_ne!(by_path(&format!("/{}", "a/".repeat(200)), 1, 0, false).key(), key);
+        let v = by_path("C:\\Videolar\\gezi.mp4", 0, 64_000, true);
+        assert_eq!(v.name, "gezi.mp4");
+        assert_eq!(v.duration_ms, 64_000);
+        assert!(v.video);
     }
 }
 
@@ -324,7 +514,11 @@ pub fn sent() -> &'static kompoz::prelude::MutableState<Option<String>> {
 /// Sends files to a device (`None`: Konrul's own choice), in the background.
 pub fn send(paths: Vec<String>, device: Option<String>) {
     std::thread::spawn(move || {
-        if let Ok(r) = call("send", json!({ "device": device.unwrap_or_default(), "paths": paths })) {
+        let p = params(|p| {
+            p.put("device", device.unwrap_or_default());
+            p.put("paths", JsonArray::new(paths));
+        });
+        if let Ok(r) = call("send", p) {
             let id = text(&r, "transfer_id");
             if !id.is_empty() {
                 sent().set(Some(id));
@@ -335,5 +529,5 @@ pub fn send(paths: Vec<String>, device: Option<String>) {
 
 /// A transfer's row, from `transfers`.
 pub fn read_transfer(id: &str) -> Option<Transfer> {
-    call("transfers", json!({})).ok()?.as_array()?.iter().filter_map(transfer).find(|t| t.id == id)
+    call("transfers", params(|_| {})).ok()?.as_array()?.iter().filter_map(transfer).find(|t| t.id == id)
 }

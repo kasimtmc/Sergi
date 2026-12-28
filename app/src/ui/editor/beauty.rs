@@ -236,14 +236,14 @@ fn touch_name(t: Touch) -> StringResource {
 
 fn touch_icon(t: Touch) -> (ImageVector, Color) {
     match t {
-        Touch::Smooth => (Icons::Filled::FaceRetouchingNatural(), tint::PINK),
-        Touch::Brighten => (Icons::Filled::Brightness5(), tint::YELLOW),
-        Touch::Warm => (Icons::Filled::WbSunny(), tint::ORANGE),
-        Touch::Slim => (Icons::Filled::Compress(), tint::CYAN),
-        Touch::Eyes => (Icons::Filled::RemoveRedEye(), tint::BLUE),
-        Touch::Nose => (Icons::Filled::Spa(), tint::GREEN),
-        Touch::Smile => (Icons::Filled::Mood(), tint::YELLOW),
-        Touch::Legs => (Icons::Filled::Height(), tint::PURPLE),
+        Touch::Smooth => (crate::ui::icons::FaceRetouchingNatural(), tint::PINK),
+        Touch::Brighten => (crate::ui::icons::Brightness5(), tint::YELLOW),
+        Touch::Warm => (crate::ui::icons::WbSunny(), tint::ORANGE),
+        Touch::Slim => (crate::ui::icons::Compress(), tint::CYAN),
+        Touch::Eyes => (crate::ui::icons::RemoveRedEye(), tint::BLUE),
+        Touch::Nose => (crate::ui::icons::Spa(), tint::GREEN),
+        Touch::Smile => (crate::ui::icons::Mood(), tint::YELLOW),
+        Touch::Legs => (crate::ui::icons::Height(), tint::PURPLE),
     }
 }
 
@@ -292,25 +292,28 @@ fn Sliders(history: MutableState<History>, ui: BeautyUi, touches: Vec<Touch>) {
     Column(
         modifier = Modifier.fill_max_width().padding_hv(16.dp(), 0.dp()),
         content = move || {
+            // (one line: the name, the slider with its value on its thumb)
+            let (h1, h2, u1, u2) = (history.clone(), history.clone(), ui.clone(), ui.clone());
             Row(
                 modifier = Modifier.fill_max_width(),
                 vertical_alignment = Alignment::CenterVertically,
                 content = move || {
-                    Text(string_resource(touch_name(chosen)), color = Color::White, modifier = Modifier.weight(1.0));
-                    Text(format!("{:.0}", value * 100.0), color = Color::White);
+                    Text(string_resource(touch_name(chosen)), color = Color::White, modifier = Modifier.width(88.dp()), max_lines = 1);
+                    let (h1, h2, u1, u2) = (h1.clone(), h2.clone(), u1.clone(), u2.clone());
+                    ValueSlider(
+                        value,
+                        on_value_change = move |v: f32| set(&h1, &u1, chosen, v, true),
+                        value_range = 0.0..=1.0,
+                        on_value_change_finished = Some(Rc::new(move || {
+                            let mut h = h2.get();
+                            h.commit_live();
+                            h2.set(h);
+                            let _ = &u2;
+                        })),
+                        modifier = Modifier.weight(1.0),
+                        label = crate::ui::slider::percent(),
+                    );
                 },
-            );
-            let (h1, h2, u1, u2) = (history.clone(), history.clone(), ui.clone(), ui.clone());
-            ValueSlider(
-                value,
-                on_value_change = move |v: f32| set(&h1, &u1, chosen, v, true),
-                value_range = 0.0..=1.0,
-                on_value_change_finished = Some(Rc::new(move || {
-                    let mut h = h2.get();
-                    h.commit_live();
-                    h2.set(h);
-                    let _ = &u2;
-                })),
             );
             let (touches, ui, history) = (touches.clone(), ui.clone(), history.clone());
             TileRow(Rc::new(move |row: &mut LazyListScope| {
@@ -440,8 +443,8 @@ fn BodyTools(history: MutableState<History>, ui: BeautyUi) {
             let (ui, pushes, legs) = (ui.clone(), !shown.pushes.is_empty(), shown.legs > 0.0);
             TileRow(Rc::new(move |row: &mut LazyListScope| {
                 for (t, name, icon, color, marked) in [
-                    (BodyTool::Shape, Res::string::beauty_shape(), Icons::Filled::PanTool(), tint::TEAL, pushes),
-                    (BodyTool::Legs, Res::string::beauty_legs(), Icons::Filled::Height(), tint::PURPLE, legs),
+                    (BodyTool::Shape, Res::string::beauty_shape(), crate::ui::icons::PanTool(), tint::TEAL, pushes),
+                    (BodyTool::Legs, Res::string::beauty_legs(), crate::ui::icons::Height(), tint::PURPLE, legs),
                 ] {
                     let ui = ui.clone();
                     row.item(content = move || {

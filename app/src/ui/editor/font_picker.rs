@@ -75,20 +75,19 @@ pub fn FontPicker(chosen: Option<String>, on_pick: Rc<dyn Fn(String)>, on_back: 
                         let back = back.clone();
                         IconButton(
                             on_click = move || back(),
-                            content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
+                            content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back())), tint = Color::White),
                         );
                         Text(string_resource(Res::string::wm_google_fonts()), color = Color::White, style = MaterialTheme::typography().title_large);
                     }
                 },
             );
             let q = query.clone();
-            StringOutlinedTextField(
+            crate::ui::field::Field(
                 q.get(),
-                move |v: String| q.set(v),
+                Rc::new(move |v: String| q.set(v)),
+                crate::ui::field::Around { placeholder: Some(string_resource(Res::string::gf_search())), search: true, ..Default::default() },
+                true,
                 modifier = Modifier.fill_max_width().padding_hv(16.dp(), 4.dp()),
-                placeholder = Some(Rc::new(|| Text(string_resource(Res::string::gf_search()))) as Rc<dyn Fn()>),
-                leading_icon = Some(Rc::new(|| VectorIcon(Icons::Filled::Search(), None)) as Rc<dyn Fn()>),
-                single_line = true,
             );
             let sh = show.clone();
             Row(
@@ -187,10 +186,10 @@ fn FamilyRow(family: Family, chosen: bool, on_pick: Rc<dyn Fn(String)>, waiting:
             );
             match install {
                 Install::Busy => IndeterminateCircularProgressIndicator(modifier = Modifier.size(24.dp())),
-                Install::Done if chosen => VectorIcon(Icons::Filled::CheckCircle(), None, tint = super::tiles::ACCENT),
-                Install::Done => VectorIcon(Icons::Filled::Check(), None, tint = Color::White.copy(alpha = 0.7)),
-                Install::Failed => VectorIcon(Icons::Filled::ErrorOutline(), None, tint = MaterialTheme::color_scheme().error),
-                Install::No => VectorIcon(Icons::Filled::Download(), Some(string_resource(Res::string::gf_download())), tint = Color::White.copy(alpha = 0.7)),
+                Install::Done if chosen => VectorIcon(crate::ui::icons::CheckCircle(), None, tint = super::tiles::ACCENT),
+                Install::Done => VectorIcon(crate::ui::icons::Check(), None, tint = Color::White.copy(alpha = 0.7)),
+                Install::Failed => VectorIcon(crate::ui::icons::ErrorOutline(), None, tint = MaterialTheme::color_scheme().error),
+                Install::No => VectorIcon(crate::ui::icons::Download(), Some(string_resource(Res::string::gf_download())), tint = Color::White.copy(alpha = 0.7)),
             }
         },
     );

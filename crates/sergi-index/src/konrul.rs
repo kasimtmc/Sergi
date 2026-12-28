@@ -1,6 +1,5 @@
-//! What Sergi knows of Konrul (docs/konrul-contract.md): the status and the paired devices (computers and, since API 4, phones), as the Kotlin
-//! side reads them from Konrul's provider, in rows: the first `api_version\tfling_target\t` (empty when none), then
-//! one `id\tname\tplatform\tonline\ttakes_fling` per device. No rows: Konrul isn't there (or can't be read).
+//! What Sergi knows of Konrul (docs/konrul-contract.md): the status and the paired devices (computers and, since API
+//! 4, phones), and a send's progress, as Sergi reads them through Konrul's API.
 
 /// The contract's version Sergi speaks.
 pub const API_VERSION: u32 = 1;
@@ -26,30 +25,6 @@ pub struct KonrulStatus {
     pub api_version: u32,
     pub fling_target: Option<String>,
     pub devices: Vec<Device>,
-}
-
-/// Konrul's status, or `None` if it isn't there or speaks an older contract.
-pub fn parse_status(text: &str) -> Option<KonrulStatus> {
-    let mut lines = text.lines();
-    let head: Vec<&str> = lines.next()?.split('\t').collect();
-    let api_version: u32 = head.first()?.parse().ok()?;
-    if api_version < API_VERSION {
-        return None;
-    }
-    let fling_target = head.get(1).map(|s| s.trim()).filter(|s| !s.is_empty()).map(String::from);
-    let devices = lines
-        .filter_map(|l| {
-            let f: Vec<&str> = l.split('\t').collect();
-            (f.len() == 5 && !f[0].is_empty()).then(|| Device {
-                id: f[0].into(),
-                name: f[1].into(),
-                platform: f[2].into(),
-                online: f[3] == "1",
-                takes_fling: f[4] == "1",
-            })
-        })
-        .collect();
-    Some(KonrulStatus { api_version, fling_target, devices })
 }
 
 /// What "Send to device" does.
@@ -107,8 +82,7 @@ pub enum TransferState {
     Cancelled,
 }
 
-/// A send's progress, as the Kotlin side reads Konrul's `/transfers/<id>` row:
-/// `id\tname\tfiles_done\tfiles_total\tbytes_done\tbytes_total\tstate\terror`.
+/// A send's progress, as Konrul's API tells it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Transfer {
     pub id: String,
@@ -135,30 +109,4 @@ impl Transfer {
     pub fn is_finished(&self) -> bool {
         matches!(self.state, TransferState::Done | TransferState::Failed | TransferState::Cancelled)
     }
-}
-
-pub fn parse_transfer(text: &str) -> Option<Transfer> {
-    let line = text.lines().next()?;
-    let f: Vec<&str> = line.split('\t').collect();
-    if f.len() < 7 || f[0].is_empty() {
-        return None;
-    }
-    let state = match f[6] {
-        "queued" => TransferState::Queued,
-        "running" => TransferState::Running,
-        "done" => TransferState::Done,
-        "failed" => TransferState::Failed,
-        "cancelled" => TransferState::Cancelled,
-        _ => return None,
-    };
-    Some(Transfer {
-        id: f[0].into(),
-        name: f[1].into(),
-        files_done: f[2].parse().ok()?,
-        files_total: f[3].parse().ok()?,
-        bytes_done: f[4].parse().ok()?,
-        bytes_total: f[5].parse().ok()?,
-        state,
-        error: f.get(7).map(|s| s.trim()).filter(|s| !s.is_empty()).map(String::from),
-    })
 }

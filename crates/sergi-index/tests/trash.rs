@@ -1,4 +1,4 @@
-use sergi_index::trash::{KEEP_MS, Place, TrashMode, list, place_for, purge, put, restore};
+use sergi_index::trash::{Disk, KEEP_MS, Place, TrashMode, list, place_for, purge, put, restore, trash_of};
 use std::path::{Path, PathBuf};
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -86,8 +86,57 @@ fn other_device_asks() {
     let (file, trash) = (base.join("P/a.jpg"), base.join("data/trash"));
     put_file(&file, "a");
     std::fs::create_dir_all(base.join("data")).unwrap();
-    assert_eq!(place_for(&file, &trash, TrashMode::PerDisk), Place::Into(trash.clone()));
-    assert_eq!(place_for(&file, &trash, TrashMode::OneOnHome), Place::Into(trash.clone()));
-    // (procfs is another device than the temp folder's)
-    assert_eq!(place_for(Path::new("/proc/self/status"), &trash, TrashMode::PerDisk), Place::AskDelete);
+    assert_eq!(place_for(&file, &trash, TrashMode::PerDisk, None), Place::Into(trash.clone()));
+    assert_eq!(place_for(&file, &trash, TrashMode::OneOnHome, None), Place::Into(trash.clone()));
+    // (procfs is another device than the temp folder's, of no disk Sergi knows)
+    assert_eq!(place_for(Path::new("/proc/self/status"), &trash, TrashMode::PerDisk, None), Place::AskDelete);
+}
+
+#[test]
+fn another_internal_disk_has_its_own_trash_or_sends_to_sergis() {
+    let base = temp_dir("internal");
+    let trash = base.join("data/trash");
+    std::fs::create_dir_all(base.join("data")).unwrap();
+    let file = Path::new("/proc/self/status");
+    let disk = Disk { mount: PathBuf::from("/proc"), internal: true };
+    assert_eq!(place_for(file, &trash, TrashMode::PerDisk, Some(&disk)), Place::Into(PathBuf::from("/proc/.sergi-trash")));
+    assert_eq!(place_for(file, &trash, TrashMode::OneOnHome, Some(&disk)), Place::Into(trash.clone()));
+    // (a USB disk's, a network share's: deleted for good, after asking)
+    let usb = Disk { mount: PathBuf::from("/proc"), internal: false };
+    assert_eq!(place_for(file, &trash, TrashMode::PerDisk, Some(&usb)), Place::AskDelete);
+    assert_eq!(place_for(file, &trash, TrashMode::OneOnHome, Some(&usb)), Place::AskDelete);
+}
+
+#[test]
+fn a_trashed_file_knows_its_trash() {
+    let base = temp_dir("trash-of");
+    let (file, trash) = (base.join("P/a.jpg"), base.join("disk/.sergi-trash"));
+    put_file(&file, "a");
+    let moved = put(&file, &trash, 1).unwrap();
+    assert_eq!(trash_of(&moved), Some(trash.clone()));
+    assert_eq!(restore(&moved, &trash_of(&moved).unwrap(), &base.join("fallback")).unwrap(), file);
+}
+
+/// One trash for every internal disk: a file of another disk is copied into it, and back.
+#[test]
+fn a_file_of_another_disk_goes_into_sergis_trash_and_back() {
+    // (the build's own folder, beside the temp folder: another file system where /tmp is a tmpfs)
+    let other = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("sergi-trash-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&other);
+    let base = temp_dir("across");
+    use std::os::unix::fs::MetadataExt;
+    std::fs::create_dir_all(&other).unwrap();
+    if std::fs::metadata(&other).unwrap().dev() == std::fs::metadata(&base).unwrap().dev() {
+        eprintln!("skipped: the temp folder and the build's are on one disk");
+        return;
+    }
+    let (file, trash) = (other.join("P/a.jpg"), base.join("trash"));
+    put_file(&file, "across");
+    let moved = put(&file, &trash, 1).unwrap();
+    assert!(!file.exists());
+    assert_eq!(std::fs::read_to_string(&moved).unwrap(), "across");
+    assert_eq!(list(&trash).len(), 1);
+    assert_eq!(restore(&moved, &trash, &base.join("fallback")).unwrap(), file);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "across");
+    let _ = std::fs::remove_dir_all(&other);
 }

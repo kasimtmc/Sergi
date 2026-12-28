@@ -85,5 +85,15 @@
             android:authorities="com.plyg.sergi.airlink"
             android:exported="true"
             android:permission="com.plyg.permission.AIRLINK_API" />
+        <!-- Another plyGround app's message through Konrul (apps.send with open): Raf's photo or video of another
+             device to show. -->
+        <receiver
+            android:name=".AppMessageReceiver"
+            android:exported="true"
+            android:permission="com.plyg.permission.AIRLINK_API">
+            <intent-filter>
+                <action android:name="com.plyg.airlink.action.APP_MESSAGE" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

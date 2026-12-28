@@ -18,6 +18,8 @@ pub fn Root() {
     crate::perf::started();
     let version = remember(|| mutable_state_of(0u64));
     let library = remember(|| mutable_state_of(Library::default()));
+    platform::LibraryWatch();
+    platform::SecondLaunches();
     DisposableEffect((), || {
         platform::set_on_media_changed(move || version.set(version.get() + 1));
         crate::thumbs::trim_cache();
@@ -109,30 +111,90 @@ pub fn Root() {
     let playing = remember(|| mutable_state_of(None::<(String, String)>));
     // A photo open in the editor.
     let editing = editing_state().clone();
-    // A photo another app opened that isn't in the library.
-    let opened_file = remember(|| mutable_state_of(None::<std::path::PathBuf>));
+    // The photos another app opened that aren't in the library (one, or several to page through).
+    let opened_file = remember(|| mutable_state_of(None::<Arc<[std::path::PathBuf]>>));
+    // (the photo on its way couldn't be read)
+    let opened_failed = remember(|| mutable_state_of(false));
+    // Another device's photo or video another app asked for (Raf's, by its path there).
+    let remote_one = remember(|| mutable_state_of(None::<(String, crate::konrul::RemoteItem)>));
+    let remote = remote_one.clone();
+    let items_now = library.clone();
     DisposableEffect((), || {
+        // (files that are all the library's open in its viewer, with what it offers; else on their own)
+        let (viewing_files, opened, failed) = (viewing.clone(), opened_file.clone(), opened_failed.clone());
+        let (opened2, failed2) = (opened.clone(), failed.clone());
+        let show_files = move |paths: Vec<std::path::PathBuf>| {
+            failed.set(false);
+            let items = items_now.get().items.clone();
+            let ids: Option<Vec<i64>> =
+                paths.iter().map(|p| items.iter().find(|i| !i.trashed && std::path::Path::new(&i.path) == p).map(|i| i.id)).collect();
+            match ids {
+                Some(ids) if !ids.is_empty() => viewing_files.set(Some((Arc::from(ids), 0))),
+                _ => opened.set(Some(Arc::from(paths))),
+            }
+        };
         // (another app's open comes to the front: a player or an editor open over the rest closes, else the new
         // screen would be under it, and back would close it first)
         platform::set_on_open(move |request| {
             editing.set(None);
             crate::ui::collage::close();
             crate::vault::leave();
+            // (a video comes from it too: it goes as the player takes it)
+            if !matches!(request, OpenRequest::Video { .. }) {
+                remote.set(None);
+            }
             match request {
+                OpenRequest::Remote { device, item } => {
+                    playing.set(None);
+                    viewing.set(None);
+                    opened2.set(None);
+                    remote.set(Some((device, item)));
+                }
                 OpenRequest::Media(id) => {
                     playing.set(None);
                     viewing.set(Some((Arc::from(vec![id]), 0)))
                 }
                 OpenRequest::File { path, .. } => {
                     playing.set(None);
-                    opened_file.set(Some(path))
+                    show_files(vec![path])
+                }
+                OpenRequest::Files(paths) => {
+                    playing.set(None);
+                    show_files(paths)
                 }
                 OpenRequest::Video { source, title } => playing.set(Some((source, title))),
+                // (over what was open: the photo before isn't shown while the next comes)
+                OpenRequest::Coming => {
+                    playing.set(None);
+                    viewing.set(None);
+                    failed2.set(false);
+                    opened2.set(Some(Arc::from(Vec::new())));
+                }
+                // (only the last photo asked for is told about; it may come before its Coming did, Sergi just started)
+                OpenRequest::Failed => {
+                    playing.set(None);
+                    viewing.set(None);
+                    failed2.set(true);
+                    opened2.set(Some(Arc::from(Vec::new())));
+                }
             }
         });
-        on_dispose(|| {})
+        // (Android: the activity closed, the process stays: a request coming meanwhile waits for the next screen's)
+        on_dispose(platform::clear_on_open)
     });
-    BackHandler(enabled = opened_file.get().is_some(), on_back = || opened_file.set(None));
+    BackHandler(enabled = opened_file.get().is_some(), on_back = || closed(&opened_file));
+    BackHandler(enabled = remote_one.get().is_some(), on_back = || closed(&remote_one));
+    // another app's picture of another device asked for through Konrul (a computer's connection; on Android one Konrul
+    // kept while Sergi was closed, its receiver bringing the others): shown here, on the UI's thread
+    let asked = crate::konrul::asked().get();
+    LaunchedEffect(asked.as_ref().map(|(d, i)| (d.clone(), i.path.clone())), async move {
+        if let Some((device, item)) = asked {
+            crate::konrul::asked().set(None);
+            platform::open_from_outside(OpenRequest::Remote { device, item });
+        }
+    });
+    LaunchedEffect((), async { crate::konrul::listen() });
+    crate::ui::remote::RemoteReopen();
     let lib = library.get();
     // the library in two: the screens', and the hidden albums' area's (each with its own trash)
     let crate::settings::Settings { hidden, locked, .. } = crate::settings::get();
@@ -192,9 +254,9 @@ pub fn Root() {
         }
     });
     // The player and the editor open over the rest, which stays as it was (the grid's place, the viewer's page).
-    if let Some(path) = opened_file.get() {
+    if let Some(paths) = opened_file.get() {
         let close = opened_file.clone();
-        SingleViewer(path, Rc::new(move || close.set(None)));
+        SingleViewer(paths, opened_failed.get(), Rc::new(move || closed(&close)));
     } else if lib.loaded && lib.permission == Permission::None {
         PermissionScreen();
     } else {
@@ -229,7 +291,7 @@ pub fn Root() {
                 Library { items: whole.clone(), ..lib.clone() },
                 ids,
                 at,
-                Rc::new(move || close.set(None)),
+                Rc::new(move || closed(&close)),
                 Rc::new(move |item: sergi_index::MediaItem| {
                     let name = item.path.rsplit('/').next().unwrap_or_default().to_string();
                     let source = if crate::safe::is_sealed(&item) { crate::safe::play(&item) } else { Some(item.path.clone()) };
@@ -261,6 +323,14 @@ pub fn Root() {
     if let Some((device, name)) = crate::ui::remote::opened() {
         Over(Rc::new(move || crate::ui::remote::RemoteScreen(device.clone(), name.clone())));
     }
+    // another device's photo or video another app asked for: over the grid of another device's photos too
+    if let Some((device, item)) = remote_one.get() {
+        let (close, handed) = (remote_one.clone(), remote_one.clone());
+        Over(Rc::new(move || {
+            let (close, handed) = (close.clone(), handed.clone());
+            crate::ui::remote::RemoteOne(device.clone(), item.clone(), Rc::new(move || closed(&close)), Rc::new(move || handed.set(None)));
+        }));
+    }
     if let Some((source, title)) = playing.get() {
         let close = playing.clone();
         Over(Rc::new(move || {
@@ -269,7 +339,7 @@ pub fn Root() {
             // (keyed by the video: another one gets a player of its own, its zoom, loop and volume fresh)
             key(&source, || MaterialTheme(color_scheme = crate::settings::dark_scheme(), content = || PlayerScreen(source.clone(), title.clone(), Rc::new({
                 let close = close.clone();
-                move || close.set(None)
+                move || closed(&close)
             }))));
         }));
     }
@@ -441,4 +511,13 @@ fn editing_state() -> &'static MutableState<Option<sergi_index::MediaItem>> {
 /// Opens the photo in the editor (the grid's menu).
 pub fn edit(item: sergi_index::MediaItem) {
     editing_state().set(Some(item));
+}
+
+/// A screen closed (the viewer, a file's, the player); what another app opened leaves Sergi as it closes, back to
+/// that app.
+fn closed<T: Clone + 'static>(screen: &MutableState<Option<T>>) {
+    screen.set(None);
+    if platform::close_leaves() {
+        platform::bridge().leave();
+    }
 }

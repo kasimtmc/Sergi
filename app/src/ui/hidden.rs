@@ -65,7 +65,7 @@ pub fn HiddenArea(away: Library, all: Arc<[MediaItem]>, on_open: OnOpen) {
                         let gear = gear.clone();
                         IconButton(
                             on_click = move || gear.set(Page::Main),
-                            content = || VectorIcon(Icons::Filled::Settings(), Some(string_resource(Res::string::hidden_settings()))),
+                            content = || crate::ui::tip::TipIcon(crate::ui::icons::Settings(), Some(string_resource(Res::string::hidden_settings()))),
                         );
                     }
                 },
@@ -73,7 +73,7 @@ pub fn HiddenArea(away: Library, all: Arc<[MediaItem]>, on_open: OnOpen) {
                     let back = back.clone();
                     IconButton(
                         on_click = move || back(),
-                        content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back()))),
+                        content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back()))),
                     );
                 },
             );
@@ -171,7 +171,7 @@ fn AlbumsPage(away: Library, page: MutableState<Page>) {
                     let open = Rc::new(move || page.set(Page::Grid { filter: Filter::Trash, title: title.clone() }));
                     Box(modifier = Modifier.padding_sides(top = 16.dp()), content = {
                         let trash = trash.clone();
-                        move || ListRow(Icons::Filled::Delete(), trash.clone(), Some(trashed), open.clone())
+                        move || ListRow(crate::ui::icons::Delete(), trash.clone(), Some(trashed), open.clone())
                     });
                 });
             }
@@ -499,12 +499,12 @@ fn Encrypt(files: Vec<MediaItem>, on_done: Rc<dyn Fn()>) {
                 content = || Text(string_resource(Res::string::safe_code_copy())),
             );
             let set = typed.clone();
-            StringOutlinedTextField(
+            crate::ui::field::Field(
                 typed.get(),
-                move |v: String| set.set(v),
+                Rc::new(move |v: String| set.set(v)),
+                crate::ui::field::Around { label: Some(string_resource(Res::string::safe_code_last())), ..Default::default() },
+                true,
                 modifier = Modifier.fill_max_width(),
-                label = Some(Rc::new(|| Text(string_resource(Res::string::safe_code_last()))) as Rc<dyn Fn()>),
-                single_line = true,
             );
             // (read as a whole code: the same letters may be typed several ways)
             let last = code.len().saturating_sub(5);
@@ -542,15 +542,15 @@ fn EnterCode(open: Rc<dyn Fn(&str) -> bool>) {
         content = move || {
             Text(string_resource(Res::string::safe_code_enter()));
             let (set, w) = (typed.clone(), wrong.clone());
-            StringOutlinedTextField(
+            crate::ui::field::Field(
                 typed.get(),
-                move |v: String| {
+                Rc::new(move |v: String| {
                     w.set(false);
                     set.set(v);
-                },
+                }),
+                crate::ui::field::Around { label: Some(string_resource(Res::string::safe_code())), ..Default::default() },
+                true,
                 modifier = Modifier.fill_max_width(),
-                label = Some(Rc::new(|| Text(string_resource(Res::string::safe_code()))) as Rc<dyn Fn()>),
-                single_line = true,
             );
             if wrong.get() {
                 Text(string_resource(Res::string::safe_code_wrong()), color = MaterialTheme::color_scheme().error);
@@ -627,7 +627,7 @@ pub fn LockScreen(give_up: Rc<dyn Fn()>) {
                     let give_up = give_up.clone();
                     IconButton(
                         on_click = move || give_up(),
-                        content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back()))),
+                        content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back()))),
                     );
                 },
             );
@@ -685,7 +685,7 @@ fn PhoneLock() {
         vertical_arrangement = Arrangement::spaced_by(16.dp()),
         content = move || {
             let ask = ask.clone();
-            VectorIcon(Icons::Filled::Lock(), None, modifier = Modifier.size(48.dp()));
+            VectorIcon(crate::ui::icons::Lock(), None, modifier = Modifier.size(48.dp()));
             Text(string_resource(Res::string::hidden_locked()), style = MaterialTheme::typography().title_medium);
             Button(on_click = move || ask(), content = || Text(string_resource(Res::string::hidden_unlock())));
         },
@@ -835,13 +835,13 @@ fn PinPad(title: String, info: String, is_error: bool, on_ok: Rc<dyn Fn(String)>
                                     on_click = move || press(PinKey::Erase),
                                     enabled = enabled && typed > 0,
                                     modifier = size,
-                                    content = || VectorIcon(Icons::AutoMirrored::Filled::Backspace(), Some(string_resource(Res::string::hidden_erase()))),
+                                    content = || crate::ui::tip::TipIcon(crate::ui::icons::Backspace(), Some(string_resource(Res::string::hidden_erase()))),
                                 ),
                                 '>' => FilledIconButton(
                                     on_click = move || press(PinKey::Ok),
                                     enabled = enabled && vault::PIN_LENGTH.contains(&typed),
                                     modifier = size,
-                                    content = || VectorIcon(Icons::Filled::Check(), Some(string_resource(Res::string::hidden_ok()))),
+                                    content = || crate::ui::tip::TipIcon(crate::ui::icons::Check(), Some(string_resource(Res::string::hidden_ok()))),
                                 ),
                                 digit => FilledTonalIconButton(
                                     on_click = move || press(PinKey::Digit(digit)),

@@ -4,9 +4,11 @@
 #![allow(non_snake_case)]
 
 pub mod downloads;
+pub mod dragging;
 pub mod duplicates;
 pub mod gfonts;
 pub mod konrul;
+pub mod json_fields;
 pub mod collage;
 pub mod layers;
 pub mod lock;
@@ -46,20 +48,30 @@ pub fn App() {
     let s = settings::get();
     // (once: libmpv stays as first loaded)
     player::choose_libmpv(s.system_mpv);
+    platform::warm_up();
     let dark = match s.theme {
         settings::Theme::Auto => is_system_in_dark_theme(),
         settings::Theme::Light => false,
         settings::Theme::Dark => true,
     };
     let scheme = match (s.system_colors, dark) {
-        (true, true) => wallpaper_dark_color_scheme(),
-        (true, false) => wallpaper_light_color_scheme(),
+        (true, dark) => settings::system_scheme(dark),
         (false, true) => dark_color_scheme(),
         (false, false) => light_color_scheme(),
     };
-    MaterialTheme(color_scheme = scheme, content = move || {
-        Surface(modifier = Modifier.fill_max_size(), content = move || ui::privacy::Private(std::rc::Rc::new(|| ui::root::Root())));
-    });
+    let themed = move || {
+        MaterialTheme(color_scheme = scheme.clone(), content = move || {
+            // (a veil over the desktop's frosted glass while the system blurs behind the window; opaque elsewhere)
+            let ground = ui::glass::window_veil(MaterialTheme::color_scheme().background, LocalWindowBackdrop.current().is_blurred());
+            Surface(modifier = Modifier.fill_max_size(), color = ground, content_color = Some(MaterialTheme::color_scheme().on_background), content = move || ui::privacy::Private(std::rc::Rc::new(|| ui::root::Root())));
+        });
+    };
+    // The language chosen in the settings: KompozR's texts in it, and Sergi's own resources with them (they follow
+    // its locale); the system's as the platform gave them otherwise.
+    match s.language.strings() {
+        Some(strings) => KompozitionLocalProvider(&[kompoz::ui::strings::LocalStrings.provides(strings)], themed),
+        None => themed(),
+    }
 }
 
 kompoz::android_app!(kompoz::platform::App::new(TITLE), App);

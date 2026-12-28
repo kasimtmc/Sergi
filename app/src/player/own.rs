@@ -188,6 +188,9 @@ impl Engine for Kompoz {
     fn stop(&self) {
         self.player.pause();
         self.player.stop();
+        // (let go at once: a stream read as it arrives, another device's lighter copy, keeps its connection through
+        // stop(), and Konrul goes on making it; the state isn't used after this, and disposing again is nothing)
+        self.player.dispose();
     }
 
     fn pause(&self) {

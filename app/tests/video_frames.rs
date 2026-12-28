@@ -20,7 +20,7 @@ fn a_frame_is_the_one_at_its_time_fitted_to_its_size() {
     std::fs::create_dir_all(&dir).unwrap();
     let (red, blue) = (dir.join("red.jpg"), dir.join("blue.jpg"));
     // (on the UI thread as the platform starts: Linux's engine, then the app keeps its frame decoder)
-    kompoz::platform::linux::media_player::install_media_engine();
+    kompoz::media::linux::player::install_media_engine();
     keep_frame_decoder();
 
     // on a worker, as the thumbnails are made

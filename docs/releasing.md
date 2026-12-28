@@ -9,8 +9,8 @@ a draft pre-release with every file; I check it and publish it by hand.
 | `linux` | Ubuntu 24.04 | `sergi-<v>-linux-x86_64` `.tar.gz`, `.AppImage`, `.flatpak`, `.deb`, `.rpm`, and `sergi-<v>-PKGBUILD` |
 | `release` | Ubuntu 24.04 | the draft release with the files and `SHA256SUMS` |
 
-The Linux files are made by KompozR's packager (`cargo xtask package linux`) at the tag `KOMPOZR_PACKAGER` names in
-the workflow; the app builds with the KompozR its `Cargo.toml` names. It runs on Ubuntu 24.04 because ONNX Runtime's
+The Linux files are made by KompozR's packager (`cargo xtask package linux`, which runs the `kompoz` tool KompozR pins;
+`cargo xtask tool install` installs it) at the tag `KOMPOZR_PACKAGER` names in the workflow; the app builds with the KompozR its `Cargo.toml` names. It runs on Ubuntu 24.04 because ONNX Runtime's
 prebuilt library, linked into the program, wants glibc 2.38: the packages run on glibc 2.39 and newer (Ubuntu 24.04,
 Debian 13, Fedora 40 and later, Arch); the Flatpak brings its own. libmpv isn't shipped on Linux (`mpv = false` in
 `[package.metadata.kompoz]`): it would bring FFmpeg's own HEVC and VVC decoders.
@@ -41,8 +41,11 @@ signature ([konrul-contract.md](konrul-contract.md)). The workflow takes it from
 - `ANDROID_KEYSTORE_BASE64`: `base64 -w0` of the .jks
 - `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`
 
-Without them the APK is unsigned (and the workflow warns). Locally, `SERGI_KEYSTORE` (the .jks's path),
-`SERGI_KEYSTORE_PASSWORD`, `SERGI_KEY_ALIAS` and `SERGI_KEY_PASSWORD` sign `./gradlew assembleRelease`.
+Without them the APK is unsigned (and the workflow warns). Locally, debug and release builds are signed with the
+same key: from `SERGI_KEYSTORE` (the .jks's path), `SERGI_KEYSTORE_PASSWORD`, `SERGI_KEY_ALIAS` and
+`SERGI_KEY_PASSWORD`, else from `~/.android-keys/plyground.properties` (`storeFile`, `storePassword`, `keyAlias`,
+`keyPassword`; kept on the machine, in no repository), the file every plyGround app reads. With neither, debug builds
+take Android's debug key.
 
-A release-signed APK can't update a debug build installed with `installDebug` (another key): uninstall the debug
-build first.
+An APK signed with another key can't update an installed one (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`): the installed
+one has to be uninstalled first, and its data goes with it.

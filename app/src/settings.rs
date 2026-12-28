@@ -14,6 +14,27 @@ pub enum Theme {
     Dark,
 }
 
+/// The UI's language.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Language {
+    /// The system's (what the platform tells the app).
+    System,
+    Turkish,
+    English,
+}
+
+impl Language {
+    /// KompozR's texts in the chosen language (Sergi's own resources follow their locale), or none: the system's,
+    /// as the platform gave them.
+    pub fn strings(self) -> Option<kompoz::ui::strings::Strings> {
+        match self {
+            Language::System => None,
+            Language::Turkish => Some(kompoz::ui::strings::Strings::for_language("tr")),
+            Language::English => Some(kompoz::ui::strings::Strings::for_language("en")),
+        }
+    }
+}
+
 /// What the editor's "Save" does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaveAs {
@@ -43,6 +64,7 @@ pub const SUBTITLE_SIZES: [u32; 3] = [75, 100, 140];
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub theme: Theme,
+    pub language: Language,
     /// The system's colours (made from the wallpaper), else the app's own.
     pub system_colors: bool,
     /// The app's picture among the recent apps blurred.
@@ -87,6 +109,7 @@ impl Default for Settings {
     fn default() -> Settings {
         Settings {
             theme: Theme::Auto,
+            language: Language::System,
             system_colors: true,
             blur_recents: true,
             photo_ground: true,
@@ -127,6 +150,13 @@ impl Settings {
                         "light" => Theme::Light,
                         "dark" => Theme::Dark,
                         _ => Theme::Auto,
+                    }
+                }
+                "language" => {
+                    s.language = match v {
+                        "tr" => Language::Turkish,
+                        "en" => Language::English,
+                        _ => Language::System,
                     }
                 }
                 "system_colors" => s.system_colors = v != "0",
@@ -176,6 +206,11 @@ impl Settings {
         let locked: Vec<String> = self.locked.iter().map(i64::to_string).collect();
         [
             ("theme", theme.to_string()),
+            ("language", match self.language {
+                Language::System => "system",
+                Language::Turkish => "tr",
+                Language::English => "en",
+            }.to_string()),
             ("system_colors", (self.system_colors as u8).to_string()),
             ("blur_recents", (self.blur_recents as u8).to_string()),
             ("photo_ground", (self.photo_ground as u8).to_string()),
@@ -234,10 +269,24 @@ pub fn get() -> Settings {
     state().get()
 }
 
+/// The system's colours, dark or light (what Konrul shows): the desktop's own first (Android's, made from the
+/// wallpaper; KDE's accent, which Plasma makes from the wallpaper too), else the wallpaper's as KompozR reads it,
+/// else Material's.
+pub fn system_scheme(dark: bool) -> ColorScheme {
+    match (is_dynamic_color_available(), is_wallpaper_color_available(), dark) {
+        (true, _, true) => dynamic_dark_color_scheme(),
+        (true, _, false) => dynamic_light_color_scheme(),
+        (false, true, true) => wallpaper_dark_color_scheme(),
+        (false, true, false) => wallpaper_light_color_scheme(),
+        (false, false, true) => dark_color_scheme(),
+        (false, false, false) => light_color_scheme(),
+    }
+}
+
 /// The dark scheme of the screens that are always dark (the player, the editors, the collage): the system's colours'
-/// dark one (KompozR's, made from the wallpaper) when they are on, else Material's.
+/// dark one when they are on, else Material's.
 pub fn dark_scheme() -> ColorScheme {
-    if get().system_colors { wallpaper_dark_color_scheme() } else { dark_color_scheme() }
+    if get().system_colors { system_scheme(true) } else { dark_color_scheme() }
 }
 
 /// Changes the settings, kept at once.
@@ -253,6 +302,7 @@ pub fn change(f: impl FnOnce(&mut Settings)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
 
     #[test]
     fn android_only_settings_read_as_linux_ones() {
@@ -277,6 +327,7 @@ mod tests {
             blur_recents: false,
             photo_ground: false,
             theme: Theme::Dark,
+            language: Language::English,
             system_colors: false,
             columns: 6,
             memories: false,
@@ -299,6 +350,20 @@ mod tests {
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse(&Settings::default().text()), Settings::default());
         assert_eq!(Settings::parse(""), Settings::default());
+    }
+
+    #[test]
+    fn the_language_is_the_systems_unless_one_is_chosen() {
+        assert_eq!(Settings::default().language, Language::System);
+        for language in [Language::System, Language::Turkish, Language::English] {
+            let s = Settings { language, ..Settings::default() };
+            assert_eq!(Settings::parse(&s.text()), s);
+        }
+        assert_eq!(Settings::parse("language=xx\n").language, Language::System);
+        // (the system's: what the platform gave stays; a choice: KompozR's texts in that language)
+        assert_eq!(Language::System.strings(), None);
+        assert_eq!(Language::Turkish.strings().map(|s| s.locale), Some("tr".to_string()));
+        assert_eq!(Language::English.strings().map(|s| s.locale), Some("en".to_string()));
     }
 
     #[test]

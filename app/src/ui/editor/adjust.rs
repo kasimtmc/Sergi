@@ -8,28 +8,28 @@ use crate::ui::slider::ValueSlider;
 
 pub(crate) fn icon(t: Tool) -> ImageVector {
     match t {
-        Tool::Exposure => Icons::Filled::Exposure(),
-        Tool::Contrast => Icons::Filled::Contrast(),
-        Tool::Highlights => Icons::Filled::WbSunny(),
-        Tool::Shadows => Icons::Filled::Gradient(),
-        Tool::Temperature => Icons::Filled::Thermostat(),
-        Tool::Tint => Icons::Filled::InvertColors(),
-        Tool::Saturation => Icons::Filled::Opacity(),
-        Tool::Sharpness => Icons::Filled::Details(),
-        Tool::Vignette => Icons::Filled::Vignette(),
-        Tool::Brightness => Icons::Filled::Brightness6(),
-        Tool::Lightness => Icons::Filled::LightMode(),
-        Tool::Whites => Icons::Filled::BrightnessHigh(),
-        Tool::Blacks => Icons::Filled::DarkMode(),
-        Tool::Vibrance => Icons::Filled::AutoAwesome(),
-        Tool::Posterize => Icons::Filled::FilterNone(),
-        Tool::Fade => Icons::Filled::Cloud(),
-        Tool::Clarity => Icons::Filled::Diamond(),
-        Tool::Grain => Icons::Filled::Grain(),
-        Tool::Denoise => Icons::Filled::Deblur(),
-        Tool::Sketch => Icons::Filled::Draw(),
-        Tool::Dispersion => Icons::Filled::Looks(),
-        Tool::Noise => Icons::Filled::Texture(),
+        Tool::Exposure => crate::ui::icons::Exposure(),
+        Tool::Contrast => crate::ui::icons::Contrast(),
+        Tool::Highlights => crate::ui::icons::WbSunny(),
+        Tool::Shadows => crate::ui::icons::Gradient(),
+        Tool::Temperature => crate::ui::icons::Thermostat(),
+        Tool::Tint => crate::ui::icons::InvertColors(),
+        Tool::Saturation => crate::ui::icons::Opacity(),
+        Tool::Sharpness => crate::ui::icons::Details(),
+        Tool::Vignette => crate::ui::icons::Vignette(),
+        Tool::Brightness => crate::ui::icons::Brightness6(),
+        Tool::Lightness => crate::ui::icons::LightMode(),
+        Tool::Whites => crate::ui::icons::BrightnessHigh(),
+        Tool::Blacks => crate::ui::icons::DarkMode(),
+        Tool::Vibrance => crate::ui::icons::AutoAwesome(),
+        Tool::Posterize => crate::ui::icons::FilterNone(),
+        Tool::Fade => crate::ui::icons::Cloud(),
+        Tool::Clarity => crate::ui::icons::Diamond(),
+        Tool::Grain => crate::ui::icons::Grain(),
+        Tool::Denoise => crate::ui::icons::Deblur(),
+        Tool::Sketch => crate::ui::icons::Draw(),
+        Tool::Dispersion => crate::ui::icons::Looks(),
+        Tool::Noise => crate::ui::icons::Texture(),
     }
 }
 
@@ -125,8 +125,8 @@ pub fn AdjustTools(history: MutableState<History>) {
                             let s = h.shown();
                             let (icon, name, used) = match x {
                                 Pick::Tool(t) => (icon(t), label(t), s.adjust.get(t) != 0.0),
-                                Pick::Curve => (Icons::AutoMirrored::Filled::ShowChart(), Res::string::tool_curve(), !s.curves.is_identity()),
-                                Pick::Hsl => (Icons::Filled::Palette(), Res::string::tool_hsl(), !s.hsl.is_identity()),
+                                Pick::Curve => (crate::ui::icons::ShowChart(), Res::string::tool_curve(), !s.curves.is_identity()),
+                                Pick::Hsl => (crate::ui::icons::Palette(), Res::string::tool_hsl(), !s.hsl.is_identity()),
                             };
                             let p = pick.clone();
                             super::tiles::ToolTile(
@@ -149,15 +149,16 @@ pub fn AdjustTools(history: MutableState<History>) {
 fn ToolSlider(history: MutableState<History>, t: Tool) {
     let value = history.get().shown().adjust.get(t);
     let (h1, h2) = (history.clone(), history.clone());
+    // (one line: the name, the slider with its value on its thumb)
     Row(
         modifier = Modifier.fill_max_width(),
         vertical_alignment = Alignment::CenterVertically,
         content = move || {
-            Text(string_resource(label(t)), color = Color::White, modifier = Modifier.weight(1.0));
-            Text(if t.one_way() { format!("{:.0}", value * 100.0) } else { format!("{:+.0}", value * 100.0) }, color = Color::White);
-        },
-    );
-    ValueSlider(
+            Text(string_resource(label(t)), color = Color::White, modifier = Modifier.width(88.dp()), max_lines = 1);
+            let (h1, h2) = (h1.clone(), h2.clone());
+            let shown: crate::ui::slider::Label =
+                if t.one_way() { std::rc::Rc::new(|v: f32| format!("{:.0}", v * 100.0)) } else { std::rc::Rc::new(|v: f32| format!("{:+.0}", v * 100.0)) };
+            ValueSlider(
         value,
         on_value_change = move |v| {
             let mut h = h1.get();
@@ -172,5 +173,9 @@ fn ToolSlider(history: MutableState<History>, t: Tool) {
             h.commit_live();
             h2.set(h);
         })),
+        modifier = Modifier.weight(1.0),
+        label = Some(shown),
+    );
+        },
     );
 }

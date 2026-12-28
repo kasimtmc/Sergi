@@ -23,6 +23,8 @@ pub async fn export(edit: &VideoEdit, item: &Item, frame: (f32, f32), name: &str
     let composition = composition(edit, &crate::player::own::uri_of(&item.path), frame)
         .inspect_err(|e| crate::platform::log(&format!("export: {e}")))
         .ok()?;
+    // (the cache's folder may not be there yet: a first run on Linux)
+    let _ = std::fs::create_dir_all(bridge().cache_dir());
     let out = bridge().cache_dir().join("exported-video.mp4");
     let _ = std::fs::remove_file(&out);
     let finished: Rc<Cell<Option<bool>>> = Rc::default();

@@ -75,6 +75,12 @@ apps will use them.
 delete/trash/favourite, save a copy, overwrite, share, Konrul. `android.rs` implements it with JNI calls into
 `SergiBridge.kt`; `desktop.rs` is Linux's (see [Linux](#linux)).
 
+- Konrul's local API is one JSON line each way on both: on Linux over its socket, on Android through KompozR's
+  `ContentResolver.call` to Konrul's provider (method `request`, the answer in the bundle's `response`), so its
+  status, devices and transfers come the same way everywhere. The lines are KompozR's JSON elements
+  (`kompoz-json`, kotlinx.serialization's), as is every other JSON Sergi reads (sticker packs, the font list).
+  Sending from the phone still goes through Konrul's intent, which carries the files' read grants.
+
 - MediaStore rows cross JNI as UTF-8 text, one item per line, tab-separated in `MediaItem`'s field order
   (`sergi_index::media_from_rows` skips bad lines). It's simple and fast enough for 20 000 rows.
 - A `ContentObserver` tells Rust the library changed; Rust waits 300 ms (a camera burst becomes one read) and reads
@@ -130,16 +136,25 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
   recently used out first.
 - **Home screen's glass:** the tabs float in a frosted pill at the bottom, and the top (the status bar and the
   buttons) is a frosted band the grid passes under, blurred most at the edge and less further down, as on iOS
-  (`ui/shell.rs`, KompozR's progressive blur behind it), fading out over a short fringe below the buttons. Behind
+  (`ui/shell.rs`, KompozR's progressive blur behind it), fading out over a short fringe below the buttons. On the phone, behind
   everything, on the home screen and in albums, is the newest picture of what is shown, blurred until only its colours
   are left, under a veil of the theme; a mostly white picture would wash it out, so it gives way to our own warm
   golden glow, and without pictures the theme's colours glow instead. A switch in the settings ("Background colour
-  from photos") turns the picture's colours off for good: then it is always our own ground: a photo of ours, small and
-  blurred so only its colours are left (`kompozResources/drawable/ground_*.jpg`), a dandelion's seeds on black on a
-  dark theme, seed heads in autumn on a light one. The viewer has the same ground, from the photo on screen (a file
+  from photos") turns the picture's colours off for good: then it is always our own ground: a picture of ours, small and
+  blurred so only its colours are left (`kompozResources/drawable/ground_*.jpg`), faint mauve, teal and warm brown glows in
+  the dark on a dark theme, pale sky, sea green and a warm sand on a light one. The viewer has the same ground, from the photo on screen (a file
   another app opened, outside the library, has ours), fading in as the picture flies in and out as it is pulled down;
   its top and bottom bars are lightly frosted by the theme, light with dark icons on a light theme and dark with light
   ones on a dark theme.
+- **Icons** are coolicons' bulk-round style, the set every app of the Yurt design line draws (MIT, Kryston Schwarze;
+  `app/licenses/coolicons.txt`, shipped with the packages): each body at 40 % of the colour, its details whole, tinted
+  by the theme like any icon. `ui/icons.rs` holds them as vectors, named for the Material icon each took the place of;
+  `scripts/build-icons.py` makes it from the set's SVGs (the list of which icon is which is there). A favourite's heart
+  is drawn whole. The player's skip buttons lost the seconds Material's icons showed (the button's description still
+  says them).
+- **A button that is only an icon** says what it does in a tooltip, its description's text (`ui/tip.rs`: `TipIcon`
+  in place of the icon, the tooltip's anchor filling the button): the mouse over it shows it at once, a long press on
+  the phone. A test reads the UI's sources and fails on an icon button without one.
 - **Menus, sheets and the settings are glass** (`ui/glass.rs`): what is under them is blurred, under a veil of the
   theme's surface, dark on a dark theme and light on a light one, a little thicker on a light one so dark text stays
   readable over a bright photo. That goes for every dropdown menu (the viewer's More, the editor's Save, the player's
@@ -205,7 +220,7 @@ EditStack ──render()──▶ RgbaImage ──KompozR draws over it──▶
   others come marked, a tap changes that, and one button moves the marked ones to the trash. No model is needed.
 - **Opening from other apps:** `ACTION_VIEW` for `image/*` and `video/*`. A photo found in MediaStore opens in the
   normal viewer, otherwise in a single viewer; a video opens in Sergi's player.
-- **Settings:** theme (automatic, light, dark) and system colours, which KompozR makes from the wallpaper's main colours (not Android's own palette). The editor, the
+- **Settings:** the language (the system's, Turkish or English; KompozR's texts are provided in the chosen one at the root, and Sergi's own resources follow their locale, so the whole UI changes at once), theme (automatic, light, dark) and system colours, which KompozR makes from the wallpaper's main colours (not Android's own palette). The editor, the
   player and the collage screen are always dark: colours are judged better on dark.
 
 ### Hidden albums
@@ -461,8 +476,12 @@ sticker put on a photo is copied out of its pack, so removing a pack leaves edit
 The desktop version is Linux only, a whole gallery rather than a viewer. Its library is what I keep myself, since
 there is no MediaStore to ask.
 
-- **Folders.** `~/Pictures` and `~/Videos` by default; Settings → Library adds and removes others. `$SERGI_DIR`
+- **Folders.** The user's Pictures and Videos by default, as the desktop names them (XDG's user folders:
+  `~/Resimler` on a Turkish desktop; KompozR's `user_dirs`); Settings → Library adds and removes others. `$SERGI_DIR`
   makes one folder the whole library, for development.
+- **Watching.** The library's folders are watched while Sergi runs (KompozR's `folder-watch`, inotify): a photo or
+  a video that comes, goes or is renamed, or a folder, reads the library again, so a new file shows up without a
+  restart; a disk plugged in or taken out does too (KompozR's `storage-volumes`).
 - **Index.** `sergi_index::scan` walks the folders and keeps the last walk in `cache/library.tsv`; a file whose
   size and modified time didn't change is reused as it was, so only new or changed files have their headers read
   (`sergi_index::probe`: the type by extension, the taken time and size from EXIF and the header, no pixels). A
@@ -473,59 +492,79 @@ there is no MediaStore to ask.
 - **Favourites** are kept by path in `favorites.txt` in Sergi's data folder.
 - **Trash.** Sergi has its own, 30 days like Android's (`sergi_index::trash`): a file is moved within its own disk
   into `files/`, with a note of where it was and when in `info/`. Restoring puts it back, or into `Pictures/Sergi`
-  if its folder is gone. Settings → Library chooses a trash on each internal disk or a single one on Sergi's disk.
-  Files on USB disks aren't trashed; Sergi asks and deletes them for good.
+  if its folder is gone. Settings → Library chooses a trash on each internal disk (`.sergi-trash` at the top of the
+  disk) or a single one on Sergi's disk (a file of another disk copied into it). Which disks are the computer's own
+  comes from KompozR's storage volumes: files on USB disks, cards, network shares and disks it doesn't know aren't
+  trashed; Sergi asks and deletes them for good.
 - **Confirmation.** Where Android's system asks before deleting for good or writing over an original, Sergi asks
   itself (`platform::ask`, `ui::confirm`), and the answer comes back through the same request codes, so the screens
   don't know which platform asked.
 - **Folders on disk.** Data in `~/.local/share/sergi` (models in `models/`), cache in `~/.cache/sergi`, following
   `$XDG_DATA_HOME` and `$XDG_CACHE_HOME`.
-- **A wide window.** From 600 dp wide the home screen gets a rail on the left instead of the bottom pill, and the grid
-  takes as many 180 dp columns as fit (2 to 12); Ctrl + wheel changes them by hand, until Settings' columns change. A
-  narrower window is the phone's layout. The choices with no UI in them are in `sergi_index::wide`.
+- **A wide window.** The home screen keeps the phone's layout: the tabs in the pill at the bottom, search and settings
+  at the top right (no sidebar). From 600 dp wide the grid takes as many 180 dp columns as fit (2 to 12); Ctrl +
+  wheel changes them by hand, until Settings' columns change. The choices with no UI in them are in
+  `sergi_index::wide`.
+- **The window.** The Yurt design line's window: the desktop's own title bar and buttons, the window's inside frosted
+  glass. The window is transparent and KompozR's backdrop blurs what is behind it. Over the glass lies the theme's
+  colour (a little white on a light theme, a little black on a dark one, the wallpaper's where the theme takes it):
+  75 % on a light theme and 65 % on a dark one, the line's strengths. No picture lies under the screens on a desktop (not
+  Sergi's own ground, a photo's colours or the home screen's glows, which are the phone's; the setting for a photo's
+  colours isn't shown), and the screens' own grounds are clear: only the glass. Where the system doesn't blur (GNOME, Windows 10), the
+  colour is 92 %.
 - **Mouse.** Ctrl-click adds or removes a photo, Shift-click selects the run from the last one; a drag from empty space
   draws a selection box (Ctrl keeps what was selected). Right-click opens a menu: open, edit, favourite, move to trash,
-  copy path.
+  show in folder (the desktop's file manager, the files selected), copy path. Over a playing video the controls hide
+  after the mouse has rested 3 s and come back as it moves; in full screen the cursor hides with them.
+- **Drag and drop.** A photo or video dragged from the grid with the mouse goes to another app as a file (a path on
+  a desktop, MediaStore's content URI on Android), the whole selection when the dragged one is in it. Nothing of a
+  hidden album, the locked album, an encrypted file, the trash or a missing disk is ever dragged out. Photos and
+  videos dropped on Sergi from another app are copied in: into the album open, if it is an album that isn't hidden or
+  locked, else into Pictures/Sergi; other files are left out, and a name already taken gets a number. While a drag
+  is over Sergi, a frame says "Drop here". On Android the dropped files are opened as they are dropped (the system's
+  permission lasts only that long) and copied on a worker. Sergi's own drag dropped back on it copies nothing.
 - **Keyboard.** The arrows, Home, End, Page Up and Page Down move a ring through the grid (Shift selects along),
   Enter or Space opens, Delete trashes, Ctrl+A selects all, Esc clears the selection or goes back. In the viewer left
   and right turn the page, + and − zoom, Ctrl+0 shows the whole picture, Space plays a video, the wheel zooms about the
-  pointer.
+  pointer, F11 takes the window full screen and back (Escape leaves full screen first; closing the viewer ends it).
 - **The editor** on a wide window puts its tools in a column on the right of the picture.
 - **What Linux has.** The screens ask the platform what it has (`platform::Feature`) instead of showing everything:
-  sharing, Konrul's fling, the recent apps' blur, the phone's lock, "use as" and the video editor aren't offered on
-  Linux for now, and a settings file from the phone is read as what Linux has.
+  sharing, Konrul's fling, the recent apps' blur, the phone's lock and "use as" aren't offered on Linux for now (the
+  video editor only where videos can be exported), and a settings file from the phone is read as what Linux has.
 - **Konrul** through its local API's socket (`$XDG_RUNTIME_DIR/airlink-api.sock`), while Konrul runs: "Send to
   device" with its progress, the device chosen in the settings, and another device's pictures.
-- **Videos** play in the window on KompozR's own engine (GStreamer). What only mpv could play says so, with a button
-  that hands it to the desktop's player; a sound KompozR's engine can't decode is left out, with a note.
-- **Hidden albums** are locked by Sergi's own PIN (typed on the keyboard or the pad). Encrypting their files waits for
-  the system's keyring; `$SERGI_DEV_VAULT` turns on a development vault for the tests. A vault an older
-  development run left (`~/.local/share/sergi/vault`) is only read, so its files can be taken out; once it is empty,
-  its key goes and encrypting is off.
-- **Packages.** `cargo xtask package linux --manifest-path app/Cargo.toml` in KompozR makes an AppImage and a
-  .tar.gz. ONNX Runtime is inside; libmpv and GStreamer come from the system.
+- **Videos** play in the window on KompozR's own engine (GStreamer), or on mpv where libmpv is installed: KompozR's
+  mpv draws its picture inside the window (OpenGL into dmabufs, else read back), and the player reads its state as on
+  the phone. As there, Settings → Videos chooses the engine, and what KompozR's engine can't play goes to mpv. With no
+  libmpv, what only mpv could play says so, with a button that hands it to the desktop's player.
+- **The video editor** works as on the phone, where KompozR's transformer can export (an encoder of the system's
+  GStreamer starts: VA-API, NVENC, x264…; HEVC, else H.264): its preview on mpv in the window, the edit saved beside
+  its source at its time. Cuts the phone makes without re-encoding are exported again here. Whether it can is asked
+  once, on a worker as Sergi starts (`platform::warm_up`).
+- **Hidden albums** are locked by Sergi's own PIN (typed on the keyboard or the pad). Their files are encrypted where
+  the system has a keyring (the Secret Service: GNOME Keyring, KWallet, KeePassXC; KompozR's secret store): as on the
+  phone, the master key is sealed with a key of its own that the keyring keeps (`hidden albums` in Sergi's service),
+  and with the recovery code. Neither the keyring's entry nor the vault's file opens anything alone; if the keyring
+  loses it, the recovery code opens the files. A locked keyring shows its own prompt as encrypting is turned on or the
+  albums are opened. `$SERGI_DEV_VAULT` turns on a development vault (its key sealed by nothing); a vault an older
+  development run left (`~/.local/share/sergi/vault`) is still read.
+- **Opening files.** The desktop entry offers Sergi in "Open with" for photos and videos (`mime_types` in
+  `app/Cargo.toml`, several given at once as paths). A video plays; one photo is shown on its own, several are paged
+  through; files that are all in the library open in its viewer instead. Sergi runs once: launched again while it
+  runs, it hands its files to the running one, whose window comes to the front (KompozR's `single-instance`).
+- **Packages.** `cargo xtask package linux --manifest-path app/Cargo.toml` in KompozR makes the .tar.gz, the
+  AppImage, the Flatpak, the .deb, the .rpm and the AUR's PKGBUILD (the release workflow makes them all). ONNX
+  Runtime is inside; libmpv and GStreamer come from the system.
 - **Which libmpv.** Sergi's own copy, when a package carries one (`../lib/sergi/libmpv.so.2` beside the program), is
   built like Android's: no HEVC or VVC decoder of FFmpeg's own. Settings → Videos → "The system's libmpv" puts the
   system's first, for whoever installs mpv from their distribution to play those videos; it takes effect at the next
   start, since libmpv stays loaded (`plyg_mpv::library_order`, `player::choose_libmpv`). With no copy of its own,
-  as now, the system's is the only one.
+  as now, the system's is the only one. The player's mpv is KompozR's, which loads the copy beside the program
+  (`mpv/`) or the system's (`KOMPOZ_MPV_LIBRARY` names another); the setting only orders the thumbnails' libmpv.
 
-**Waiting on KompozR**
-- Watching folders, so a new file shows up without a restart.
-- The user's folders from XDG (`~/Pictures` in another language).
-- Which disks are internal and which are on USB. Until then any file on a disk other than Sergi's asks to be deleted
-  for good, so the per-disk trash is only used on Sergi's own disk.
-- The system keyring (Secret Service), for hidden albums' key.
-- mpv drawn inside the window, for the video player on Linux.
-- deb, rpm and AUR packages; AppImage comes first.
-- Full screen for the viewer (content can't reach its window's state yet).
-- "Show in folder" in the grid's menu, through the file manager.
-- mpv's picture in the window, then the video editor and videos only mpv plays.
-- The keyring, then encrypting hidden albums' files.
-- "Open with" in the desktop entry (its MimeType and `%F`), several files opened at once, and libmpv inside the
-  AppImage, built with no HEVC or VVC decoder (with it, VA-API's HEVC goes too: FFmpeg's VA-API decoding runs inside
-  its own HEVC decoder); deb and AUR use the distribution's libmpv.
-- A video's length in containers KompozR's header reader doesn't know (AVI, MPEG-TS…): their cells show -:--.
+**Still to do**
+- libmpv inside the AppImage, built with no HEVC or VVC decoder (with it, VA-API's HEVC goes too: FFmpeg's VA-API
+  decoding runs inside its own HEVC decoder); deb and AUR use the distribution's libmpv.
 
 ## Progress
 
@@ -537,15 +576,21 @@ there is no MediaStore to ask.
 - AI tools and their downloads.
 - Konrul: fling and "send to device" (computers and, since Konrul API 4, phones), with progress; on Linux too, and
   another device's pictures looked through (API 5).
-- Settings: theme and system colours; columns and memories; hidden albums and a locked album with a lock, their files encrypted if wanted; saving quality and what Save does; the
+- Settings: the language; theme and system colours; columns and memories; hidden albums and a locked album with a lock, their files encrypted if wanted; saving quality and what Save does; the
   player's engine, gestures and subtitles; the device Konrul sends to. The app's own slider, centred tool cards, the app icon
   ([design/icon.svg](design/icon.svg)).
 - Linux, parts 1–3: the library from the chosen folders, its index, thumbnails, favourites, Sergi's own trash and
   confirmations; a wide window with a sidebar, mouse and keyboard; video on KompozR's engine, hidden albums with
-  Sergi's own PIN, and the AppImage. What's left of Linux waits on KompozR (the list under [Linux](#linux)).
+  Sergi's own PIN, and the AppImage.
+- Linux, part 4: hidden albums encrypted through the keyring, mpv drawn in the window, the video editor; the user's
+  own folders, folder watching, a trash on each internal disk, full screen, "Show in folder", "Open with" and a single
+  instance, AVI and MPEG-TS lengths, the .deb, .rpm and AUR packages.
 
 **Waiting on KompozR**
-- Linux's remaining pieces, listed under [Linux](#linux), most of them in KompozR's stage 19.
+- KompozR's stage 20 (its libraries are features of `kompoz`: Sergi takes `material3`, `resources`, `coil`, `zoomable`, `media`, `media-codecs`, `filekit`, `authentication`, `wallpaper-color-scheme` and `pip`; on Linux
+  also `secrets`, `mpv`, `folder-watch`, `storage-volumes` and `single-instance`), once it is released.
+- The phone's video engine: in 0.4.0 its Kotlin side moved into the module that brings ExoPlayer, which Sergi doesn't
+  take; KompozR is splitting it out.
 
 **Next**
 - Later: heavy AI work sent to the user's own computer.
@@ -554,7 +599,7 @@ there is no MediaStore to ask.
 - Done: the PIN's salt from the system's random numbers (`getrandom`, as the vault does), not from std's hasher seeds;
   the vault's format tested against broken files (empty, cut short at many lengths, a bit changed anywhere in the start,
   impossible lengths); every test that reads the platform's environment checked to take the test lock (they all do).
-- KompozR comes from its Git repository at a release tag (`git` + `tag = "v0.2.0"`, kompoz and kompoz-platform
+- KompozR comes from its Git repository at a release tag (`git` + `tag = "v0.5.0"`, kompoz and kompoz-platform
   alike), not from a path on my disk. My local KompozR is used through a `[patch."https://github.com/kasimtmc/KompozR"]`
   in `.cargo/config.toml`, which is no longer in the repository (each developer's own, with the `kompoz` alias);
   with the patch on, Cargo writes the local crates into `Cargo.lock`, so that change is not committed.

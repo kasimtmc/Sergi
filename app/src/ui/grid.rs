@@ -7,6 +7,7 @@ use sergi_index::{GridEntry, MediaItem, MediaKind, Selection, next_columns};
 use kompoz::coil::ImageData;
 use kompoz::prelude::*;
 use kompoz::ui::draw::ContentDrawScope;
+use kompoz::ui::draganddrop::DragAndDropTransferData;
 use kompoz::ui::input::{AwaitPointerEventScope, PointerEvent, PointerEventPass, PointerEventType, PointerInputChange, PointerInputScope, PointerType};
 use kompoz::ui::platform::HapticFeedbackType;
 use std::rc::Rc;
@@ -73,7 +74,7 @@ pub fn MediaGrid(
     let fr = focus_requester.clone();
     // (when it is what is on screen: not under the viewer or another screen; again when they close)
     let shown = take_focus
-        && sergi_index::wide::is_wide(crate::ui::rail::window_width_dp())
+        && sergi_index::wide::is_wide(crate::ui::window_width_dp())
         && crate::ui::root::on_top(crate::ui::root::LocalLayer.current())
         && crate::ui::flight::away().is_none();
     LaunchedEffect(shown, async move {
@@ -82,6 +83,7 @@ pub fn MediaGrid(
         }
     });
     let clipboard = LocalClipboardManager.current();
+    let menu_scope = remember_coroutine_scope();
     // Felt as it selects: a press at its start, a tick for each change after it.
     let haptics = LocalHapticFeedback.current();
     let drag_select = {
@@ -407,7 +409,7 @@ pub fn MediaGrid(
             }
             let (keys, spans, types, cells) = (entries.clone(), entries.clone(), entries.clone(), entries.clone());
             let (items_k, items_c, on_open, selection) = (items.clone(), items.clone(), on_open.clone(), selection.clone());
-            let (order, window, clipboard) = (order.clone(), window.clone(), clipboard.clone());
+            let (order, window, clipboard, menu_scope) = (order.clone(), window.clone(), clipboard.clone(), menu_scope.clone());
             let focus_at = focus.clone();
             this.items(
                 count,
@@ -445,10 +447,19 @@ pub fn MediaGrid(
                         });
                         let (item, selected) = (items_c[x].clone(), selection.get().contains(id));
                         let focused = focus_at.get() == Some(i as usize);
-                        let menu = cell_menu(items_c.clone(), x, selection.clone(), on_open.clone(), clipboard.clone());
+                        let menu = cell_menu(items_c.clone(), x, selection.clone(), on_open.clone(), clipboard.clone(), menu_scope.clone());
+                        // dragged out to another app: the item, or the selection it is in
+                        let drag: Rc<dyn Fn() -> Option<DragAndDropTransferData>> = {
+                            let (items, sel, item) = (items_c.clone(), selection.clone(), item.clone());
+                            Rc::new(move || {
+                                let s = sel.get();
+                                let chosen: Vec<MediaItem> = items.iter().filter(|i| s.contains(i.id)).cloned().collect();
+                                crate::dragging::transfer(&item, &chosen)
+                            })
+                        };
                         ContextMenuArea(
                             items = move || menu(),
-                            content = move || GridCell(item.clone(), size, selecting, selected, focused, click.clone()),
+                            content = move || GridCell(item.clone(), size, selecting, selected, focused, click.clone(), drag.clone()),
                         );
                     }
                     entry => {
@@ -467,7 +478,7 @@ pub fn MediaGrid(
                                     s.toggle_all(&ids);
                                     sel.set(s);
                                 })
-                                .padding_sides(start = 16.dp(), top = 20.dp(), end = 16.dp(), bottom = 10.dp()),
+                                .padding_sides(start = 16.dp(), top = 28.dp(), end = 16.dp(), bottom = 14.dp()),
                             vertical_alignment = Alignment::CenterVertically,
                             content = move || {
                                 // (the place gives way first: cut with an ellipsis where the row is too narrow)
@@ -494,7 +505,15 @@ pub fn MediaGrid(
 }
 
 #[kompozable]
-fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, focused: bool, on_click: Rc<dyn Fn()>) {
+fn GridCell(
+    item: MediaItem,
+    size: u32,
+    selecting: bool,
+    selected: bool,
+    focused: bool,
+    on_click: Rc<dyn Fn()>,
+    drag: Rc<dyn Fn() -> Option<DragAndDropTransferData>>,
+) {
     let thumb = remember_thumbnail(item.clone(), size);
     let video = item.kind == MediaKind::Video;
     let id = item.id;
@@ -520,6 +539,8 @@ fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, focused
                     named_args!(s.draw_rect(Color::White, top_left = Offset::new(inset, inset), size = size, style = named_args!(Stroke(width = 3.0)).into()));
                 }
             })
+            // (before the clickable: the mouse drags it out, a finger still taps and long presses as it did)
+            .drag_and_drop_source(move |_| drag())
             .clickable(on_click = move || on_click()),
         content = move || {
             match thumb.clone() {
@@ -535,7 +556,7 @@ fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, focused
                     content_alignment = Alignment::Center,
                     content = || {
                         VectorIcon(
-                            Icons::Filled::BrokenImage(),
+                            crate::ui::icons::BrokenImage(),
                             None,
                             tint = MaterialTheme::color_scheme().on_surface_variant,
                         )
@@ -553,7 +574,7 @@ fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, focused
             }
             if motion {
                 VectorIcon(
-                    Icons::Filled::MotionPhotosOn(),
+                    crate::ui::icons::MotionPhotosOn(),
                     None,
                     tint = Color::White,
                     modifier = Modifier.align(Alignment::TopEnd).padding(4.dp()).size(16.dp()),
@@ -574,7 +595,7 @@ fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, focused
                         .background(if selected { Color::Black.copy(alpha = 0.3) } else { Color::Transparent }),
                 );
                 VectorIcon(
-                    if selected { Icons::Filled::CheckCircle() } else { Icons::Outlined::Circle() },
+                    if selected { crate::ui::icons::CheckCircle() } else { crate::ui::icons::Circle() },
                     None,
                     tint = if selected { MaterialTheme::color_scheme().primary } else { Color::White },
                     modifier = Modifier.align(Alignment::TopStart).padding(6.dp()).size(22.dp()),
@@ -582,7 +603,7 @@ fn GridCell(item: MediaItem, size: u32, selecting: bool, selected: bool, focused
             }
             if favorite {
                 VectorIcon(
-                    Icons::Filled::Favorite(),
+                    crate::ui::icons::Favorite(),
                     None,
                     tint = Color::White,
                     modifier = Modifier.align(Alignment::BottomStart).padding(4.dp()).size(16.dp()),
@@ -602,6 +623,7 @@ struct MenuLabels {
     restore: String,
     delete_forever: String,
     take_out: String,
+    show_in_folder: String,
     copy_path: String,
 }
 
@@ -611,6 +633,7 @@ fn cell_menu(
     selection: MutableState<Selection>,
     on_open: Rc<dyn Fn(usize)>,
     clipboard: kompoz::ui::platform::ClipboardManager,
+    scope: CoroutineScope,
 ) -> Rc<dyn Fn() -> Vec<ContextMenuItem>> {
     use crate::Res;
     use crate::platform::bridge;
@@ -623,6 +646,7 @@ fn cell_menu(
         restore: string_resource(Res::string::restore()),
         delete_forever: string_resource(Res::string::delete_forever()),
         take_out: string_resource(Res::string::safe_take_out()),
+        show_in_folder: string_resource(Res::string::grid_show_in_folder()),
         copy_path: string_resource(Res::string::grid_copy_path()),
     });
     Rc::new(move || {
@@ -642,7 +666,7 @@ fn cell_menu(
                 crate::platform::after_confirmation(move |ok| if ok { s.set(Selection::default()) });
             }
         };
-        menu_for(&item, &chosen)
+        menu_for(&item, &chosen, bridge().has(crate::platform::Feature::ShowInFolder))
             .into_iter()
             .map(|m| {
                 let (chosen, selection, done) = (chosen.clone(), selection.clone(), done.clone());
@@ -682,6 +706,18 @@ fn cell_menu(
                             selection.set(Selection::default());
                         }
                     }),
+                    Menu::ShowInFolder => {
+                        let (paths, scope): (Vec<std::path::PathBuf>, _) = (chosen.iter().map(|i| i.path.clone().into()).collect(), scope.clone());
+                        ContextMenuItem::new(labels.show_in_folder.clone(), move || {
+                            selection.set(Selection::default());
+                            let paths = paths.clone();
+                            scope.launch(async move {
+                                if let Err(e) = kompoz::ui::shell::show_in_folder(paths).await {
+                                    crate::platform::log(&format!("show in folder: {e:?}"));
+                                }
+                            });
+                        })
+                    }
                     Menu::CopyPath => {
                         let (paths, clip) = (chosen.iter().map(|i| i.path.clone()).collect::<Vec<_>>().join("\n"), clipboard.clone());
                         ContextMenuItem::new(labels.copy_path.clone(), move || clip.set_text(AnnotatedString::from(paths.clone())))
@@ -750,10 +786,13 @@ pub(crate) enum Menu {
     Restore,
     DeleteForever,
     TakeOut,
+    /// The files in the desktop's file manager.
+    ShowInFolder,
     CopyPath,
 }
 
-pub(crate) fn menu_for(item: &MediaItem, chosen: &[MediaItem]) -> Vec<Menu> {
+/// `file_manager`: whether there is one to show the files in ([`crate::platform::Feature::ShowInFolder`]).
+pub(crate) fn menu_for(item: &MediaItem, chosen: &[MediaItem], file_manager: bool) -> Vec<Menu> {
     if chosen.iter().any(crate::safe::is_sealed) {
         return vec![Menu::Open, Menu::TakeOut];
     }
@@ -766,6 +805,9 @@ pub(crate) fn menu_for(item: &MediaItem, chosen: &[MediaItem]) -> Vec<Menu> {
     }
     menu.push(Menu::Favorite(!chosen.iter().all(|i| i.favorite)));
     menu.push(Menu::Trash);
+    if file_manager {
+        menu.push(Menu::ShowInFolder);
+    }
     menu.push(Menu::CopyPath);
     menu
 }
@@ -817,7 +859,7 @@ mod tests {
     #[test]
     fn hidden_items_are_taken_out_never_trashed() {
         let one = photo(1, "vault:abc", false);
-        assert_eq!(menu_for(&one, &[one.clone()]), vec![Menu::Open, Menu::TakeOut]);
+        assert_eq!(menu_for(&one, &[one.clone()], true), vec![Menu::Open, Menu::TakeOut]);
         assert_eq!(delete_key_for(&[one.clone()]), None);
         // (a selection with a hidden one in it: the key does nothing)
         assert_eq!(delete_key_for(&[one, photo(2, "/p/a.jpg", false)]), None);
@@ -826,16 +868,25 @@ mod tests {
     #[test]
     fn trashed_items_are_restored_or_deleted_for_good() {
         let one = photo(1, "/p/a.jpg", true);
-        assert_eq!(menu_for(&one, &[one.clone()]), vec![Menu::Open, Menu::Restore, Menu::DeleteForever, Menu::CopyPath]);
+        assert_eq!(menu_for(&one, &[one.clone()], true), vec![Menu::Open, Menu::Restore, Menu::DeleteForever, Menu::CopyPath]);
         assert_eq!(delete_key_for(&[one]), Some(DeleteKey::Forever));
     }
 
     #[test]
     fn library_items_get_the_whole_menu() {
         let one = photo(1, "/p/a.jpg", false);
-        assert_eq!(menu_for(&one, &[one.clone()]), vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::Trash, Menu::CopyPath]);
+        assert_eq!(menu_for(&one, &[one.clone()], false), vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::Trash, Menu::CopyPath]);
         assert_eq!(delete_key_for(&[one]), Some(DeleteKey::Trash));
         assert_eq!(delete_key_for(&[]), None);
+    }
+
+    #[test]
+    fn a_file_manager_shows_library_items_in_their_folder() {
+        let one = photo(1, "/p/a.jpg", false);
+        assert_eq!(
+            menu_for(&one, &[one.clone()], true),
+            vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::Trash, Menu::ShowInFolder, Menu::CopyPath]
+        );
     }
 
     #[test]

@@ -22,7 +22,32 @@ mod linux_store;
 pub fn library_roots() -> Vec<PathBuf> {
     desktop::roots()
 }
+/// The library's folders and the disks watched (Linux; Android's MediaStore tells its own changes).
+#[cfg(not(target_os = "android"))]
+pub use desktop::{LibraryWatch, SecondLaunches};
+/// (Android: MediaStore tells the library's changes itself)
+#[cfg(target_os = "android")]
+#[kompoz::prelude::kompozable]
+pub fn LibraryWatch() {}
+/// (Android: another app's open comes as an intent, through SergiBridge)
+#[cfg(target_os = "android")]
+#[kompoz::prelude::kompozable]
+pub fn SecondLaunches() {}
 mod ask;
+mod opening;
+pub use opening::open_request_of;
+
+/// What is slow to learn the first time, learnt on a worker as Sergi starts (once): on Linux, whether videos can be
+/// exported (the system's encoders tried).
+pub fn warm_up() {
+    #[cfg(not(target_os = "android"))]
+    {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            std::thread::spawn(desktop::can_export);
+        });
+    }
+}
 
 /// Tests that touch the bridge or the open question: one at a time, the bridge's folders under a temp base (set once,
 /// before anything reads them). The base.
@@ -79,10 +104,12 @@ pub enum Feature {
     VideoEditing,
     /// The system's "use as" (wallpaper, contact photo).
     SetAs,
+    /// Files shown in the desktop's file manager ("Show in folder").
+    ShowInFolder,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 8] = [
+    pub const ALL: [Feature; 9] = [
         Feature::Konrul,
         Feature::Share,
         Feature::RecentsBlur,
@@ -91,6 +118,7 @@ impl Feature {
         Feature::MpvPicture,
         Feature::VideoEditing,
         Feature::SetAs,
+        Feature::ShowInFolder,
     ];
 }
 
@@ -125,6 +153,10 @@ pub trait Bridge: Send + Sync {
     /// The items put in the album folder `dir` (one there or a new one), copied when `keep`, else moved; the answer
     /// as a confirmation's (REQUEST_MOVE, REQUEST_COPY), the library read again after it.
     fn put_in_album(&self, _items: &[MediaItem], _dir: &Path, _keep: bool) {}
+    /// Photos and videos dropped from another app (`uris`, content URIs) opened now, while the drop lets Sergi read
+    /// them, and copied into `dir` on a worker (Android); the library read again after it, as a copy's
+    /// (REQUEST_COPY). Elsewhere dropped files are copied by `dragging::copy_into`.
+    fn import_dropped(&self, _uris: &[String], _dir: &Path) {}
     /// Where new albums are made (Pictures); none where albums can't be made.
     fn albums_root(&self) -> Option<PathBuf> {
         None
@@ -135,6 +167,8 @@ pub trait Bridge: Send + Sync {
     fn overwrite(&self, src: &MediaItem, temp: &Path);
     /// Shares the photo another app opened in Sergi (by its own uri).
     fn share_opened(&self);
+    /// Leaves Sergi for the app that opened what it showed (Android: the activity finishes).
+    fn leave(&self) {}
     /// Konrul's status and paired devices, or `None` if Konrul isn't there (docs/konrul-contract.md).
     fn konrul_status(&self) -> Option<KonrulStatus>;
     /// The items to a computer or phone through Konrul (`None`: Konrul's own choice); its answer comes as request 105.
@@ -344,6 +378,16 @@ pub enum OpenRequest {
     File { path: PathBuf, mime: String },
     /// A video, played at once: a path or `fdclose://N`, and its name.
     Video { source: String, title: String },
+    /// Several photos that may not be in the library, paged through (the desktop's "Open with").
+    Files(Vec<PathBuf>),
+    /// A photo on its way: being copied from the app that opened it (its screen shows that it comes, not the photo
+    /// before); `File` follows, or `Failed`.
+    Coming,
+    /// The photo on its way couldn't be read.
+    Failed,
+    /// A photo or video on another Konrul device, by its path there (Raf's files): shown as Sergi shows another
+    /// device's pictures, SD first.
+    Remote { device: String, item: crate::konrul::RemoteItem },
 }
 
 type OnOpen = Option<Box<dyn Fn(OpenRequest)>>;
@@ -357,12 +401,44 @@ thread_local! {
 pub fn set_on_open(f: impl Fn(OpenRequest) + 'static) {
     ON_OPEN.with(|c| *c.borrow_mut() = Some(Box::new(f)));
     if let Some(r) = PENDING_OPEN.with(|p| p.borrow_mut().take()) {
-        open_requested(r);
+        deliver(r);
     }
 }
 
-/// On the UI thread: another app asked to show `request`.
+/// The screen that took requests went (Android: its activity closed, the process stays): one coming now waits for
+/// the next screen's [`set_on_open`].
+pub fn clear_on_open() {
+    ON_OPEN.with(|c| *c.borrow_mut() = None);
+}
+
+/// On the UI thread: another app asked to show `request` (Android's intents); closing what it shows leaves Sergi
+/// ([`close_leaves`]).
+pub fn open_from_outside(request: OpenRequest) {
+    deliver(request);
+    OUTSIDE.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Whether what was just closed was opened by another app, once: then Sergi is left (back to that app).
+pub fn close_leaves() -> bool {
+    OUTSIDE.swap(false, std::sync::atomic::Ordering::SeqCst)
+}
+
+/// What another app opened is on the screen.
+static OUTSIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `request` shown as part of what is open now, whoever opened that (another device's video handed to the player:
+/// closing it leaves Sergi if another app opened the video).
+pub fn open_keeping_origin(request: OpenRequest) {
+    deliver(request);
+}
+
+/// On the UI thread: `request` shown (Sergi's own, or from the command line).
 pub fn open_requested(request: OpenRequest) {
+    OUTSIDE.store(false, std::sync::atomic::Ordering::SeqCst);
+    deliver(request);
+}
+
+fn deliver(request: OpenRequest) {
     let taken = ON_OPEN.with(|c| match c.borrow().as_ref() {
         Some(f) => {
             f(request.clone());
@@ -492,4 +568,39 @@ pub fn action_rows(items: &[MediaItem]) -> String {
         .iter()
         .map(|i| format!("{}\t{}\n", i.id, if i.kind == sergi_index::MediaKind::Video { 'V' } else { 'I' }))
         .collect()
+}
+
+#[cfg(test)]
+mod outside_tests {
+    use super::*;
+
+    #[test]
+    fn what_another_app_opened_leaves_sergi_once_closed() {
+        let photo = || OpenRequest::File { path: PathBuf::from("/p/a.jpg"), mime: String::new() };
+        open_from_outside(photo());
+        assert!(close_leaves());
+        assert!(!close_leaves());
+        // (opened again, then something of Sergi's own opened over it: closing that stays)
+        open_from_outside(photo());
+        open_requested(photo());
+        assert!(!close_leaves());
+    }
+
+    #[test]
+    fn a_request_after_the_screen_went_waits_for_the_next_screen() {
+        // (Android: Sergi's screen closed and opened again in the same process, a message coming in between)
+        let photo = || OpenRequest::File { path: PathBuf::from("/p/b.jpg"), mime: String::new() };
+        let first = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let f = first.clone();
+        set_on_open(move |r| f.borrow_mut().push(r));
+        clear_on_open();
+        open_from_outside(photo());
+        assert!(first.borrow().is_empty());
+        let next = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let n = next.clone();
+        set_on_open(move |r| n.borrow_mut().push(r));
+        assert_eq!(*next.borrow(), vec![photo()]);
+        clear_on_open();
+        let _ = close_leaves();
+    }
 }

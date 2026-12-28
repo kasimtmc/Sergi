@@ -37,15 +37,15 @@ pub fn DeviceSheet(status: KonrulStatus, items: Vec<MediaItem>, on_done: Rc<dyn 
                     for c in status.devices.clone() {
                         let (items, done, id, phone) = (items.clone(), on_done.clone(), c.id.clone(), c.is_phone());
                         let offline = string_resource(Res::string::device_offline());
-                        ListItem(
-                            headline_content = { let n = c.name.clone(); move || Text(n.clone()) },
+                        ContentListItem(
                             supporting_content = if c.online { None } else { Some(Rc::new(move || Text(offline.clone())) as Rc<dyn Fn()>) },
-                            leading_content = Some(Rc::new(move || VectorIcon(if phone { Icons::Filled::Smartphone() } else { Icons::Filled::Computer() }, None)) as Rc<dyn Fn()>),
+                            leading_content = Some(Rc::new(move || VectorIcon(if phone { crate::ui::icons::Smartphone() } else { crate::ui::icons::Computer() }, None)) as Rc<dyn Fn()>),
                             colors = ListItemDefaults.colors(container_color = Color::Transparent),
                             modifier = Modifier.clickable(on_click = move || {
                                 bridge().send_to_device(&items, Some(&id));
                                 done();
                             }),
+                            content = { let n = c.name.clone(); move || Text(n.clone()) },
                         );
                     }
                 },

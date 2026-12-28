@@ -243,6 +243,12 @@
     <string name="wm_cat_minimal">Minimal</string>
     <string name="wm_cat_seasons">Mevsimler</string>
     <string name="wm_layout">Düzen</string>
+    <string name="wm_place_top">Üstte</string>
+    <string name="wm_place_middle">Ortada</string>
+    <string name="wm_place_bottom">Altta</string>
+    <string name="wm_align_left">Sola hizalı</string>
+    <string name="wm_align_center">Ortalı</string>
+    <string name="wm_align_right">Sağa hizalı</string>
     <string name="wm_badge">Rozet</string>
     <string name="wm_badge_none">Yok</string>
     <string name="wm_badge_ours">Rozet</string>
@@ -396,6 +402,7 @@
     <string name="shape_ellipse">Elips</string>
     <string name="markup_width">Kalınlık</string>
     <string name="markup_opacity">Saydamlık</string>
+    <string name="markup_close">Kapat</string>
     <string name="tab_beauty">Güzelleştir</string>
     <string name="beauty_skin">Cilt</string>
     <string name="beauty_face">Yüz</string>
@@ -423,6 +430,8 @@
     <string name="settings_theme_auto">Otomatik</string>
     <string name="settings_theme_light">Açık</string>
     <string name="settings_theme_dark">Koyu</string>
+    <string name="settings_language">Dil</string>
+    <string name="settings_language_system">Sistem dili</string>
     <string name="settings_system_colors">Sistem renkleri</string>
     <string name="settings_system_colors_info">Duvar kağıdından gelen sistem renkleri</string>
     <string name="settings_ai">Yapay zekâ</string>
@@ -573,6 +582,7 @@
     <string name="grid_open">Aç</string>
     <string name="grid_unfavorite">Favorilerden çıkar</string>
     <string name="grid_trash">Çöp kutusuna taşı</string>
+    <string name="grid_show_in_folder">Klasörde göster</string>
     <string name="grid_copy_path">Yolu kopyala</string>
     <string name="viewer_previous">Önceki</string>
     <string name="viewer_next">Sonraki</string>
@@ -592,6 +602,8 @@
     <string name="remote_failed">Cihazdan okunamadı.</string>
     <string name="remote_empty">Orada fotoğraf ya da video yok.</string>
     <string name="remote_save">Buraya kaydet</string>
+    <string name="remote_sd">Ekran boyunda (SD)</string>
+    <string name="remote_hd">Tam çözünürlük (HD)</string>
     <string name="album_move">Albüme taşı</string>
     <string name="album_copy">Albüme kopyala</string>
     <string name="album_new">Yeni albüm</string>
@@ -604,4 +616,5 @@
     <string name="screen_recordings">Ekran kayıtları</string>
     <string name="downloads">İndirilenler</string>
     <string name="other_kinds">Diğer</string>
+    <string name="drop_here">Buraya bırakın</string>
 </resources>

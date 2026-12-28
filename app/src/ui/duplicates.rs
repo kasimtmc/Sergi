@@ -59,7 +59,7 @@ pub fn DuplicatesScreen(items: Arc<[MediaItem]>) {
                 navigation_icon = || {
                     IconButton(
                         on_click = || open_state().set(false),
-                        content = || VectorIcon(Icons::AutoMirrored::Filled::ArrowBack(), Some(string_resource(Res::string::back()))),
+                        content = || crate::ui::tip::TipIcon(crate::ui::icons::ArrowBack(), Some(string_resource(Res::string::back()))),
                     );
                 },
             );
@@ -172,7 +172,7 @@ fn Group(group: Vec<MediaItem>, flipped: MutableState<HashSet<i64>>) {
                                         }
                                         if goes {
                                             VectorIcon(
-                                                Icons::Filled::Delete(),
+                                                crate::ui::icons::Delete(),
                                                 None,
                                                 tint = Color::White,
                                                 modifier = Modifier.align(Alignment::TopEnd).padding(6.dp()),

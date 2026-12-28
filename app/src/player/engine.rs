@@ -71,6 +71,79 @@ impl Engine for super::Player {
     }
 }
 
+/// How long a lighter copy may stay paused and go on: Konrul stops making one unread for 2 minutes.
+const LIVE_PAUSE_LIMIT: std::time::Duration = std::time::Duration::from_secs(90);
+
+/// Another device's video as its lighter copy plays (`remote::Live`): shown as the whole video (its position from
+/// where the copy starts, the list's length), and seeking in it opens the copy again from there (`reopen`), as the
+/// copy itself can't seek.
+pub struct LiveEngine {
+    pub inner: std::rc::Rc<dyn Engine>,
+    pub live: crate::remote::Live,
+    pub reopen: std::rc::Rc<dyn Fn(i64)>,
+    /// Since when it is paused (kept by the screen across its recompositions).
+    pub paused_at: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
+}
+
+impl Engine for LiveEngine {
+    fn state(&self) -> PlayerState {
+        let s = self.inner.state();
+        // (a length the list doesn't know, 0: shown as unknown, the position as it goes)
+        let length = self.live.length_ms.max(0);
+        let at = self.live.offset_ms + s.position_ms.max(0);
+        PlayerState { position_ms: if length > 0 { at.min(length) } else { at }, duration_ms: length, ..s }
+    }
+    fn stop(&self) {
+        self.inner.stop()
+    }
+    fn pause(&self) {
+        if self.paused_at.get().is_none() {
+            self.paused_at.set(Some(std::time::Instant::now()));
+        }
+        self.inner.pause()
+    }
+    fn toggle_pause(&self) {
+        if !self.inner.state().paused {
+            return self.pause();
+        }
+        // (paused long, Konrul has stopped making the copy (after 2 minutes unread): opened again from here)
+        let long = self.paused_at.take().is_some_and(|at| at.elapsed() >= LIVE_PAUSE_LIMIT);
+        if long {
+            self.seek_to(self.state().position_ms);
+        } else {
+            self.inner.toggle_pause()
+        }
+    }
+    fn seek_to(&self, ms: i64) {
+        let end = if self.live.length_ms > 0 { self.live.length_ms } else { i64::MAX };
+        (self.reopen)(ms.clamp(0, end))
+    }
+    fn seek_by(&self, ms: i64) {
+        self.seek_to(self.state().position_ms + ms)
+    }
+    fn set_zoom(&self, zoom: Zoom, picture: (f32, f32)) {
+        self.inner.set_zoom(zoom, picture)
+    }
+    fn set_speed(&self, speed: f32) {
+        self.inner.set_speed(speed)
+    }
+    fn set_looping(&self, looping: bool) {
+        self.inner.set_looping(looping)
+    }
+    fn set_audio(&self, id: i64) {
+        self.inner.set_audio(id)
+    }
+    fn set_subtitle(&self, id: Option<i64>) {
+        self.inner.set_subtitle(id)
+    }
+    fn add_subtitle(&self, path: &str) {
+        self.inner.add_subtitle(path)
+    }
+    fn set_volume(&self, level: f32) {
+        self.inner.set_volume(level)
+    }
+}
+
 /// A video's picture zoomed (1: fitted, to 4) and moved from the middle of the window (px).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Zoom {
@@ -109,10 +182,10 @@ pub enum Play {
     NotHere,
 }
 
-/// Whether a container's missing sound counts as sound Android left out of its list (`own::hides_sound`): only where
-/// Android plays (and mpv can take over); GStreamer lists every track.
-pub fn counts_hidden_sound(hides: bool, mpv_picture: bool) -> bool {
-    hides && mpv_picture
+/// Whether a container's missing sound counts as sound Android left out of its list (`own::hides_sound`): only on
+/// Android, where mpv can take over; GStreamer lists every track (mpv's picture in the window there too).
+pub fn counts_hidden_sound(hides: bool, android: bool) -> bool {
+    hides && android
 }
 
 /// The engine for `source`: mpv for what KompozR's doesn't read (its containers, a failure to open, a sound it can't
@@ -139,6 +212,99 @@ pub fn mpv_only(source: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An engine that only tells where it is and writes down the seeks asked of it.
+    #[derive(Default)]
+    struct Still {
+        at_ms: i64,
+        seeks: std::cell::RefCell<Vec<i64>>,
+        paused: std::cell::Cell<bool>,
+    }
+
+    impl Engine for Still {
+        fn state(&self) -> PlayerState {
+            PlayerState { position_ms: self.at_ms, duration_ms: 0, paused: self.paused.get(), ..Default::default() }
+        }
+        fn stop(&self) {}
+        fn pause(&self) {
+            self.paused.set(true);
+        }
+        fn toggle_pause(&self) {
+            self.paused.set(!self.paused.get());
+        }
+        fn seek_to(&self, ms: i64) {
+            self.seeks.borrow_mut().push(ms);
+        }
+        fn seek_by(&self, ms: i64) {
+            self.seeks.borrow_mut().push(ms);
+        }
+        fn set_zoom(&self, _: Zoom, _: (f32, f32)) {}
+        fn set_speed(&self, _: f32) {}
+        fn set_looping(&self, _: bool) {}
+        fn set_audio(&self, _: i64) {}
+        fn set_subtitle(&self, _: Option<i64>) {}
+        fn add_subtitle(&self, _: &str) {}
+        fn set_volume(&self, _: f32) {}
+    }
+
+    #[test]
+    fn a_lighter_copy_shows_the_whole_video_and_seeks_by_opening_again() {
+        let inner = std::rc::Rc::new(Still { at_ms: 2_000, ..Default::default() });
+        let reopened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let r = reopened.clone();
+        let live = LiveEngine {
+            inner: inner.clone(),
+            live: crate::remote::Live { offset_ms: 30_000, length_ms: 90_000 },
+            reopen: std::rc::Rc::new(move |at| r.borrow_mut().push(at)),
+            paused_at: Default::default(),
+        };
+        // (2 s into a copy that starts at 30 s: 32 s of a 90 s video)
+        assert_eq!(live.state().position_ms, 32_000);
+        assert_eq!(live.state().duration_ms, 90_000);
+        live.seek_to(60_000);
+        live.seek_by(-10_000);
+        assert_eq!(*reopened.borrow(), vec![60_000, 22_000]);
+        assert!(inner.seeks.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_lighter_copy_of_unknown_length_still_shows_where_it_is() {
+        let reopened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let r = reopened.clone();
+        let live = LiveEngine {
+            inner: std::rc::Rc::new(Still { at_ms: 2_000, ..Default::default() }),
+            live: crate::remote::Live { offset_ms: 30_000, length_ms: 0 },
+            reopen: std::rc::Rc::new(move |at| r.borrow_mut().push(at)),
+            paused_at: Default::default(),
+        };
+        assert_eq!(live.state().position_ms, 32_000);
+        assert_eq!(live.state().duration_ms, 0);
+        live.seek_by(10_000);
+        assert_eq!(*reopened.borrow(), vec![42_000]);
+    }
+
+    #[test]
+    fn a_lighter_copy_paused_long_is_opened_again_as_it_goes_on() {
+        let inner = std::rc::Rc::new(Still { at_ms: 2_000, ..Default::default() });
+        let reopened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let r = reopened.clone();
+        let live = LiveEngine {
+            inner: inner.clone(),
+            live: crate::remote::Live { offset_ms: 30_000, length_ms: 90_000 },
+            reopen: std::rc::Rc::new(move |at| r.borrow_mut().push(at)),
+            paused_at: Default::default(),
+        };
+        // (paused a moment: it goes on itself)
+        live.toggle_pause();
+        live.toggle_pause();
+        assert!(!inner.paused.get());
+        assert!(reopened.borrow().is_empty());
+        // (paused past Konrul's 2 minutes, by the app leaving: its copy stopped, opened again from where it was)
+        live.pause();
+        live.paused_at.set(Some(std::time::Instant::now() - std::time::Duration::from_secs(200)));
+        live.toggle_pause();
+        assert_eq!(*reopened.borrow(), vec![32_000]);
+    }
 
     #[test]
     fn only_android_guesses_at_hidden_sound() {

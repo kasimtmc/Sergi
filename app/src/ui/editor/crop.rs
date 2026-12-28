@@ -65,12 +65,12 @@ impl CropTool {
 
     fn icon(self) -> ImageVector {
         match self {
-            CropTool::Ratio => Icons::Filled::AspectRatio(),
-            CropTool::Straighten => Icons::Filled::Straighten(),
-            CropTool::Horizontal => Icons::Filled::PanoramaVertical(),
-            CropTool::Vertical => Icons::Filled::PanoramaHorizontal(),
-            CropTool::Bend => Icons::Filled::PanoramaPhotosphere(),
-            CropTool::Free => Icons::Filled::Transform(),
+            CropTool::Ratio => crate::ui::icons::AspectRatio(),
+            CropTool::Straighten => crate::ui::icons::Straighten(),
+            CropTool::Horizontal => crate::ui::icons::PanoramaVertical(),
+            CropTool::Vertical => crate::ui::icons::PanoramaHorizontal(),
+            CropTool::Bend => crate::ui::icons::PanoramaPhotosphere(),
+            CropTool::Free => crate::ui::icons::Transform(),
         }
     }
 
@@ -335,11 +335,12 @@ pub fn CropTools(history: MutableState<History>, ui: CropUi, source: Option<(u32
     let tool = ui.tool.get();
     Column(
         modifier = Modifier.fill_max_width().padding_hv(16.dp(), 8.dp()),
+        vertical_arrangement = Arrangement::spaced_by(6.dp()),
         content = move || {
-            // the chosen tool's own settings (always as high: the picture doesn't move)
+            // the chosen tool's own settings, one line (always as high: the picture doesn't move)
             let (h, u, st) = (history.clone(), ui.clone(), s.clone());
             Box(
-                modifier = Modifier.fill_max_width().height(64.dp()),
+                modifier = Modifier.fill_max_width().height(48.dp()),
                 content_alignment = Alignment::Center,
                 content = move || match (tool, tool.value(&st)) {
                     (_, Some((value, end))) => ToolSlider(h.clone(), tool, value, end),
@@ -373,7 +374,7 @@ pub fn CropTools(history: MutableState<History>, ui: CropUi, source: Option<(u32
                 this.item(content = move || {
                     let (h, u) = (h.clone(), u.clone());
                     super::tiles::ToolTile(
-                        Icons::Filled::Rotate90DegreesCw(),
+                        crate::ui::icons::Rotate90DegreesCw(),
                         string_resource(Res::string::rotate()),
                         Color::White,
                         std::rc::Rc::new(move || {
@@ -387,7 +388,7 @@ pub fn CropTools(history: MutableState<History>, ui: CropUi, source: Option<(u32
                     this.item(content = move || {
                         let h = h.clone();
                         super::tiles::ToolTile(
-                            Icons::Filled::Flip(),
+                            crate::ui::icons::Flip(),
                             string_resource(if down { Res::string::flip_vertical() } else { Res::string::flip_horizontal() }),
                             Color::White,
                             std::rc::Rc::new(move || edit(&h, |st| if down { st.mirror_down() } else { st.mirror() })),
@@ -402,7 +403,7 @@ pub fn CropTools(history: MutableState<History>, ui: CropUi, source: Option<(u32
                 this.item(content = move || {
                     let (h, u) = (h.clone(), u.clone());
                     super::tiles::ToolTile(
-                        Icons::Filled::Restore(),
+                        crate::ui::icons::Restore(),
                         string_resource(Res::string::reset()),
                         Color::White,
                         std::rc::Rc::new(move || {
@@ -423,17 +424,14 @@ fn turned(s: &EditStack, (w, h): (u32, u32)) -> (f32, f32) {
 
 #[kompozable]
 fn ToolSlider(history: MutableState<History>, tool: CropTool, value: f32, end: f32) {
-    Column(
+    // (one line: the name, the slider with its value on its thumb)
+    Row(
         modifier = Modifier.fill_max_width(),
+        vertical_alignment = Alignment::CenterVertically,
         content = move || {
-            let shown = if tool == CropTool::Straighten { format!("{value:+.1}°") } else { format!("{:+.0}", value * 100.0) };
-            Row(
-                modifier = Modifier.fill_max_width(),
-                content = move || {
-                    Text(string_resource(tool.label()), color = Color::White, modifier = Modifier.weight(1.0));
-                    Text(shown.clone(), color = Color::White);
-                },
-            );
+            Text(string_resource(tool.label()), color = Color::White, modifier = Modifier.width(88.dp()));
+            let shown: crate::ui::slider::Label =
+                if tool == CropTool::Straighten { Rc::new(|v: f32| format!("{v:+.1}°")) } else { Rc::new(|v: f32| format!("{:+.0}", v * 100.0)) };
             let (h1, h2) = (history.clone(), history.clone());
             ValueSlider(
                 value,
@@ -450,6 +448,8 @@ fn ToolSlider(history: MutableState<History>, tool: CropTool, value: f32, end: f
                     h.commit_live();
                     h2.set(h);
                 })),
+                modifier = Modifier.weight(1.0),
+                label = Some(shown),
             );
         },
     );

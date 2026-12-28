@@ -33,7 +33,10 @@ pub fn FilterTools(history: MutableState<History>, source: Option<Arc<RgbaImage>
         content = move || {
             if current.filter.is_some() {
                 let (h1, h2) = (history.clone(), history.clone());
-                Text(string_resource(Res::string::strength()), color = Color::White, modifier = Modifier.padding_hv(8.dp(), 0.dp()));
+                // (one line: the name, the slider with its value on its thumb)
+                Row(modifier = Modifier.fill_max_width(), vertical_alignment = Alignment::CenterVertically, content = move || {
+                let (h1, h2) = (h1.clone(), h2.clone());
+                Text(string_resource(Res::string::strength()), color = Color::White, modifier = Modifier.padding_hv(8.dp(), 0.dp()).width(96.dp()));
                 ValueSlider(
                     current.filter_strength,
                     on_value_change = move |v| {
@@ -49,7 +52,9 @@ pub fn FilterTools(history: MutableState<History>, source: Option<Arc<RgbaImage>
                         h2.set(h);
                     })),
                     label = crate::ui::slider::percent(),
+                    modifier = Modifier.weight(1.0),
                 );
+                });
             }
             let mut all: Vec<Option<Filter>> = vec![None];
             all.extend(Filter::ALL.iter().copied().map(Some));

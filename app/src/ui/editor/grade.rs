@@ -60,7 +60,7 @@ pub fn CurvePanel(history: MutableState<History>) {
                         enabled = changed,
                         content = move || {
                             let tint = Color::White.copy(alpha = if changed { 1.0 } else { 0.3 });
-                            VectorIcon(Icons::Filled::Restore(), Some(string_resource(Res::string::reset())), tint = tint)
+                            crate::ui::tip::TipIcon(crate::ui::icons::Restore(), Some(string_resource(Res::string::reset())), tint = tint)
                         },
                     );
                 },
