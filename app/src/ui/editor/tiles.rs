@@ -1,4 +1,4 @@
-//! The editor's look: its tools as tiles (a rounded dark box, a coloured icon over its name) and its sections as a
+//! The editor's look: its tools as pills (a coloured icon and its name) and its sections as a
 //! strip of names, the chosen one in a pill of the accent colour.
 
 use kompoz::prelude::*;
@@ -25,8 +25,9 @@ pub mod tint {
     pub const GREY: Color = Color::from_argb(0xFFB0B5B1);
 }
 
-/// A tool, shaped as a filter's sample: its icon (in `color`) in a 64 dp box, its name under it; `selected` a ring of
-/// the accent, `enabled` false dimmed, `marked` (in use) a dot in the box's corner, `icon_turn` its icon turned (degrees).
+/// A tool as a small pill: its icon (in `color`) and its name on one line; `selected` a ring of the accent, `enabled`
+/// false dimmed, `marked` (in use) a dot after its name, `icon_turn` its icon turned (degrees). (A pill, not a tile
+/// with its name under it: the editor's rows stay low, so the photo has the room.)
 #[kompozable]
 pub fn ToolTile(
     icon: ImageVector,
@@ -38,40 +39,23 @@ pub fn ToolTile(
     #[default(false)] marked: bool,
     #[default(0.0)] icon_turn: f32,
 ) {
-    let shape = RoundedCornerShape(12.dp());
-    let mut b = Modifier.size(64.dp()).clip(shape.clone()).background(if selected { TILE_ON } else { TILE });
+    let shape = RoundedCornerShape(50.dp());
+    let mut b = Modifier.height(40.dp()).clip(shape.clone()).background(if selected { TILE_ON } else { TILE });
     if selected {
         b = b.border(2.dp(), ACCENT, std::sync::Arc::new(shape.clone()));
     }
     let alpha = if enabled { 1.0 } else { 0.4 };
-    Column(
-        modifier = Modifier.width(72.dp()).clickable(enabled = enabled, on_click = move || on_click()),
-        horizontal_alignment = Alignment::CenterHorizontally,
+    Row(
+        modifier = b.clickable(enabled = enabled, on_click = move || on_click()).padding_hv(14.dp(), 0.dp()),
+        horizontal_arrangement = Arrangement::spaced_by(8.dp()),
+        vertical_alignment = Alignment::CenterVertically,
         content = move || {
-            let icon = icon.clone();
-            Box(
-                modifier = b.clone(),
-                content_alignment = Alignment::Center,
-                content = move || {
-                    VectorIcon(icon.clone(), None, tint = color.copy(alpha = alpha), modifier = Modifier.size(26.dp()).rotate(icon_turn));
-                    // (a tool in use: a dot in its corner)
-                    if marked {
-                        Box(
-                            modifier = Modifier.align(Alignment::TopEnd).padding(6.dp()).size(6.dp()).clip(CircleShape).background(ACCENT),
-                        );
-                    }
-                },
-            );
-            Text(
-                label.clone(),
-                color = Color::White.copy(alpha = alpha),
-                style = MaterialTheme::typography().label_small,
-                // (always two lines high: a one-line name doesn't make the row shorter, so nothing above moves)
-                min_lines = 2,
-                max_lines = 2,
-                text_align = TextAlign::Center,
-                modifier = Modifier.padding_sides(top = 4.dp()),
-            );
+            VectorIcon(icon.clone(), None, tint = color.copy(alpha = alpha), modifier = Modifier.size(20.dp()).rotate(icon_turn));
+            Text(label.clone(), color = Color::White.copy(alpha = alpha), style = MaterialTheme::typography().label_large, max_lines = 1, soft_wrap = false);
+            // (a tool in use: a dot after its name)
+            if marked {
+                Box(modifier = Modifier.size(6.dp()).clip(CircleShape).background(ACCENT));
+            }
         },
     );
 }
@@ -124,5 +108,48 @@ pub fn TileRow(content: Rc<dyn Fn(&mut LazyListScope)>) {
         horizontal_arrangement = Arrangement::spaced_by_aligned(8.dp(), Alignment::CenterHorizontally),
         content_padding = PaddingValues::new(16.dp(), 0.dp(), 16.dp(), 0.dp()),
         content = move |this: &mut LazyListScope| content(this),
+    );
+}
+
+/// A button of a row of choices (as the drawing tab's): what is chosen inside it, ringed while its choices are open.
+#[kompozable]
+pub fn ChoicePill(on: bool, on_click: Rc<dyn Fn()>, content: Rc<dyn Fn()>) {
+    let shape = RoundedCornerShape(50.dp());
+    Row(
+        modifier = Modifier
+            .height(40.dp())
+            .clip(shape.clone())
+            .background(if on { ACCENT.copy(alpha = 0.25) } else { TILE })
+            .border(if on { 2.dp() } else { 0.dp() }, if on { ACCENT } else { Color::Transparent }, std::sync::Arc::new(shape))
+            .clickable(on_click = move || on_click())
+            .padding_hv(14.dp(), 0.dp()),
+        horizontal_arrangement = Arrangement::spaced_by(8.dp()),
+        vertical_alignment = Alignment::CenterVertically,
+        content = move || content(),
+    );
+}
+
+/// The choices a [`ChoicePill`] opened, over its row, with a chevron that closes them.
+#[kompozable]
+pub fn OpenedRow(close: Rc<dyn Fn()>, content: Rc<dyn Fn()>) {
+    Row(
+        modifier = Modifier.fill_max_width(),
+        vertical_alignment = Alignment::CenterVertically,
+        content = move || {
+            let content = content.clone();
+            Box(modifier = Modifier.weight(1.0), content = move || content());
+            let close = close.clone();
+            IconButton(
+                on_click = move || close(),
+                content = || {
+                    crate::ui::tip::TipIcon(
+                        crate::ui::icons::KeyboardArrowRight(),
+                        Some(string_resource(crate::Res::string::markup_close())),
+                        tint = Color::White,
+                        modifier = Modifier.rotate(90.0),
+                    )
+                },
+            );
+        },
     );
 }

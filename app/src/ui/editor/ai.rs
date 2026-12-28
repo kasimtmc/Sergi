@@ -385,21 +385,19 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
             }
             match st.mode {
                 Mode::Select => {
-                    Text(string_resource(Res::string::ai_select_hint()), color = Color::White);
+                    Text(string_resource(Res::string::ai_select_hint()), color = Color::White.copy(alpha = 0.75), style = MaterialTheme::typography().body_small);
+                    // (adding or taking away, and what to do with the selection: one row)
                     let (a1, a2) = (ai.clone(), ai.clone());
+                    let has = st.mask.is_some() && !busy;
+                    let (t, a3) = (tools.clone(), ai.clone());
                     Row(
+                        modifier = Modifier.fill_max_width().horizontal_scroll(&remember_scroll_state()),
                         horizontal_arrangement = Arrangement::spaced_by(8.dp()),
+                        vertical_alignment = Alignment::CenterVertically,
                         content = move || {
                             let (a1, a2) = (a1.clone(), a2.clone());
                             FilterChip(selected = !st.subtract, on_click = move || { let mut s = a1.get(); s.subtract = false; a1.set(s); }, label = || Text(string_resource(Res::string::ai_add())));
                             FilterChip(selected = st.subtract, on_click = move || { let mut s = a2.get(); s.subtract = true; a2.set(s); }, label = || Text(string_resource(Res::string::ai_subtract())));
-                        },
-                    );
-                    let has = st.mask.is_some() && !busy;
-                    let (t, a3) = (tools.clone(), ai.clone());
-                    Row(
-                        horizontal_arrangement = Arrangement::spaced_by(8.dp()),
-                        content = move || {
                             let (t1, t2, a3) = (t.clone(), t.clone(), a3.clone());
                             Button(enabled = has, on_click = move || t1.request(Action::Cut), content = || Text(string_resource(Res::string::ai_cut())));
                             Button(enabled = has, on_click = move || t2.request(Action::EraseSelection), content = || Text(string_resource(Res::string::ai_erase())));
@@ -411,7 +409,7 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
                     );
                 }
                 Mode::Brush => {
-                    Text(string_resource(Res::string::ai_brush_hint()), color = Color::White);
+                    Text(string_resource(Res::string::ai_brush_hint()), color = Color::White.copy(alpha = 0.75), style = MaterialTheme::typography().body_small);
                     let has = !st.strokes.is_empty() && !busy;
                     let (t, a2) = (tools.clone(), ai.clone());
                     Row(
@@ -427,7 +425,7 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
                     );
                 }
                 Mode::Styles => {
-                    Text(string_resource(Res::string::ai_styles_hint()), color = Color::White);
+                    Text(string_resource(Res::string::ai_styles_hint()), color = Color::White.copy(alpha = 0.75), style = MaterialTheme::typography().body_small);
                     let t = tools.clone();
                     super::tiles::TileRow(Rc::new(move |this: &mut LazyListScope| {
                         use super::tiles::tint;
@@ -447,7 +445,7 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
                     }));
                 }
                 Mode::Portrait => {
-                    Text(string_resource(Res::string::ai_portrait_hint()), color = Color::White);
+                    Text(string_resource(Res::string::ai_portrait_hint()), color = Color::White.copy(alpha = 0.75), style = MaterialTheme::typography().body_small);
                     let t = tools.clone();
                     super::tiles::TileRow(Rc::new(move |this: &mut LazyListScope| {
                         use super::tiles::tint;
@@ -468,7 +466,7 @@ pub fn AiTools(history: MutableState<History>, bases: MutableState<Bases>, ai: M
                     }));
                 }
                 Mode::Sky => {
-                    Text(string_resource(Res::string::ai_sky_hint()), color = Color::White);
+                    Text(string_resource(Res::string::ai_sky_hint()), color = Color::White.copy(alpha = 0.75), style = MaterialTheme::typography().body_small);
                     let t = tools.clone();
                     super::tiles::TileRow(Rc::new(move |this: &mut LazyListScope| {
                         use super::tiles::tint;

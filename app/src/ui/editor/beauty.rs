@@ -292,25 +292,28 @@ fn Sliders(history: MutableState<History>, ui: BeautyUi, touches: Vec<Touch>) {
     Column(
         modifier = Modifier.fill_max_width().padding_hv(16.dp(), 0.dp()),
         content = move || {
+            // (one line: the name, the slider with its value on its thumb)
+            let (h1, h2, u1, u2) = (history.clone(), history.clone(), ui.clone(), ui.clone());
             Row(
                 modifier = Modifier.fill_max_width(),
                 vertical_alignment = Alignment::CenterVertically,
                 content = move || {
-                    Text(string_resource(touch_name(chosen)), color = Color::White, modifier = Modifier.weight(1.0));
-                    Text(format!("{:.0}", value * 100.0), color = Color::White);
+                    Text(string_resource(touch_name(chosen)), color = Color::White, modifier = Modifier.width(88.dp()), max_lines = 1);
+                    let (h1, h2, u1, u2) = (h1.clone(), h2.clone(), u1.clone(), u2.clone());
+                    ValueSlider(
+                        value,
+                        on_value_change = move |v: f32| set(&h1, &u1, chosen, v, true),
+                        value_range = 0.0..=1.0,
+                        on_value_change_finished = Some(Rc::new(move || {
+                            let mut h = h2.get();
+                            h.commit_live();
+                            h2.set(h);
+                            let _ = &u2;
+                        })),
+                        modifier = Modifier.weight(1.0),
+                        label = crate::ui::slider::percent(),
+                    );
                 },
-            );
-            let (h1, h2, u1, u2) = (history.clone(), history.clone(), ui.clone(), ui.clone());
-            ValueSlider(
-                value,
-                on_value_change = move |v: f32| set(&h1, &u1, chosen, v, true),
-                value_range = 0.0..=1.0,
-                on_value_change_finished = Some(Rc::new(move || {
-                    let mut h = h2.get();
-                    h.commit_live();
-                    h2.set(h);
-                    let _ = &u2;
-                })),
             );
             let (touches, ui, history) = (touches.clone(), ui.clone(), history.clone());
             TileRow(Rc::new(move |row: &mut LazyListScope| {
