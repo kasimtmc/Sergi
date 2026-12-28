@@ -300,11 +300,12 @@ fn RemoteViewer(device: String, item: RemoteItem, on_close: Rc<dyn Fn()>, on_han
             move || {
                 match file.get() {
                     Some(Some(path)) => {
-                        // (zoomed as in Sergi's viewer: two fingers, a double tap, the wheel; the whole photo of HD fresh)
+                        // (zoomed as in Sergi's viewer: two fingers, a double tap, the wheel; the whole photo of HD fresh; SD,
+                        // smaller than the screen, made as large as it fits)
                         let request = crate::ui::viewer::photo_request(path.clone().into());
                         key(&path, || {
                             let zoom = remember_zoomable_state(zoom_spec = ZoomSpec(max_zoom_factor = 8.0));
-                            AsyncImage(request.clone(), None, modifier = Modifier.fill_max_size().zoomable(zoom), content_scale = ContentScale::Inside);
+                            AsyncImage(request.clone(), None, modifier = Modifier.fill_max_size().zoomable(zoom), content_scale = ContentScale::Fit);
                         });
                         if let Some(x) = share.get() {
                             Box(modifier = Modifier.fill_max_size(), content_alignment = Alignment::BottomCenter, content = move || {
