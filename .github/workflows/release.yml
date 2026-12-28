@@ -1,6 +1,6 @@
 # Release builds: Android (APK) and Linux (.tar.gz, AppImage, .deb, .rpm, Flatpak, the AUR's PKGBUILD). A version
-# tag (v0.1.0, matching VERSION) makes a draft pre-release with them; the release is published by hand. Run it from
-# the Actions tab to only build the files.
+# tag (v0.1.0, matching VERSION) publishes the release with them: the latest release, or a pre-release when the
+# version has a suffix (0.2.0-beta.1). Run it from the Actions tab to only build the files.
 #
 # Android signing secrets (Konrul's key: the plyGround apps share it, docs/konrul-contract.md; without them the APK
 # is unsigned): ANDROID_KEYSTORE_BASE64 (the .jks, base64), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
@@ -126,7 +126,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: artifacts }
-      - name: Draft release
+      - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -138,4 +138,8 @@ jobs:
           (cd files && sha256sum * > SHA256SUMS)
           notes=docs/releases/$tag.md
           [ -f "$notes" ] || notes=/dev/null
-          gh release create "$tag" files/* --draft --prerelease --title "Sergi $version" --notes-file "$notes"
+          case "$version" in
+            *-*) kind=--prerelease ;;
+            *) kind=--latest ;;
+          esac
+          gh release create "$tag" files/* "$kind" --title "Sergi $version" --notes-file "$notes"
