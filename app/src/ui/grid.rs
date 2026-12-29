@@ -457,10 +457,7 @@ pub fn MediaGrid(
                                 crate::dragging::transfer(&item, &chosen)
                             })
                         };
-                        ContextMenuArea(
-                            items = move || menu(),
-                            content = move || GridCell(item.clone(), size, selecting, selected, focused, click.clone(), drag.clone()),
-                        );
+                        MenuCell(menu, move || GridCell(item.clone(), size, selecting, selected, focused, click.clone(), drag.clone()));
                     }
                     entry => {
                         let ids = section_ids(&cells, &items_c, i as usize);
@@ -613,6 +610,123 @@ fn GridCell(
     );
 }
 
+/// An item of a cell's menu: its words, its icon, whether a line parts it from the one before, what it does.
+#[derive(Clone)]
+struct MenuEntry {
+    label: String,
+    icon: ImageVector,
+    line: bool,
+    run: Rc<dyn Fn()>,
+}
+
+/// An icon of the platform's own menu, drawn in the colour that menu draws its words in (its own where it says none).
+struct MenuIcon {
+    vector: VectorPainter,
+    tint: Option<ColorFilter>,
+}
+
+impl Painter for MenuIcon {
+    fn intrinsic_size(&self) -> Size {
+        self.vector.intrinsic_size()
+    }
+    fn on_draw(&self, scope: &mut kompoz::ui::draw::DrawScope<'_>) {
+        let size = scope.size();
+        self.vector.draw(scope, size, 1.0, self.tint.as_ref());
+    }
+}
+
+/// A cell with its menu, as plyGround's apps show one: the platform's own where it has one (Windows, macOS), else
+/// Sergi's of frosted glass where it was asked for (a right click, the Menu key). A phone keeps the long press for
+/// the selection; a mouse there gets the menu KompozR draws.
+#[kompozable]
+fn MenuCell(entries: Rc<dyn Fn() -> Vec<MenuEntry>>, content: impl Fn() + 'static) {
+    if cfg!(target_os = "android") {
+        ContextMenuArea(
+            items = move || {
+                entries()
+                    .into_iter()
+                    .map(|e| {
+                        let run = e.run;
+                        ContextMenuItem::new(e.label, move || run())
+                    })
+                    .collect()
+            },
+            content = content,
+        );
+        return;
+    }
+    let open = remember(|| mutable_state_of(false));
+    let at = remember(|| Rc::new(std::cell::Cell::new(Offset::Zero)));
+    let shown = remember(|| Rc::new(std::cell::RefCell::new(Vec::<MenuEntry>::new())));
+    let density = LocalDensity.current();
+    let tint = LocalPlatformContextMenu
+        .current()
+        .content_color(kompoz::ui::context_menu::PlatformContextMenuStyle::Menu)
+        .map(|color| ColorFilter::tint(color, BlendMode::SrcIn));
+    let fallback: Rc<dyn Fn(Offset)> = {
+        let (entries, open, at, shown) = (entries.clone(), open.clone(), at.clone(), shown.clone());
+        Rc::new(move |place: Offset| {
+            *shown.borrow_mut() = entries();
+            at.set(place);
+            open.set(true);
+        })
+    };
+    let modifier = named_args!(Modifier.platform_context_menu(fallback = Some(fallback), move |scope: &MenuScope| {
+        for entry in entries() {
+            if entry.line {
+                scope.Separator();
+            }
+            let icon = Rc::new(MenuIcon { vector: VectorPainter::new(entry.icon.clone(), density), tint: tint.clone() }) as Rc<dyn Painter>;
+            let run = entry.run.clone();
+            named_args!(scope.Item(entry.label.clone(), icon = Some(icon), move || run()));
+        }
+    }));
+    let content = Rc::new(content);
+    Box(modifier = modifier, content = move || {
+        content();
+        if open.get() {
+            GlassMenu(open.clone(), at.get(), shown.borrow().clone());
+        }
+    });
+}
+
+/// Sergi's own menu of `entries` while `open`, its corner at `at` in the cell: frosted glass with a thin edge, an
+/// icon before each item, a line between its groups.
+#[kompozable]
+fn GlassMenu(open: MutableState<bool>, at: Offset, entries: Vec<MenuEntry>) {
+    let density = LocalDensity.current();
+    Box(modifier = Modifier.align(Alignment::TopStart).offset(density.to_dp(at.x), density.to_dp(at.y)), content = move || {
+        let (glass, shape, edge) = crate::ui::glass::context_menu();
+        let (closer, open, entries) = (open.clone(), open.clone(), entries.clone());
+        DropdownMenu(
+            expanded = open.get(),
+            on_dismiss_request = move || closer.set(false),
+            modifier = glass,
+            shape = shape,
+            container_color = Color::Transparent,
+            shadow_elevation = 0.dp(),
+            tonal_elevation = 0.dp(),
+            border = edge,
+            content = move || {
+                for entry in entries.iter() {
+                    if entry.line {
+                        HorizontalDivider();
+                    }
+                    let (open, run, label, icon) = (open.clone(), entry.run.clone(), entry.label.clone(), entry.icon.clone());
+                    DropdownMenuItem(
+                        text = move || Text(label.clone()),
+                        leading_icon = Some(Rc::new(move || VectorIcon(icon.clone(), None)) as Rc<dyn Fn()>),
+                        on_click = move || {
+                            open.set(false);
+                            run();
+                        },
+                    );
+                }
+            },
+        );
+    });
+}
+
 /// A cell's right-click menu: the selection's actions (the cell alone if it isn't in it).
 struct MenuLabels {
     open: String,
@@ -634,8 +748,9 @@ fn cell_menu(
     on_open: Rc<dyn Fn(usize)>,
     clipboard: kompoz::ui::platform::ClipboardManager,
     scope: CoroutineScope,
-) -> Rc<dyn Fn() -> Vec<ContextMenuItem>> {
+) -> Rc<dyn Fn() -> Vec<MenuEntry>> {
     use crate::Res;
+    use crate::ui::icons;
     use crate::platform::bridge;
     let labels = Rc::new(MenuLabels {
         open: string_resource(Res::string::grid_open()),
@@ -666,49 +781,56 @@ fn cell_menu(
                 crate::platform::after_confirmation(move |ok| if ok { s.set(Selection::default()) });
             }
         };
-        menu_for(&item, &chosen, bridge().has(crate::platform::Feature::ShowInFolder))
-            .into_iter()
-            .map(|m| {
+        let menu = menu_for(&item, &chosen, bridge().has(crate::platform::Feature::ShowInFolder));
+        let lines = lines_before(&menu);
+        menu.into_iter()
+            .zip(lines)
+            .map(|(m, line)| {
                 let (chosen, selection, done) = (chosen.clone(), selection.clone(), done.clone());
+                let entry = |label: &String, icon: ImageVector, run: Rc<dyn Fn()>| MenuEntry { label: label.clone(), icon, line, run };
                 match m {
                     Menu::Open => {
                         let open = on_open.clone();
-                        ContextMenuItem::new(labels.open.clone(), move || {
+                        entry(&labels.open, icons::OpenInNew(), Rc::new(move || {
                             selection.set(Selection::default());
                             open(x)
-                        })
+                        }))
                     }
                     Menu::Edit => {
                         let it = item.clone();
-                        ContextMenuItem::new(labels.edit.clone(), move || {
+                        entry(&labels.edit, icons::Edit(), Rc::new(move || {
                             selection.set(Selection::default());
                             crate::ui::root::edit(it.clone())
-                        })
+                        }))
                     }
-                    Menu::Favorite(on) => ContextMenuItem::new(if on { labels.favorite.clone() } else { labels.unfavorite.clone() }, move || {
-                        bridge().set_favorite(&chosen, on);
-                        done()
-                    }),
-                    Menu::Trash => ContextMenuItem::new(labels.trash.clone(), move || {
+                    Menu::Favorite(on) => entry(
+                        if on { &labels.favorite } else { &labels.unfavorite },
+                        if on { icons::FavoriteBorder() } else { icons::Favorite() },
+                        Rc::new(move || {
+                            bridge().set_favorite(&chosen, on);
+                            done()
+                        }),
+                    ),
+                    Menu::Trash => entry(&labels.trash, icons::Delete(), Rc::new(move || {
                         bridge().trash(&chosen, true);
                         done()
-                    }),
-                    Menu::Restore => ContextMenuItem::new(labels.restore.clone(), move || {
+                    })),
+                    Menu::Restore => entry(&labels.restore, icons::Restore(), Rc::new(move || {
                         bridge().trash(&chosen, false);
                         done()
-                    }),
-                    Menu::DeleteForever => ContextMenuItem::new(labels.delete_forever.clone(), move || {
+                    })),
+                    Menu::DeleteForever => entry(&labels.delete_forever, icons::DeleteForever(), Rc::new(move || {
                         bridge().delete_forever(&chosen);
                         done()
-                    }),
-                    Menu::TakeOut => ContextMenuItem::new(labels.take_out.clone(), move || {
+                    })),
+                    Menu::TakeOut => entry(&labels.take_out, icons::LockOpen(), Rc::new(move || {
                         if crate::safe::take_out(&chosen) {
                             selection.set(Selection::default());
                         }
-                    }),
+                    })),
                     Menu::ShowInFolder => {
                         let (paths, scope): (Vec<std::path::PathBuf>, _) = (chosen.iter().map(|i| i.path.clone().into()).collect(), scope.clone());
-                        ContextMenuItem::new(labels.show_in_folder.clone(), move || {
+                        entry(&labels.show_in_folder, icons::Folder(), Rc::new(move || {
                             selection.set(Selection::default());
                             let paths = paths.clone();
                             scope.launch(async move {
@@ -716,11 +838,11 @@ fn cell_menu(
                                     crate::platform::log(&format!("show in folder: {e:?}"));
                                 }
                             });
-                        })
+                        }))
                     }
                     Menu::CopyPath => {
                         let (paths, clip) = (chosen.iter().map(|i| i.path.clone()).collect::<Vec<_>>().join("\n"), clipboard.clone());
-                        ContextMenuItem::new(labels.copy_path.clone(), move || clip.set_text(AnnotatedString::from(paths.clone())))
+                        entry(&labels.copy_path, icons::ContentCopy(), Rc::new(move || clip.set_text(AnnotatedString::from(paths.clone()))))
                     }
                 }
             })
@@ -797,19 +919,36 @@ pub(crate) fn menu_for(item: &MediaItem, chosen: &[MediaItem], file_manager: boo
         return vec![Menu::Open, Menu::TakeOut];
     }
     if item.trashed {
-        return vec![Menu::Open, Menu::Restore, Menu::DeleteForever, Menu::CopyPath];
+        return vec![Menu::Open, Menu::CopyPath, Menu::Restore, Menu::DeleteForever];
     }
     let mut menu = vec![Menu::Open];
     if item.kind == MediaKind::Image {
         menu.push(Menu::Edit);
     }
     menu.push(Menu::Favorite(!chosen.iter().all(|i| i.favorite)));
-    menu.push(Menu::Trash);
     if file_manager {
         menu.push(Menu::ShowInFolder);
     }
     menu.push(Menu::CopyPath);
+    menu.push(Menu::Trash);
     menu
+}
+
+impl Menu {
+    /// The group it is in, in the menu's order: opening it, its favourite, its file, what takes it away.
+    fn group(self) -> u8 {
+        match self {
+            Menu::Open | Menu::Edit => 0,
+            Menu::Favorite(_) => 1,
+            Menu::ShowInFolder | Menu::CopyPath => 2,
+            Menu::Trash | Menu::Restore | Menu::DeleteForever | Menu::TakeOut => 3,
+        }
+    }
+}
+
+/// Whether a line parts each of `menu`'s items from the one before it: where a group ends and another begins.
+pub(crate) fn lines_before(menu: &[Menu]) -> Vec<bool> {
+    menu.iter().enumerate().map(|(i, m)| i > 0 && menu[i - 1].group() != m.group()).collect()
 }
 
 /// What the Delete key does to these: none for hidden ones (their bar asks first) or a mix in and out of the trash.
@@ -868,14 +1007,14 @@ mod tests {
     #[test]
     fn trashed_items_are_restored_or_deleted_for_good() {
         let one = photo(1, "/p/a.jpg", true);
-        assert_eq!(menu_for(&one, &[one.clone()], true), vec![Menu::Open, Menu::Restore, Menu::DeleteForever, Menu::CopyPath]);
+        assert_eq!(menu_for(&one, &[one.clone()], true), vec![Menu::Open, Menu::CopyPath, Menu::Restore, Menu::DeleteForever]);
         assert_eq!(delete_key_for(&[one]), Some(DeleteKey::Forever));
     }
 
     #[test]
     fn library_items_get_the_whole_menu() {
         let one = photo(1, "/p/a.jpg", false);
-        assert_eq!(menu_for(&one, &[one.clone()], false), vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::Trash, Menu::CopyPath]);
+        assert_eq!(menu_for(&one, &[one.clone()], false), vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::CopyPath, Menu::Trash]);
         assert_eq!(delete_key_for(&[one]), Some(DeleteKey::Trash));
         assert_eq!(delete_key_for(&[]), None);
     }
@@ -885,8 +1024,18 @@ mod tests {
         let one = photo(1, "/p/a.jpg", false);
         assert_eq!(
             menu_for(&one, &[one.clone()], true),
-            vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::Trash, Menu::ShowInFolder, Menu::CopyPath]
+            vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::ShowInFolder, Menu::CopyPath, Menu::Trash]
         );
+    }
+
+    #[test]
+    fn a_line_parts_the_menus_groups() {
+        // (opening, the favourite, the file, what takes it away: a line before each group but the first)
+        let menu = [Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::ShowInFolder, Menu::CopyPath, Menu::Trash];
+        assert_eq!(lines_before(&menu), vec![false, false, true, true, false, true]);
+        assert_eq!(lines_before(&[Menu::Open, Menu::CopyPath, Menu::Restore, Menu::DeleteForever]), vec![false, true, true, false]);
+        assert_eq!(lines_before(&[Menu::Open, Menu::TakeOut]), vec![false, true]);
+        assert_eq!(lines_before(&[]), Vec::<bool>::new());
     }
 
     #[test]
