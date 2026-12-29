@@ -586,6 +586,7 @@
     <string name="grid_show_in_folder">Show in folder</string>
     <string name="grid_copy_path">Copy path</string>
     <string name="grid_send_with_konrul">Send with Konrul</string>
+    <string name="grid_paste_from_konrul">Paste from Konrul here: %1$s</string>
     <string name="viewer_previous">Previous</string>
     <string name="viewer_next">Next</string>
     <string name="player_not_here">Sergi can't play this video yet.</string>

@@ -585,6 +585,7 @@
     <string name="grid_show_in_folder">Klasörde göster</string>
     <string name="grid_copy_path">Yolu kopyala</string>
     <string name="grid_send_with_konrul">Konrul ile gönder</string>
+    <string name="grid_paste_from_konrul">Konrul'dan buraya yapıştır: %1$s</string>
     <string name="viewer_previous">Önceki</string>
     <string name="viewer_next">Sonraki</string>
     <string name="player_not_here">Sergi bu videoyu henüz oynatamıyor.</string>

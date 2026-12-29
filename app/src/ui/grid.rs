@@ -92,7 +92,22 @@ pub fn MediaGrid(
         let p = picking.clone();
         crate::ui::send::DeviceSheet(status, chosen, Rc::new(move || p.set(None)));
     }
-    let send_to = SendTo { konrul, picking };
+    // what Konrul would paste, asked again every few seconds while it runs on a computer (copied on another device in
+    // the meantime: the menu's item there at the next right click)
+    let clip = remember(|| mutable_state_of(None::<crate::konrul::Clip>));
+    if !cfg!(target_os = "android") && konrul.is_some() {
+        let clip = clip.clone();
+        LaunchedEffect((), async move {
+            loop {
+                let now = with_context_background(Dispatchers::IO, || async { crate::konrul::read_clip() }).await;
+                if clip.get() != now {
+                    clip.set(now);
+                }
+                delay(5_000).await;
+            }
+        });
+    }
+    let send_to = SendTo { konrul, picking, clip };
     // Felt as it selects: a press at its start, a tick for each change after it.
     let haptics = LocalHapticFeedback.current();
     let drag_select = {
@@ -750,13 +765,16 @@ struct MenuLabels {
     show_in_folder: String,
     copy_path: String,
     send: String,
+    paste: String,
 }
 
-/// Sending from the right-click menu: Konrul's status, and the items whose device is being chosen (its sheet).
+/// Konrul in the right-click menu: its status, the items whose device is being chosen (its sheet), and what it would
+/// paste now (none: nothing, or a Konrul that can't yet).
 #[derive(Clone)]
 struct SendTo {
     konrul: Option<sergi_index::konrul::KonrulStatus>,
     picking: MutableState<Option<Vec<MediaItem>>>,
+    clip: MutableState<Option<crate::konrul::Clip>>,
 }
 
 fn cell_menu(
@@ -771,6 +789,8 @@ fn cell_menu(
     use crate::Res;
     use crate::ui::icons;
     use crate::platform::bridge;
+    // (where Konrul would paste from this cell's menu: its photo's folder)
+    let into = paste_dir(&items[x]);
     let labels = Rc::new(MenuLabels {
         open: string_resource(Res::string::grid_open()),
         edit: string_resource(Res::string::edit()),
@@ -783,6 +803,7 @@ fn cell_menu(
         show_in_folder: string_resource(Res::string::grid_show_in_folder()),
         copy_path: string_resource(Res::string::grid_copy_path()),
         send: string_resource(Res::string::grid_send_with_konrul()),
+        paste: string_resource_formatted(Res::string::grid_paste_from_konrul(), &[&into.as_ref().map(|(_, name)| name.clone()).unwrap_or_default()]),
     });
     Rc::new(move || {
         let item = items[x].clone();
@@ -801,8 +822,12 @@ fn cell_menu(
                 crate::platform::after_confirmation(move |ok| if ok { s.set(Selection::default()) });
             }
         };
-        let can_send = crate::ui::send::can_send(&send_to.konrul);
-        let menu = menu_for(&item, &chosen, bridge().has(crate::platform::Feature::ShowInFolder), can_send);
+        let can = Can {
+            file_manager: bridge().has(crate::platform::Feature::ShowInFolder),
+            send: crate::ui::send::can_send(&send_to.konrul),
+            paste: send_to.clip.get().is_some() && into.is_some(),
+        };
+        let menu = menu_for(&item, &chosen, can);
         let lines = lines_before(&menu);
         menu.into_iter()
             .zip(lines)
@@ -866,6 +891,13 @@ fn cell_menu(
                         entry(&labels.send, icons::Send(), Rc::new(move || {
                             let (picking, it) = (send_to.picking.clone(), chosen.clone());
                             crate::ui::send::send(&send_to.konrul, &chosen, &move || picking.set(Some(it.clone())));
+                            selection.set(Selection::default());
+                        }))
+                    }
+                    Menu::Paste => {
+                        let dir = into.as_ref().map(|(dir, _)| dir.clone()).unwrap_or_default();
+                        entry(&labels.paste, icons::Download(), Rc::new(move || {
+                            crate::konrul::paste(dir.clone());
                             selection.set(Selection::default());
                         }))
                     }
@@ -939,14 +971,25 @@ pub(crate) enum Menu {
     TakeOut,
     /// To one of Konrul's devices (the one last sent to, else chosen).
     Send,
+    /// What Konrul has (copied on another device, or come last) into the folder of the item under the mouse.
+    Paste,
     /// The files in the desktop's file manager.
     ShowInFolder,
     CopyPath,
 }
 
-/// `file_manager`: whether there is one to show the files in ([`crate::platform::Feature::ShowInFolder`]); `konrul`:
-/// whether Konrul can send them ([`crate::ui::send::can_send`]).
-pub(crate) fn menu_for(item: &MediaItem, chosen: &[MediaItem], file_manager: bool, konrul: bool) -> Vec<Menu> {
+/// What the menu can offer beyond the items' own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Can {
+    /// There is a file manager to show the files in ([`crate::platform::Feature::ShowInFolder`]).
+    pub file_manager: bool,
+    /// Konrul can send them ([`crate::ui::send::can_send`]).
+    pub send: bool,
+    /// Konrul has photos or videos to paste, and the item a folder to take them ([`paste_dir`]).
+    pub paste: bool,
+}
+
+pub(crate) fn menu_for(item: &MediaItem, chosen: &[MediaItem], can: Can) -> Vec<Menu> {
     if chosen.iter().any(crate::safe::is_sealed) {
         return vec![Menu::Open, Menu::TakeOut];
     }
@@ -958,10 +1001,13 @@ pub(crate) fn menu_for(item: &MediaItem, chosen: &[MediaItem], file_manager: boo
         menu.push(Menu::Edit);
     }
     menu.push(Menu::Favorite(!chosen.iter().all(|i| i.favorite)));
-    if konrul {
+    if can.send {
         menu.push(Menu::Send);
     }
-    if file_manager {
+    if can.paste {
+        menu.push(Menu::Paste);
+    }
+    if can.file_manager {
         menu.push(Menu::ShowInFolder);
     }
     menu.push(Menu::CopyPath);
@@ -976,10 +1022,22 @@ impl Menu {
         match self {
             Menu::Open | Menu::Edit => 0,
             Menu::Favorite(_) => 1,
-            Menu::Send | Menu::ShowInFolder | Menu::CopyPath => 2,
+            Menu::Send | Menu::Paste | Menu::ShowInFolder | Menu::CopyPath => 2,
             Menu::Trash | Menu::Restore | Menu::DeleteForever | Menu::TakeOut => 3,
         }
     }
+}
+
+/// The folder Konrul pastes into from `item`'s menu, and its name: the one the item is in, where it is a file of this
+/// computer (not a hidden album's).
+pub(crate) fn paste_dir(item: &MediaItem) -> Option<(String, String)> {
+    let path = std::path::Path::new(&item.path);
+    if !path.is_absolute() {
+        return None;
+    }
+    let dir = path.parent()?;
+    let name = dir.file_name().unwrap_or(dir.as_os_str());
+    Some((dir.to_string_lossy().into_owned(), name.to_string_lossy().into_owned()))
 }
 
 /// Whether a line parts each of `menu`'s items from the one before it: where a group ends and another begins.
@@ -1034,7 +1092,7 @@ mod tests {
     #[test]
     fn hidden_items_are_taken_out_never_trashed() {
         let one = photo(1, "vault:abc", false);
-        assert_eq!(menu_for(&one, std::slice::from_ref(&one), true, true), vec![Menu::Open, Menu::TakeOut]);
+        assert_eq!(menu_for(&one, std::slice::from_ref(&one), Can { file_manager: true, send: true, paste: false }), vec![Menu::Open, Menu::TakeOut]);
         assert_eq!(delete_key_for(std::slice::from_ref(&one)), None);
         // (a selection with a hidden one in it: the key does nothing)
         assert_eq!(delete_key_for(&[one, photo(2, "/p/a.jpg", false)]), None);
@@ -1043,14 +1101,14 @@ mod tests {
     #[test]
     fn trashed_items_are_restored_or_deleted_for_good() {
         let one = photo(1, "/p/a.jpg", true);
-        assert_eq!(menu_for(&one, std::slice::from_ref(&one), true, true), vec![Menu::Open, Menu::CopyPath, Menu::Restore, Menu::DeleteForever]);
+        assert_eq!(menu_for(&one, std::slice::from_ref(&one), Can { file_manager: true, send: true, paste: false }), vec![Menu::Open, Menu::CopyPath, Menu::Restore, Menu::DeleteForever]);
         assert_eq!(delete_key_for(&[one]), Some(DeleteKey::Forever));
     }
 
     #[test]
     fn library_items_get_the_whole_menu() {
         let one = photo(1, "/p/a.jpg", false);
-        assert_eq!(menu_for(&one, std::slice::from_ref(&one), false, false), vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::CopyPath, Menu::Trash]);
+        assert_eq!(menu_for(&one, std::slice::from_ref(&one), Can { file_manager: false, send: false, paste: false }), vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::CopyPath, Menu::Trash]);
         assert_eq!(delete_key_for(&[one]), Some(DeleteKey::Trash));
         assert_eq!(delete_key_for(&[]), None);
     }
@@ -1059,7 +1117,7 @@ mod tests {
     fn a_file_manager_shows_library_items_in_their_folder() {
         let one = photo(1, "/p/a.jpg", false);
         assert_eq!(
-            menu_for(&one, std::slice::from_ref(&one), true, false),
+            menu_for(&one, std::slice::from_ref(&one), Can { file_manager: true, send: false, paste: false }),
             vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::ShowInFolder, Menu::CopyPath, Menu::Trash]
         );
     }
@@ -1068,11 +1126,38 @@ mod tests {
     fn konrul_sends_library_items_from_the_menu() {
         let one = photo(1, "/p/a.jpg", false);
         assert_eq!(
-            menu_for(&one, std::slice::from_ref(&one), true, true),
+            menu_for(&one, std::slice::from_ref(&one), Can { file_manager: true, send: true, paste: false }),
             vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::Send, Menu::ShowInFolder, Menu::CopyPath, Menu::Trash]
         );
         // (with the file's group: a line before it, none after it)
         assert_eq!(lines_before(&[Menu::Open, Menu::Favorite(true), Menu::Send, Menu::CopyPath]), vec![false, true, true, false]);
+    }
+
+    #[test]
+    fn konrul_pastes_into_a_library_items_folder() {
+        let one = photo(1, "/home/me/Pictures/Trip/a.jpg", false);
+        assert_eq!(
+            menu_for(&one, std::slice::from_ref(&one), Can { file_manager: true, send: true, paste: true }),
+            vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::Send, Menu::Paste, Menu::ShowInFolder, Menu::CopyPath, Menu::Trash]
+        );
+        // (with the file's group, as sending is)
+        assert_eq!(lines_before(&[Menu::Favorite(true), Menu::Paste, Menu::CopyPath]), vec![false, true, false]);
+        // never into the trash or a hidden album
+        let all = Can { file_manager: true, send: true, paste: true };
+        let trashed = photo(2, "/home/me/Pictures/a.jpg", true);
+        assert!(!menu_for(&trashed, std::slice::from_ref(&trashed), all).contains(&Menu::Paste));
+        let hidden = photo(3, "vault:abc", false);
+        assert!(!menu_for(&hidden, std::slice::from_ref(&hidden), all).contains(&Menu::Paste));
+    }
+
+    #[test]
+    fn a_photos_folder_is_where_konrul_pastes() {
+        assert_eq!(paste_dir(&photo(1, "/home/me/Pictures/Trip/a.jpg", false)), Some(("/home/me/Pictures/Trip".to_string(), "Trip".to_string())));
+        // (a disk's root has no name of its own: its path)
+        assert_eq!(paste_dir(&photo(1, "/a.jpg", false)), Some(("/".to_string(), "/".to_string())));
+        // no folder of this computer: a hidden photo, one that is only a name
+        assert_eq!(paste_dir(&photo(1, "vault:abc", false)), None);
+        assert_eq!(paste_dir(&photo(1, "a.jpg", false)), None);
     }
 
     #[test]

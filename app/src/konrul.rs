@@ -243,6 +243,61 @@ fn decode64(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+// ---- "Paste from Konrul" (where `features` has `paste`) ----
+
+/// The feature's name in `status`: `clip` and `paste` are there.
+pub const PASTE: &str = "paste";
+
+/// The kinds Sergi takes from Konrul's paste: photos and videos.
+pub const PASTE_TYPES: [&str; 2] = ["image/", "video/"];
+
+/// What Konrul would paste now (`clip`'s answer).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Clip {
+    /// How many photos and videos.
+    pub count: usize,
+    /// Cut on the other device: taken off it once pasted.
+    pub cut: bool,
+    /// The files that came last to this computer (else those copied or cut in Konrul's Files on another device).
+    pub received: bool,
+}
+
+/// `clip`'s answer; none where there is nothing to paste (the menu's item hidden).
+pub fn clip(v: &JsonElement) -> Option<Clip> {
+    let (source, count) = (text(v, "source"), number(v, "count") as usize);
+    (!source.is_empty() && count > 0).then(|| Clip { count, cut: yes(v, "cut"), received: source == "received" })
+}
+
+/// `clip`'s parameters, and `paste`'s into `dir`: Sergi's kinds.
+pub fn paste_params(dir: Option<&str>) -> JsonObject {
+    params(|p| {
+        if let Some(dir) = dir {
+            p.put("dir", dir);
+        }
+        p.put("types", JsonArray::new(PASTE_TYPES.iter().map(|t| t.to_string()).collect::<Vec<_>>()));
+    })
+}
+
+/// What Konrul would paste now, asked of it (on a worker thread); none where it has nothing, isn't running or is one
+/// that can't paste yet.
+pub fn read_clip() -> Option<Clip> {
+    let status = call("status", params(|_| {})).ok()?;
+    if !offers(&status, PASTE) {
+        return None;
+    }
+    clip(&call("clip", paste_params(None)).ok()?)
+}
+
+/// Pastes what Konrul has into `dir` (a folder of this computer), in the background; Konrul tells the user when it is
+/// done, or why it couldn't.
+pub fn paste(dir: String) {
+    std::thread::spawn(move || {
+        if let Err(code) = call("paste", paste_params(Some(&dir))) {
+            crate::platform::log(&format!("paste from Konrul: {code}"));
+        }
+    });
+}
+
 // ---- the connection ----
 
 /// One request, its answer (on a worker thread: an answer from another device may take 20 s).
@@ -384,6 +439,24 @@ mod tests {
         assert!(!offers(&s, "files.search"));
         // (an older Konrul lists none)
         assert!(!offers(&json(r#"{ "api_version": 5 }"#), "files.stream.preview"));
+    }
+
+    #[test]
+    fn what_konrul_would_paste_is_read_from_clip() {
+        let copied = json(r#"{ "source": "copied", "device_id": "p1", "count": 3, "names": ["a.jpg", "b.jpg", "c.mp4"], "cut": true }"#);
+        assert_eq!(clip(&copied), Some(Clip { count: 3, cut: true, received: false }));
+        let received = json(r#"{ "source": "received", "device_id": "", "count": 1, "names": ["a.jpg"], "cut": false }"#);
+        assert_eq!(clip(&received), Some(Clip { count: 1, cut: false, received: true }));
+        // (nothing to paste: the menu's item stays hidden)
+        assert_eq!(clip(&json(r#"{ "source": "", "device_id": "", "count": 0, "names": [], "cut": false }"#)), None);
+        assert_eq!(clip(&json(r#"{ "source": "copied", "count": 0 }"#)), None);
+        assert_eq!(clip(&json("{}")), None);
+    }
+
+    #[test]
+    fn sergi_asks_for_photos_and_videos_only() {
+        assert_eq!(paste_params(None).to_string(), r#"{"types":["image/","video/"]}"#);
+        assert_eq!(paste_params(Some("/home/me/Pictures")).to_string(), r#"{"dir":"/home/me/Pictures","types":["image/","video/"]}"#);
     }
 
     #[test]
