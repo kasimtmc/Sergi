@@ -7,6 +7,7 @@ the release with every file: the latest release, or a pre-release when the versi
 |---|---|---|
 | `android` | Ubuntu 24.04 | `sergi-<v>-android-arm64.apk` (libmpv and FFmpeg made first by `scripts/build-libmpv-android.sh`, cached) |
 | `linux` | Ubuntu 24.04 | `sergi-<v>-linux-x86_64` `.tar.gz`, `.AppImage`, `.flatpak`, `.deb`, `.rpm`, and `sergi-<v>-PKGBUILD` |
+| `arch` | Arch Linux (container) | `sergi-bin-<v>-1-x86_64.pkg.tar.zst` (for `pacman -U`), made by `makepkg` from the AUR's PKGBUILD and the `.tar.gz` |
 | `release` | Ubuntu 24.04 | the release with the files and `SHA256SUMS` |
 
 The Linux files are made by KompozR's packager (`cargo xtask package linux`, which runs the `kompoz` tool KompozR pins;

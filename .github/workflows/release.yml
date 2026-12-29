@@ -1,4 +1,5 @@
-# Release builds: Android (APK) and Linux (.tar.gz, AppImage, .deb, .rpm, Flatpak, the AUR's PKGBUILD). A version
+# Release builds: Android (APK) and Linux (.tar.gz, AppImage, .deb, .rpm, Arch's .pkg.tar.zst, Flatpak, the AUR's
+# PKGBUILD). A version
 # tag (v0.1.0, matching VERSION) publishes the release with them: the latest release, or a pre-release when the
 # version has a suffix (0.2.0-beta.1). Run it from the Actions tab to only build the files.
 #
@@ -117,9 +118,35 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: files/*, if-no-files-found: error, retention-days: 7 }
 
+  arch:
+    # Arch's package (sergi-bin, for pacman -U), made by makepkg from the AUR's PKGBUILD and the .tar.gz the linux
+    # job made; makepkg won't run as root.
+    needs: linux
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: linux, path: linux }
+      - name: Package
+        run: |
+          pacman -Syu --noconfirm --needed base-devel
+          version=$(cat VERSION)
+          mkdir -p arch dist
+          cp linux/sergi-$version-linux-x86_64.tar.gz arch/
+          # (its source the .tar.gz beside it, as the packager wrote it, not the release's)
+          sed "s|^source=('https://github.com/kasimtmc/Sergi/releases/download/v$version/|source=('|" \
+            linux/sergi-$version-PKGBUILD > arch/PKGBUILD
+          useradd -m builder
+          chown -R builder arch dist
+          su builder -c "cd arch && PKGDEST=$PWD/dist makepkg --nodeps --force --noconfirm"
+          ls dist/sergi-bin-*-x86_64.pkg.tar.zst
+      - uses: actions/upload-artifact@v4
+        with: { name: arch, path: 'dist/*.pkg.tar.zst', if-no-files-found: error, retention-days: 7 }
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [android, linux]
+    needs: [android, linux, arch]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
