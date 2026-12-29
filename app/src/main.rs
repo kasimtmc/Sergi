@@ -10,8 +10,8 @@ fn main() -> ExitCode {
     App::new(sergi::TITLE).id(kompoz::app_id!()).single_instance(true).application(window)
 }
 
-/// Sergi's window: the Yurt design line's window, the desktop's own title bar over frosted glass (a transparent window, the
-/// system blurring what is behind it); closing it ends Sergi.
+/// Sergi's window: the Yurt design line's window, frosted glass (a transparent window, the system blurring what is behind
+/// it) under the desktop's own title bar, or in Yurt under KompozR's own frame (`own_frame`); closing it ends Sergi.
 fn window(app: &ApplicationScope) {
     let app = app.clone();
     kompozable_block!({
@@ -22,6 +22,7 @@ fn window(app: &ApplicationScope) {
             title = sergi::TITLE.to_string(),
             transparent = true,
             backdrop = WindowBackdrop::Blur,
+            own_frame = true,
             content = |_: &FrameWindowScope| sergi::App(),
         );
     });

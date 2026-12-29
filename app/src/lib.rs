@@ -66,7 +66,14 @@ pub fn App() {
         MaterialTheme(color_scheme = scheme.clone(), content = move || {
             // (a veil over the desktop's frosted glass while the system blurs behind the window; opaque elsewhere)
             let ground = ui::glass::window_veil(MaterialTheme::color_scheme().background, LocalWindowBackdrop.current().is_blurred());
-            Surface(modifier = Modifier.fill_max_size(), color = ground, content_color = Some(MaterialTheme::color_scheme().on_background), content = move || ui::privacy::Private(std::rc::Rc::new(|| ui::root::Root())));
+            // (the window's own title bar, in Yurt, at the top of the veil: the bar on the same ground as the screens,
+            // its own shade over it; nothing where the window has the desktop's frame)
+            Surface(modifier = Modifier.fill_max_size(), color = ground, content_color = Some(MaterialTheme::color_scheme().on_background), content = move || {
+                Column(modifier = Modifier.fill_max_size(), content = || {
+                    WindowTitleBar();
+                    Box(modifier = Modifier.weight(1.0).fill_max_width(), content = || ui::privacy::Private(std::rc::Rc::new(|| ui::root::Root())));
+                });
+            });
         });
     };
     // The language chosen in the settings: KompozR's texts in it, and Sergi's own resources with them (they follow
