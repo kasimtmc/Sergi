@@ -618,4 +618,23 @@
     <string name="downloads">Downloads</string>
     <string name="other_kinds">Other</string>
     <string name="drop_here">Drop here</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_up_to_date">Sergi is up to date</string>
+    <string name="update_available">Sergi %1$s is out</string>
+    <string name="update_downloading">Downloading · %1$s / %2$s</string>
+    <string name="update_installing_restart">Installing… Sergi will start again</string>
+    <string name="update_installing">Installing…</string>
+    <string name="update_check">Check</string>
+    <string name="update_update">Update</string>
+    <string name="update_open_page">Open the release page</string>
+    <string name="update_download_open">Download and open</string>
+    <string name="update_notes">Release notes</string>
+    <string name="update_auto">Check for updates automatically</string>
+    <string name="update_failed">Couldn't update: %1$s</string>
+    <string name="update_err_network">GitHub couldn't be reached</string>
+    <string name="update_err_corrupt">the file came damaged (its SHA-256 doesn't match)</string>
+    <string name="update_err_pkexec">pkexec isn't here: install the package by hand</string>
+    <string name="update_err_denied">permission wasn't given</string>
+    <string name="update_err_install">the package couldn't be installed (exit code %1$d)</string>
+    <string name="update_err_permission">allow Sergi to install apps, then tap Update again</string>
 </resources>

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sergi</string>
+    <string name="update_other_key">Couldn\'t update: the installed Sergi is signed with another key</string>
+    <string name="update_failed">Couldn\'t update: %1$s</string>
 </resources>

@@ -406,6 +406,23 @@ impl Bridge for Android {
         self.call(c"setAs", c"(J)V", |env, obj, m| env.call_void(obj, m, &[jvalue::from(item.id)]).then_some(()));
     }
 
+    fn install_update(&self, apk: &Path) -> Result<(), crate::updates::Failure> {
+        // ("": the installer took it; "permission": its settings page was opened; else what went wrong)
+        let answer = self
+            .call(c"installUpdate", c"([B)[B", |env, obj, m| {
+                let b = env.new_bytes(apk.to_string_lossy().as_bytes())?;
+                env.bytes(env.call_object(obj, m, &[jvalue::from(b.object())])?.object())
+            })
+            .ok_or_else(|| crate::updates::Failure::Other("the installer couldn't be reached".into()))?;
+        match String::from_utf8_lossy(&answer).as_ref() {
+            "" => Ok(()),
+            "permission" => Err(crate::updates::Failure::Permission),
+            other => Err(crate::updates::Failure::Other(other.to_string())),
+        }
+    }
+    fn open_link(&self, target: &str) {
+        let _ = self.bytes_call(c"openLink", target.as_bytes());
+    }
     fn download(&self, url: &str, to: &Path) -> bool {
         self.call(c"download", c"([B[B)Z", |env, obj, m| {
             let (u, p) = (env.new_bytes(url.as_bytes())?, env.new_bytes(to.to_string_lossy().as_bytes())?);

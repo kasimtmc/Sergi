@@ -617,4 +617,23 @@
     <string name="downloads">İndirilenler</string>
     <string name="other_kinds">Diğer</string>
     <string name="drop_here">Buraya bırakın</string>
+    <string name="update_checking">Denetleniyor…</string>
+    <string name="update_up_to_date">Sergi güncel</string>
+    <string name="update_available">Sergi %1$s çıktı</string>
+    <string name="update_downloading">İndiriliyor · %1$s / %2$s</string>
+    <string name="update_installing_restart">Kuruluyor… Sergi yeniden başlayacak</string>
+    <string name="update_installing">Kuruluyor…</string>
+    <string name="update_check">Denetle</string>
+    <string name="update_update">Güncelle</string>
+    <string name="update_open_page">Sürüm sayfasını aç</string>
+    <string name="update_download_open">İndir ve aç</string>
+    <string name="update_notes">Sürüm notları</string>
+    <string name="update_auto">Güncellemeleri kendiliğinden denetle</string>
+    <string name="update_failed">Güncellenemedi: %1$s</string>
+    <string name="update_err_network">GitHub'a ulaşılamadı</string>
+    <string name="update_err_corrupt">dosya bozuk indi (SHA-256 tutmuyor)</string>
+    <string name="update_err_pkexec">pkexec yok: paketi elle kurun</string>
+    <string name="update_err_denied">yetki verilmedi</string>
+    <string name="update_err_install">paket kurulamadı (çıkış kodu %1$d)</string>
+    <string name="update_err_permission">Sergi'ye uygulama yükleme izni verin, sonra Güncelle'ye yeniden basın</string>
 </resources>

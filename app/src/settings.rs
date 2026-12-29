@@ -71,6 +71,8 @@ pub struct Settings {
     pub blur_recents: bool,
     /// The home screen and the albums stand on their newest picture's colours, else on our own warm glow.
     pub photo_ground: bool,
+    /// Sergi's updates asked for by themselves (20 s after the start, then every 12 hours).
+    pub update_check: bool,
     /// The grids' columns as the app opens (a pinch changes them until it closes).
     pub columns: u32,
     /// Memories on the albums' screen.
@@ -113,6 +115,7 @@ impl Default for Settings {
             system_colors: true,
             blur_recents: true,
             photo_ground: true,
+            update_check: true,
             columns: 4,
             memories: true,
             hidden: Vec::new(),
@@ -162,6 +165,7 @@ impl Settings {
                 "system_colors" => s.system_colors = v != "0",
                 "blur_recents" => s.blur_recents = v != "0",
                 "photo_ground" => s.photo_ground = v != "0",
+                "update_check" => s.update_check = v != "0",
                 "columns" => s.columns = one_of(v, &sergi_index::COLUMN_STEPS, s.columns),
                 "memories" => s.memories = v != "0",
                 "hidden" => s.hidden = v.split(',').filter_map(|b| b.parse().ok()).collect(),
@@ -214,6 +218,7 @@ impl Settings {
             ("system_colors", (self.system_colors as u8).to_string()),
             ("blur_recents", (self.blur_recents as u8).to_string()),
             ("photo_ground", (self.photo_ground as u8).to_string()),
+            ("update_check", (self.update_check as u8).to_string()),
             ("columns", self.columns.to_string()),
             ("memories", (self.memories as u8).to_string()),
             ("hidden", hidden.join(",")),
@@ -326,6 +331,7 @@ mod tests {
         let s = Settings {
             blur_recents: false,
             photo_ground: false,
+            update_check: false,
             theme: Theme::Dark,
             language: Language::English,
             system_colors: false,
