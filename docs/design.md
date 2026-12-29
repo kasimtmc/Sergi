@@ -599,7 +599,7 @@ there is no MediaStore to ask.
 - Done: the PIN's salt from the system's random numbers (`getrandom`, as the vault does), not from std's hasher seeds;
   the vault's format tested against broken files (empty, cut short at many lengths, a bit changed anywhere in the start,
   impossible lengths); every test that reads the platform's environment checked to take the test lock (they all do).
-- KompozR comes from its Git repository at a release tag (`git` + `tag = "v0.5.0"`, kompoz and kompoz-platform
+- KompozR comes from its Git repository at a release tag (`git` + `tag = "v0.6.0"`, kompoz and kompoz-platform
   alike), not from a path on my disk; the repository's `.cargo/config.toml` (the `kompoz` alias, no incremental builds)
   keeps to it. A local KompozR goes through a `[patch."https://github.com/kasimtmc/KompozR"]` in my own
   `~/.cargo/config.toml`; with that patch on, Cargo writes the local crates into `Cargo.lock`, so that change is not
