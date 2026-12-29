@@ -52,6 +52,8 @@ pub fn MediaGrid(
     #[default(0.dp())] bottom: Dp,
     // whether a wide window's keys come here when it is shown (not under a search field)
     #[default(true)] take_focus: bool,
+    // Konrul as the library last saw it: the right-click menu sends to a device through it where it can
+    #[default(None)] konrul: Option<sergi_index::konrul::KonrulStatus>,
 ) {
     let grid = remember_lazy_grid_state();
     // While a drag selects, the grid doesn't scroll (its scroll would take the drag).
@@ -84,6 +86,13 @@ pub fn MediaGrid(
     });
     let clipboard = LocalClipboardManager.current();
     let menu_scope = remember_coroutine_scope();
+    // what the right-click menu sends while Konrul's devices are offered to choose from
+    let picking = remember(|| mutable_state_of(None::<Vec<MediaItem>>));
+    if let (Some(chosen), Some(status)) = (picking.get(), konrul.clone()) {
+        let p = picking.clone();
+        crate::ui::send::DeviceSheet(status, chosen, Rc::new(move || p.set(None)));
+    }
+    let send_to = SendTo { konrul, picking };
     // Felt as it selects: a press at its start, a tick for each change after it.
     let haptics = LocalHapticFeedback.current();
     let drag_select = {
@@ -410,6 +419,7 @@ pub fn MediaGrid(
             let (keys, spans, types, cells) = (entries.clone(), entries.clone(), entries.clone(), entries.clone());
             let (items_k, items_c, on_open, selection) = (items.clone(), items.clone(), on_open.clone(), selection.clone());
             let (order, window, clipboard, menu_scope) = (order.clone(), window.clone(), clipboard.clone(), menu_scope.clone());
+            let send_to = send_to.clone();
             let focus_at = focus.clone();
             this.items(
                 count,
@@ -447,7 +457,7 @@ pub fn MediaGrid(
                         });
                         let (item, selected) = (items_c[x].clone(), selection.get().contains(id));
                         let focused = focus_at.get() == Some(i as usize);
-                        let menu = cell_menu(items_c.clone(), x, selection.clone(), on_open.clone(), clipboard.clone(), menu_scope.clone());
+                        let menu = cell_menu(items_c.clone(), x, selection.clone(), on_open.clone(), clipboard.clone(), menu_scope.clone(), send_to.clone());
                         // dragged out to another app: the item, or the selection it is in
                         let drag: Rc<dyn Fn() -> Option<DragAndDropTransferData>> = {
                             let (items, sel, item) = (items_c.clone(), selection.clone(), item.clone());
@@ -676,7 +686,7 @@ fn MenuCell(entries: Rc<dyn Fn() -> Vec<MenuEntry>>, content: impl Fn() + 'stati
             if entry.line {
                 scope.Separator();
             }
-            let icon = Rc::new(MenuIcon { vector: VectorPainter::new(entry.icon.clone(), density), tint: tint.clone() }) as Rc<dyn Painter>;
+            let icon = Rc::new(MenuIcon { vector: VectorPainter::new(entry.icon.clone(), density), tint }) as Rc<dyn Painter>;
             let run = entry.run.clone();
             named_args!(scope.Item(entry.label.clone(), icon = Some(icon), move || run()));
         }
@@ -739,6 +749,14 @@ struct MenuLabels {
     take_out: String,
     show_in_folder: String,
     copy_path: String,
+    send: String,
+}
+
+/// Sending from the right-click menu: Konrul's status, and the items whose device is being chosen (its sheet).
+#[derive(Clone)]
+struct SendTo {
+    konrul: Option<sergi_index::konrul::KonrulStatus>,
+    picking: MutableState<Option<Vec<MediaItem>>>,
 }
 
 fn cell_menu(
@@ -748,6 +766,7 @@ fn cell_menu(
     on_open: Rc<dyn Fn(usize)>,
     clipboard: kompoz::ui::platform::ClipboardManager,
     scope: CoroutineScope,
+    send_to: SendTo,
 ) -> Rc<dyn Fn() -> Vec<MenuEntry>> {
     use crate::Res;
     use crate::ui::icons;
@@ -763,6 +782,7 @@ fn cell_menu(
         take_out: string_resource(Res::string::safe_take_out()),
         show_in_folder: string_resource(Res::string::grid_show_in_folder()),
         copy_path: string_resource(Res::string::grid_copy_path()),
+        send: string_resource(Res::string::grid_send_with_konrul()),
     });
     Rc::new(move || {
         let item = items[x].clone();
@@ -781,7 +801,8 @@ fn cell_menu(
                 crate::platform::after_confirmation(move |ok| if ok { s.set(Selection::default()) });
             }
         };
-        let menu = menu_for(&item, &chosen, bridge().has(crate::platform::Feature::ShowInFolder));
+        let can_send = crate::ui::send::can_send(&send_to.konrul);
+        let menu = menu_for(&item, &chosen, bridge().has(crate::platform::Feature::ShowInFolder), can_send);
         let lines = lines_before(&menu);
         menu.into_iter()
             .zip(lines)
@@ -838,6 +859,14 @@ fn cell_menu(
                                     crate::platform::log(&format!("show in folder: {e:?}"));
                                 }
                             });
+                        }))
+                    }
+                    Menu::Send => {
+                        let send_to = send_to.clone();
+                        entry(&labels.send, icons::Send(), Rc::new(move || {
+                            let (picking, it) = (send_to.picking.clone(), chosen.clone());
+                            crate::ui::send::send(&send_to.konrul, &chosen, &move || picking.set(Some(it.clone())));
+                            selection.set(Selection::default());
                         }))
                     }
                     Menu::CopyPath => {
@@ -908,13 +937,16 @@ pub(crate) enum Menu {
     Restore,
     DeleteForever,
     TakeOut,
+    /// To one of Konrul's devices (the one last sent to, else chosen).
+    Send,
     /// The files in the desktop's file manager.
     ShowInFolder,
     CopyPath,
 }
 
-/// `file_manager`: whether there is one to show the files in ([`crate::platform::Feature::ShowInFolder`]).
-pub(crate) fn menu_for(item: &MediaItem, chosen: &[MediaItem], file_manager: bool) -> Vec<Menu> {
+/// `file_manager`: whether there is one to show the files in ([`crate::platform::Feature::ShowInFolder`]); `konrul`:
+/// whether Konrul can send them ([`crate::ui::send::can_send`]).
+pub(crate) fn menu_for(item: &MediaItem, chosen: &[MediaItem], file_manager: bool, konrul: bool) -> Vec<Menu> {
     if chosen.iter().any(crate::safe::is_sealed) {
         return vec![Menu::Open, Menu::TakeOut];
     }
@@ -926,6 +958,9 @@ pub(crate) fn menu_for(item: &MediaItem, chosen: &[MediaItem], file_manager: boo
         menu.push(Menu::Edit);
     }
     menu.push(Menu::Favorite(!chosen.iter().all(|i| i.favorite)));
+    if konrul {
+        menu.push(Menu::Send);
+    }
     if file_manager {
         menu.push(Menu::ShowInFolder);
     }
@@ -935,12 +970,13 @@ pub(crate) fn menu_for(item: &MediaItem, chosen: &[MediaItem], file_manager: boo
 }
 
 impl Menu {
-    /// The group it is in, in the menu's order: opening it, its favourite, its file, what takes it away.
+    /// The group it is in, in the menu's order: opening it, its favourite, its file (sent, shown, its path), what takes
+    /// it away.
     fn group(self) -> u8 {
         match self {
             Menu::Open | Menu::Edit => 0,
             Menu::Favorite(_) => 1,
-            Menu::ShowInFolder | Menu::CopyPath => 2,
+            Menu::Send | Menu::ShowInFolder | Menu::CopyPath => 2,
             Menu::Trash | Menu::Restore | Menu::DeleteForever | Menu::TakeOut => 3,
         }
     }
@@ -998,8 +1034,8 @@ mod tests {
     #[test]
     fn hidden_items_are_taken_out_never_trashed() {
         let one = photo(1, "vault:abc", false);
-        assert_eq!(menu_for(&one, &[one.clone()], true), vec![Menu::Open, Menu::TakeOut]);
-        assert_eq!(delete_key_for(&[one.clone()]), None);
+        assert_eq!(menu_for(&one, std::slice::from_ref(&one), true, true), vec![Menu::Open, Menu::TakeOut]);
+        assert_eq!(delete_key_for(std::slice::from_ref(&one)), None);
         // (a selection with a hidden one in it: the key does nothing)
         assert_eq!(delete_key_for(&[one, photo(2, "/p/a.jpg", false)]), None);
     }
@@ -1007,14 +1043,14 @@ mod tests {
     #[test]
     fn trashed_items_are_restored_or_deleted_for_good() {
         let one = photo(1, "/p/a.jpg", true);
-        assert_eq!(menu_for(&one, &[one.clone()], true), vec![Menu::Open, Menu::CopyPath, Menu::Restore, Menu::DeleteForever]);
+        assert_eq!(menu_for(&one, std::slice::from_ref(&one), true, true), vec![Menu::Open, Menu::CopyPath, Menu::Restore, Menu::DeleteForever]);
         assert_eq!(delete_key_for(&[one]), Some(DeleteKey::Forever));
     }
 
     #[test]
     fn library_items_get_the_whole_menu() {
         let one = photo(1, "/p/a.jpg", false);
-        assert_eq!(menu_for(&one, &[one.clone()], false), vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::CopyPath, Menu::Trash]);
+        assert_eq!(menu_for(&one, std::slice::from_ref(&one), false, false), vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::CopyPath, Menu::Trash]);
         assert_eq!(delete_key_for(&[one]), Some(DeleteKey::Trash));
         assert_eq!(delete_key_for(&[]), None);
     }
@@ -1023,9 +1059,20 @@ mod tests {
     fn a_file_manager_shows_library_items_in_their_folder() {
         let one = photo(1, "/p/a.jpg", false);
         assert_eq!(
-            menu_for(&one, &[one.clone()], true),
+            menu_for(&one, std::slice::from_ref(&one), true, false),
             vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::ShowInFolder, Menu::CopyPath, Menu::Trash]
         );
+    }
+
+    #[test]
+    fn konrul_sends_library_items_from_the_menu() {
+        let one = photo(1, "/p/a.jpg", false);
+        assert_eq!(
+            menu_for(&one, std::slice::from_ref(&one), true, true),
+            vec![Menu::Open, Menu::Edit, Menu::Favorite(true), Menu::Send, Menu::ShowInFolder, Menu::CopyPath, Menu::Trash]
+        );
+        // (with the file's group: a line before it, none after it)
+        assert_eq!(lines_before(&[Menu::Open, Menu::Favorite(true), Menu::Send, Menu::CopyPath]), vec![false, true, true, false]);
     }
 
     #[test]

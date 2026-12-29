@@ -97,7 +97,7 @@ pub fn FilteredGrid(
     Box(
         modifier = Modifier.fill_max_size(),
         content = move || {
-            MediaGrid(items.clone(), entries.clone(), columns.clone(), selection.clone(), open.clone(), header = header.clone(), bottom = bottom);
+            MediaGrid(items.clone(), entries.clone(), columns.clone(), selection.clone(), open.clone(), header = header.clone(), bottom = bottom, konrul = library.konrul.clone());
             if !selected.is_empty() {
                 let sel = selection.clone();
                 SelectionBar(

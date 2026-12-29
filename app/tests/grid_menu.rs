@@ -63,6 +63,8 @@ fn a_right_click_on_a_photo_opens_its_menu() {
     for item in ["Open", "Edit", "Favorite", "Show in folder", "Copy path", "Move to trash"] {
         rule.on_node_with_text(item).assert_exists();
     }
+    // (no Konrul given to the grid: nothing to send with)
+    rule.on_node_with_text("Send with Konrul").assert_does_not_exist();
     // opening comes first, what takes the photo away last
     let top = |text: &str| rule.on_node_with_text(text).get_unclipped_bounds_in_root().top;
     assert!(top("Open") < top("Favorite") && top("Favorite") < top("Copy path") && top("Copy path") < top("Move to trash"));

@@ -55,6 +55,7 @@ pub fn SearchScreen(library: Library, columns: MutableState<u32>, on_open: OnOpe
     });
     let progress = crate::search::progress();
     let items = library.items.clone();
+    let konrul = library.konrul.clone();
     let (ids_text, ids) = found.get();
     // the results as the grid's entries (no day headings: best first) and the viewer's order
     let key = (std::sync::Arc::as_ptr(&items) as *const u8 as usize, ids.clone());
@@ -89,8 +90,8 @@ pub fn SearchScreen(library: Library, columns: MutableState<u32>, on_open: OnOpe
             );
         },
         content = move |padding: PaddingValues| {
-            let (entries, order, on_open, columns, selection, items) =
-                (entries.clone(), order.clone(), on_open.clone(), columns.clone(), selection.clone(), items.clone());
+            let (entries, order, on_open, columns, selection, items, konrul) =
+                (entries.clone(), order.clone(), on_open.clone(), columns.clone(), selection.clone(), items.clone(), konrul.clone());
             let (ids_text, error) = (ids_text.clone(), error.get());
             Column(
                 modifier = Modifier.padding_values(padding).fill_max_size(),
@@ -153,7 +154,7 @@ pub fn SearchScreen(library: Library, columns: MutableState<u32>, on_open: OnOpe
                         let at = order.iter().position(|&i| i == x).unwrap_or(0);
                         on_open(order.clone(), at)
                     });
-                    MediaGrid(items.clone(), entries.clone(), columns.clone(), selection.clone(), open, take_focus = false);
+                    MediaGrid(items.clone(), entries.clone(), columns.clone(), selection.clone(), open, take_focus = false, konrul = konrul.clone());
                 },
             );
         },
