@@ -70,7 +70,7 @@ pub fn App() {
             // its own shade over it; nothing where the window has the desktop's frame)
             Surface(modifier = Modifier.fill_max_size(), color = ground, content_color = Some(MaterialTheme::color_scheme().on_background), content = move || {
                 Column(modifier = Modifier.fill_max_size(), content = || {
-                    WindowTitleBar();
+                    kompoz::window_frame::WindowTitleBar();
                     Box(modifier = Modifier.weight(1.0).fill_max_width(), content = || ui::privacy::Private(std::rc::Rc::new(|| ui::root::Root())));
                 });
             });
