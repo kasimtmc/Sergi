@@ -166,8 +166,107 @@ fn MainPage(page: MutableState<Page>) {
         Some(Rc::new(crate::ui::models::open)),
     );
     Heading(string_resource(Res::string::settings_about()));
-    Item(format!("Sergi {}", env!("CARGO_PKG_VERSION")), string_resource(Res::string::settings_brand()), None);
+    UpdatesCard();
     Item(string_resource(Res::string::settings_licences()), string_resource(Res::string::settings_licences_info()), None);
+}
+
+/// Sergi's version and its updates, as Konrul has them: what the update is doing, Check (Update when a newer one is
+/// out), the release's notes, and the switch for the checks by themselves.
+#[kompozable]
+fn UpdatesCard() {
+    use crate::updates::{self, Failure, Kind, Status};
+    let status = updates::status();
+    let kind = remember(updates::kind);
+    let mb = |b: u64| format!("{:.1} MB", b as f64 / 1_048_576.0);
+    let line = match &status {
+        Status::Idle => string_resource(Res::string::settings_brand()),
+        Status::Checking => string_resource(Res::string::update_checking()),
+        Status::UpToDate => string_resource(Res::string::update_up_to_date()),
+        Status::Available(r) => string_resource_formatted(Res::string::update_available(), &[&r.version]),
+        Status::Downloading { done, total } => string_resource_formatted(Res::string::update_downloading(), &[&mb(*done), &mb(*total)]),
+        Status::Installing if kind.restarts() => string_resource(Res::string::update_installing_restart()),
+        Status::Installing => string_resource(Res::string::update_installing()),
+        Status::Failed(f) => {
+            let why = match f {
+                Failure::Network => string_resource(Res::string::update_err_network()),
+                Failure::Corrupt => string_resource(Res::string::update_err_corrupt()),
+                Failure::NoPkexec => string_resource(Res::string::update_err_pkexec()),
+                Failure::Denied => string_resource(Res::string::update_err_denied()),
+                Failure::Install(code) => string_resource_formatted(Res::string::update_err_install(), &[code]),
+                Failure::Permission => string_resource(Res::string::update_err_permission()),
+                Failure::Other(text) => text.clone(),
+            };
+            string_resource_formatted(Res::string::update_failed(), &[&why])
+        }
+        Status::NeedsPermission(_) => string_resource(Res::string::update_err_permission()),
+    };
+    let scheme = MaterialTheme::color_scheme();
+    let color = match &status {
+        Status::Failed(_) | Status::NeedsPermission(_) => scheme.error,
+        Status::Available(_) => scheme.primary,
+        _ => scheme.on_surface_variant,
+    };
+    let available = status.release().cloned();
+    let busy = status.busy();
+    Column(
+        modifier = Modifier.fill_max_width().padding_hv(16.dp(), 12.dp()),
+        content = move || {
+            let (line, available, kind, status) = (line.clone(), available.clone(), kind.clone(), status.clone());
+            Row(
+                modifier = Modifier.fill_max_width(),
+                vertical_alignment = Alignment::CenterVertically,
+                content = move || {
+                    let line = line.clone();
+                    Column(
+                        modifier = Modifier.weight(1.0).padding_sides(end = 16.dp()),
+                        content = move || {
+                            Text(format!("Sergi {}", env!("CARGO_PKG_VERSION")), style = MaterialTheme::typography().body_large);
+                            Text(line.clone(), style = MaterialTheme::typography().body_medium, color = color);
+                        },
+                    );
+                    match available.clone() {
+                        Some(r) => {
+                            let label = match kind {
+                                Kind::Other => Res::string::update_open_page(),
+                                Kind::Flatpak => Res::string::update_download_open(),
+                                _ => Res::string::update_update(),
+                            };
+                            Button(on_click = move || updates::update(r.clone()), enabled = !busy, content = move || Text(string_resource(label.clone())));
+                        }
+                        None => {
+                            OutlinedButton(
+                                on_click = || updates::check(false),
+                                enabled = !busy,
+                                content = || Text(string_resource(Res::string::update_check())),
+                            );
+                        }
+                    }
+                },
+            );
+            if let Status::Downloading { done, total } = status {
+                let share = if total > 0 { done as f32 / total as f32 } else { 0.0 };
+                LinearProgressIndicator(move || share, modifier = Modifier.fill_max_width().padding_sides(top = 8.dp()));
+            }
+            if let Some(r) = available.clone() {
+                let page = r.page.clone();
+                TextButton(
+                    on_click = move || bridge().open_link(&page),
+                    content = || Text(string_resource(Res::string::update_notes())),
+                );
+            }
+        },
+    );
+    Toggle(
+        string_resource(Res::string::update_auto()),
+        String::new(),
+        settings::get().update_check,
+        Rc::new(|v| {
+            settings::change(|s| s.update_check = v);
+            if v {
+                crate::updates::check(true);
+            }
+        }),
+    );
 }
 
 /// The grid's columns, the memories.
@@ -309,7 +408,10 @@ pub(crate) fn Heading(text: String) {
 #[kompozable]
 fn Words(title: String, info: String) {
     Text(title, style = MaterialTheme::typography().body_large);
-    Text(info, style = MaterialTheme::typography().body_medium, color = MaterialTheme::color_scheme().on_surface_variant);
+    // (none for a row its title says all of)
+    if !info.is_empty() {
+        Text(info, style = MaterialTheme::typography().body_medium, color = MaterialTheme::color_scheme().on_surface_variant);
+    }
 }
 
 /// A row; tapped, `on_click` (none: only told).

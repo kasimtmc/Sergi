@@ -425,6 +425,9 @@ impl Bridge for Desktop {
     fn open_external(&self, item: &MediaItem) {
         let _ = std::process::Command::new("xdg-open").arg(&item.path).spawn();
     }
+    fn open_link(&self, target: &str) {
+        let _ = std::process::Command::new("xdg-open").arg(target).spawn();
+    }
     fn download(&self, url: &str, to: &Path) -> bool {
         // (development: curl, going on from what is there)
         std::process::Command::new("curl")

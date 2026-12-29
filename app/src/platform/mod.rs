@@ -143,6 +143,12 @@ pub trait Bridge: Send + Sync {
     fn download(&self, _url: &str, _to: &Path) -> bool {
         false
     }
+    /// Installs Sergi's update from the downloaded APK (Android's package installer, which asks to confirm).
+    fn install_update(&self, _apk: &Path) -> Result<(), crate::updates::Failure> {
+        Err(crate::updates::Failure::Other("no installer here".into()))
+    }
+    /// Opens an address, or a file, in the system's own app for it.
+    fn open_link(&self, _target: &str) {}
     /// The system's share sheet with the items.
     fn share(&self, items: &[MediaItem]);
     /// Each change below asks the system's confirmation; the library is read again after it.

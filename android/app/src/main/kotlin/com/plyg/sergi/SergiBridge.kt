@@ -951,6 +951,19 @@ object SergiBridge {
      * Downloads `url` to `path` (a `.part` file), going on from what is there already (an HTTP range): true once the
      * whole file is there. On the caller's thread (a worker of the Rust side). Only the AI models are downloaded.
      */
+    /** Installs Sergi's update from the APK at `path` (Updater): "", "permission" or what went wrong, as bytes. */
+    fun installUpdate(path: ByteArray): ByteArray = Updater.install(activity, String(path)).toByteArray()
+
+    /** Opens an address in the system's own app for it (the browser for a release's page). */
+    fun openLink(target: ByteArray): ByteArray {
+        try {
+            activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(String(target))))
+        } catch (e: Exception) {
+            // nothing opens it
+        }
+        return ByteArray(0)
+    }
+
     fun download(url: ByteArray, path: ByteArray): Boolean = try {
         val file = File(String(path))
         val have = if (file.exists()) file.length() else 0L

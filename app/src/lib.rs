@@ -30,6 +30,7 @@ pub mod stickers;
 pub mod texts;
 pub mod thumbs;
 pub mod ui;
+pub mod updates;
 pub mod video_export;
 pub mod vault;
 pub mod watermark;
@@ -49,6 +50,8 @@ pub fn App() {
     // (once: libmpv stays as first loaded)
     player::choose_libmpv(s.system_mpv);
     platform::warm_up();
+    // (once: Sergi's updates checked by themselves while the setting is on)
+    updates::start_checks();
     let dark = match s.theme {
         settings::Theme::Auto => is_system_in_dark_theme(),
         settings::Theme::Light => false,

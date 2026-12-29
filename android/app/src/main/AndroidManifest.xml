@@ -5,6 +5,8 @@
     <!-- Network access for one thing only: the AI tools' models, downloaded when the user asks (Plan 5c, from
          huggingface.co/kasimtmc/plyg-models). Nothing of the user's leaves the device: no photo, no usage data. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Sergi's own updates: the release's APK handed to the package installer (Updater.kt). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- KompozR draws with Vulkan 1.1. -->
     <uses-feature
@@ -95,5 +97,7 @@
                 <action android:name="com.plyg.airlink.action.APP_MESSAGE" />
             </intent-filter>
         </receiver>
+        <!-- The package installer's answers to Sergi's update (Updater.kt). -->
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
     </application>
 </manifest>
