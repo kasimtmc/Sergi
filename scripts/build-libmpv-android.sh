@@ -41,6 +41,17 @@ git checkout -q -- scripts/ffmpeg.sh
 sed -i 's/--disable-{muxers,encoders,devices}/&\n\t--disable-decoder=hevc,vvc/' scripts/ffmpeg.sh
 grep -q -- '--disable-decoder=hevc,vvc' scripts/ffmpeg.sh
 
+# fontconfig fetched first: GitLab's archive named .tar.gz now comes bzip2-compressed, and the scripts unpack it as
+# gzip from a pipe. Saved to a file, tar tells the compression itself; the scripts skip a folder already there.
+mkdir -p deps
+if [ ! -d deps/fontconfig ]; then
+    wget -q "https://gitlab.freedesktop.org/fontconfig/fontconfig/-/archive/$v_fontconfig/fontconfig-$v_fontconfig.tar.gz" \
+        -O deps/fontconfig.tar
+    mkdir deps/fontconfig
+    tar -xf deps/fontconfig.tar -C deps/fontconfig --strip-components=1
+    rm deps/fontconfig.tar
+fi
+
 # (IN_CI: FFmpeg at the release tag the scripts test with, v_ci_ffmpeg, not its newest commit)
 IN_CI=1 ./include/download-deps.sh
 ./buildall.sh --arch arm64 mpv
