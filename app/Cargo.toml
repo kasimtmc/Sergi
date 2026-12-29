@@ -55,3 +55,7 @@ mime_types = [
 opens = "files"
 # (libmpv not shipped: it would bring FFmpeg's own HEVC and VVC decoders; Sergi loads the system's where there is one)
 mpv = false
+
+[package.metadata.kompoz.linux]
+# The AppImage's update information: AppImageUpdate and the AppImage launchers find the newest release's .zsync
+appimage_update = "gh-releases-zsync|kasimtmc|Sergi|latest|sergi-*-linux-x86_64.AppImage.zsync"
