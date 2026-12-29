@@ -42,8 +42,8 @@ pub fn radius(pane: Pane) -> Dp {
     }
 }
 
-/// A menu's corners.
-pub const MENU_CORNER: f32 = 16.0;
+/// A menu's corners: rounded as the Yurt line's surfaces (Raf's menus the same).
+pub const MENU_CORNER: f32 = 12.0;
 /// A sheet's top corners (Material's).
 pub const SHEET_CORNER: f32 = 28.0;
 
@@ -72,14 +72,11 @@ pub fn menu() -> Modifier {
     frosted(Modifier, RoundedCornerShape(MENU_CORNER.dp()), Pane::Panel)
 }
 
-/// A right-click menu's corners: rounded as the Yurt line's surfaces (Raf's menus the same).
-pub const CONTEXT_MENU_CORNER: f32 = 12.0;
-
 /// A right-click menu's glass, its shape and its edge (a thin line, so the glass ends crisply on the photos behind
 /// it): give them with `container_color = Color::Transparent` and no elevation.
 #[kompozable]
 pub fn context_menu() -> (Modifier, std::sync::Arc<dyn Shape>, Option<BorderStroke>) {
-    let shape = RoundedCornerShape(CONTEXT_MENU_CORNER.dp());
+    let shape = RoundedCornerShape(MENU_CORNER.dp());
     let edge = named_args!(MaterialTheme::color_scheme().outline_variant.copy(alpha = 0.7));
     let glass = frosted(Modifier, shape.clone(), Pane::Panel);
     let shape: std::sync::Arc<dyn Shape> = std::sync::Arc::new(shape);
