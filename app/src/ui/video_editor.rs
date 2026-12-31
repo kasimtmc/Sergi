@@ -89,7 +89,9 @@ impl Edits {
     fn current(&self) -> &VideoEdit {
         &self.list[self.at]
     }
-    fn push(&mut self, e: VideoEdit) {
+    fn push(&mut self, mut e: VideoEdit) {
+        // (the pane edits the first channel as one row: its parts back to back, whatever was changed)
+        e.pack(0);
         self.list.truncate(self.at + 1);
         self.list.push(e);
         self.at = self.list.len() - 1;
@@ -170,7 +172,7 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
             return;
         }
         let (i, source) = e.locate(ph.get());
-        let seg = e.segments[i];
+        let seg = e.channels[0].segments[i];
         let (asked, playing) = p.opened();
         if asked.as_deref() != Some(ps[seg.clip].as_str()) {
             // (a part of another clip under the playhead: its file, from there)
@@ -178,27 +180,27 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
         } else if !playing || position < 0.0 {
             // (still opening: its position isn't the part's yet)
         } else if position >= seg.source_out - 30.0 {
-            if i + 1 < e.segments.len() {
-                let next = e.segments[i + 1];
+            if i + 1 < e.channels[0].segments.len() {
+                let next = e.channels[0].segments[i + 1];
                 p.go_to(&ps[next.clip], next.source_in as i64);
                 ph.set(e.starts()[i + 1]);
             } else if !paused {
                 // the end: back to the start, paused
                 p.toggle_pause();
-                p.go_to(&ps[e.segments[0].clip], e.segments[0].source_in as i64);
+                p.go_to(&ps[e.channels[0].segments[0].clip], e.channels[0].segments[0].source_in as i64);
                 ph.set(0.0);
             }
         } else if position >= seg.source_in - 30.0 && !paused {
             ph.set(e.edit_time(i, position));
         }
         p.set_speed(seg.speed);
-        p.set_volume(if e.mute { 0.0 } else { (seg.volume / 1.3).min(1.0) });
-        p.set_rotation(e.quarter_turns * 90);
+        p.set_volume(if e.channels[0].mute { 0.0 } else { (e.channels[0].level / 1.3).min(1.0) });
+        p.set_rotation(e.look().quarter_turns * 90);
         // (the whole picture while the crop's frame is over it)
         p.set_crop(if cropping { None } else { e.source_crop(p.state.get().rotation as i32 / 90) });
     });
     // the look (the colour table) on the preview, as the edit's colours change
-    let look_key = (edit.adjust, edit.filter, edit.filter_strength.to_bits());
+    let look_key = (edit.look().adjust, edit.look().filter, edit.look().filter_strength.to_bits());
     let (lp, le) = (player.clone(), edit.clone());
     LaunchedEffect(format!("{look_key:?}"), async move {
         let e = le.clone();
@@ -258,7 +260,7 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
             let tag = format!("{:x}", {
                 use std::hash::{Hash, Hasher};
                 let mut h = std::collections::hash_map::DefaultHasher::new();
-                format!("{:?}{:?}{}", e.adjust, e.filter, e.filter_strength).hash(&mut h);
+                format!("{:?}{:?}{}", e.look().adjust, e.look().filter, e.look().filter_strength).hash(&mut h);
                 h.finish()
             });
             raw.iter()
@@ -269,7 +271,7 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
                             let to = f.with_file_name(format!("{}-{tag}.jpg", f.file_stem()?.to_string_lossy()));
                             if !to.exists() {
                                 let mut img = ::image::open(f).ok()?.to_rgba8();
-                                sergi_edit::apply_color(&mut img, &e.adjust, e.filter.map(|x| (x, e.filter_strength)));
+                                sergi_edit::apply_color(&mut img, &e.look().adjust, e.look().filter.map(|x| (x, e.look().filter_strength)));
                                 ::image::DynamicImage::ImageRgba8(img).to_rgb8().save(&to).ok()?;
                             }
                             Some(to)
@@ -298,9 +300,9 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
                 // (without re-encoding where the platform can; else, or if that fails, exported again)
                 let mut done = None;
                 if e.is_lossless() && lossless_format(&item) {
-                    let (it, s, e, name) = (item.clone(), e.segments[0], e.clone(), name.clone());
+                    let (it, s, e, name) = (item.clone(), e.channels[0].segments[0], e.clone(), name.clone());
                     done = with_context_background(Dispatchers::IO, move || async move {
-                        bridge().edit_video(&it, s.source_in as i64, s.source_out as i64, e.quarter_turns * 90, e.mute, &name)
+                        bridge().edit_video(&it, s.source_in as i64, s.source_out as i64, e.look().quarter_turns * 90, e.channels[0].mute, &name)
                     })
                     .await;
                 }
@@ -358,14 +360,14 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
     LaunchedEffect(picked_music.get(), async move {
         if let Some(path) = pm2.get() {
             let mut n = em.clone();
-            let volume = n.music.as_ref().map_or(1.0, |m| m.volume);
-            n.music = Some(sergi_edit::video::Music { path, volume });
+            let volume = n.music().map_or(1.0, |m| m.volume);
+            n.set_music(Some(sergi_edit::video::Music { path, volume }));
             pm2.set(None);
             cm(n);
         }
     });
     // the music's preview: a second mpv, sound only, following the playhead (looped) while the video plays
-    let music_path = edit.music.as_ref().map(|m| m.path.clone());
+    let music_path = edit.music().map(|m| m.path.clone());
     let music_player: Option<Rc<Player>> = remember_keyed(music_path.clone(), || {
         let p = Player::new().ok()?;
         p.sound_only();
@@ -382,7 +384,7 @@ pub fn VideoEditor(item: MediaItem, items: Arc<[MediaItem]>, on_close: Rc<dyn Fn
             }
         })
     });
-    let (mp, mph, mvol) = (music_player.clone(), playhead.clone(), edit.music.as_ref().map_or(0.0, |m| m.volume));
+    let (mp, mph, mvol) = (music_player.clone(), playhead.clone(), edit.music().map_or(0.0, |m| m.volume));
     let video_playing = player.is_some() && !state.paused && !scrubbing.get();
     let ms = music_player.as_ref().map(|m| m.state.get());
     SideEffect(move || {
@@ -625,7 +627,7 @@ fn Timeline(
                     ph1.set(t);
                     if let Some(p) = &p1 {
                         let (i, source) = e1.locate(t);
-                        p.go_to(&ps[e1.segments[i].clip], source as i64);
+                        p.go_to(&ps[e1.channels[0].segments[i].clip], source as i64);
                     }
                 })
                 .on_drag_start(move |_| {
@@ -653,7 +655,7 @@ fn Timeline(
             .pointer_input(("timeline", total.to_bits()), scroll),
         content = move || {
             // the parts, moved so the playhead is in the middle
-            let (parts, frames, sel, e0) = (edit.segments.clone(), frames.clone(), selected.clone(), edit.clone());
+            let (parts, frames, sel, e0) = (edit.channels[0].segments.clone(), frames.clone(), selected.clone(), edit.clone());
             Row(
                 modifier = Modifier.align(Alignment::CenterStart).wrap_content_width(align = Alignment::Start, unbounded = true).graphics_layer(translation_x = offset),
                 vertical_alignment = Alignment::CenterVertically,
@@ -665,9 +667,9 @@ fn Timeline(
             );
             // the selected part's trim handles, at its ends
             if let Some(i) = selected.get()
-                && i < edit.segments.len()
+                && i < edit.channels[0].segments.len()
             {
-                let seg = edit.segments[i];
+                let seg = edit.channels[0].segments[i];
                 let x0 = offset + starts[i] * px_per_ms;
                 let x1 = x0 + seg.length() * px_per_ms;
                 for (end, x) in [(false, x0 - handle_px), (true, x1)] {
@@ -687,7 +689,7 @@ fn Timeline(
                                 async move {
                                     s.detect_horizontal_drag_gestures(move |_, dx: f32| {
                                         let mut next = m1.borrow_mut().take().unwrap_or_else(|| e.clone());
-                                        let s = next.segments[i];
+                                        let s = next.channels[0].segments[i];
                                         let d = dx / px_per_ms * s.speed;
                                         if end {
                                             next.set_out(i, s.source_out + d)
@@ -695,7 +697,7 @@ fn Timeline(
                                             next.set_in(i, s.source_in + d)
                                         }
                                         if let Some(p) = &p {
-                                            let s = next.segments[i];
+                                            let s = next.channels[0].segments[i];
                                             p.go_to(&ps[s.clip], if end { s.source_out } else { s.source_in } as i64);
                                         }
                                         *m1.borrow_mut() = Some(next);
@@ -781,8 +783,8 @@ fn Tools(
     pick_clip: Rc<dyn Fn()>,
     pick_music: Rc<dyn Fn()>,
 ) {
-    let target = selected.get().unwrap_or_else(|| edit.locate(playhead.get()).0).min(edit.segments.len() - 1);
-    let seg: Segment = edit.segments[target];
+    let target = selected.get().unwrap_or_else(|| edit.locate(playhead.get()).0).min(edit.channels[0].segments.len() - 1);
+    let seg: Segment = edit.channels[0].segments[target];
     let mode = bar.get();
     Column(
         modifier = Modifier.fill_max_width().window_insets_padding(WindowInsets::navigation_bars()).padding_sides(top = 8.dp(), bottom = 12.dp()),
@@ -800,7 +802,7 @@ fn Tools(
                                 Color::White,
                                 Rc::new(move || {
                                     let mut n = e.clone();
-                                    n.segments[target].speed = sp;
+                                    n.channels[0].segments[target].speed = sp;
                                     c(n);
                                 }),
                                 selected = seg.speed == sp,
@@ -811,7 +813,9 @@ fn Tools(
             }
             if mode == Bar::Volume {
                 let (e, c) = (edit.clone(), change.clone());
-                let live = remember_keyed((target, seg.volume.to_bits()), || mutable_state_of(seg.volume));
+                // (the level is the channel's: every part's alike)
+                let level = edit.channels[0].level;
+                let live = remember_keyed(level.to_bits(), || mutable_state_of(level));
                 let (l1, l2) = (live.clone(), live.clone());
                 Text(format!("{} %", (live.get() * 100.0).round()), color = Color::White, modifier = Modifier.padding_hv(24.dp(), 0.dp()));
                 ValueSlider(
@@ -820,7 +824,7 @@ fn Tools(
                     value_range = 0.0..=2.0,
                     on_value_change_finished = Some(Rc::new(move || {
                         let mut n = e.clone();
-                        n.segments[target].volume = (l2.get() * 20.0).round() / 20.0;
+                        n.channels[0].level = (l2.get() * 20.0).round() / 20.0;
                         c(n);
                     })),
                     modifier = Modifier.padding_hv(24.dp(), 0.dp()),
@@ -828,7 +832,7 @@ fn Tools(
             }
             if let Bar::Adjust(tool) = mode {
                 let (e, c) = (edit.clone(), change.clone());
-                let value = edit.adjust.get(tool);
+                let value = edit.look().adjust.get(tool);
                 let live = remember_keyed((tool, value.to_bits()), || mutable_state_of(value));
                 let (l1, l2) = (live.clone(), live.clone());
                 Text(
@@ -842,7 +846,8 @@ fn Tools(
                     value_range = -1.0..=1.0,
                     on_value_change_finished = Some(Rc::new(move || {
                         let mut n = e.clone();
-                        n.adjust = n.adjust.with(tool, l2.get());
+                        let v = l2.get();
+                        n.set_look(|l| l.adjust = l.adjust.with(tool, v));
                         c(n);
                     })),
                     modifier = Modifier.padding_hv(24.dp(), 0.dp()),
@@ -857,7 +862,7 @@ fn Tools(
                     },
                 );
             }
-            if let (Bar::Music, Some(m)) = (mode, edit.music.clone()) {
+            if let (Bar::Music, Some(m)) = (mode, edit.music()) {
                 let (e, c) = (edit.clone(), change.clone());
                 let live = remember_keyed(m.volume.to_bits(), || mutable_state_of(m.volume));
                 let (l1, l2) = (live.clone(), live.clone());
@@ -868,8 +873,8 @@ fn Tools(
                     on_value_change = move |v| l1.set(v),
                     on_value_change_finished = Some(Rc::new(move || {
                         let mut n = e.clone();
-                        if let Some(m) = &mut n.music {
-                            m.volume = (l2.get() * 20.0).round() / 20.0;
+                        if let Some(m) = n.music() {
+                            n.set_music(Some(sergi_edit::video::Music { volume: (l2.get() * 20.0).round() / 20.0, ..m }));
                         }
                         c(n);
                     })),
@@ -880,9 +885,9 @@ fn Tools(
             if let (Bar::Text, Some(i)) = (mode, text) {
                 crate::ui::video_text::TextTools(edit.clone(), i, change.clone());
             }
-            if mode == Bar::Filters && edit.filter.is_some() {
+            if mode == Bar::Filters && edit.look().filter.is_some() {
                 let (e, c) = (edit.clone(), change.clone());
-                let live = remember_keyed(edit.filter_strength.to_bits(), || mutable_state_of(edit.filter_strength));
+                let live = remember_keyed(edit.look().filter_strength.to_bits(), || mutable_state_of(edit.look().filter_strength));
                 let (l1, l2) = (live.clone(), live.clone());
                 Text(format!("{}  {:.0} %", string_resource(Res::string::strength()), live.get() * 100.0), color = Color::White, modifier = Modifier.padding_hv(24.dp(), 0.dp()));
                 ValueSlider(
@@ -890,7 +895,8 @@ fn Tools(
                     on_value_change = move |v| l1.set(v),
                     on_value_change_finished = Some(Rc::new(move || {
                         let mut n = e.clone();
-                        n.filter_strength = l2.get();
+                        let v = l2.get();
+                        n.set_look(|l| l.filter_strength = v);
                         c(n);
                     })),
                     modifier = Modifier.padding_hv(24.dp(), 0.dp()),
@@ -915,7 +921,7 @@ fn Tools(
                                 Color::White,
                                 Rc::new(move || b.set(Bar::Adjust(t))),
                                 selected = mode == Bar::Adjust(t),
-                                marked = e.adjust.get(t) != 0.0,
+                                marked = e.look().adjust.get(t) != 0.0,
                             );
                         });
                     }
@@ -936,14 +942,14 @@ fn Tools(
                     let (e0, c0) = (e.clone(), c.clone());
                     this.item(content = move || {
                         let (e, c) = (e0.clone(), c0.clone());
-                        let has = e.music.is_some();
+                        let has = e.music().is_some();
                         ToolTile(
                             crate::ui::icons::MusicOff(),
                             string_resource(Res::string::video_music_remove()),
                             Color::White,
                             Rc::new(move || {
                                 let mut n = e.clone();
-                                n.music = None;
+                                n.set_music(None);
                                 c(n);
                             }),
                             enabled = has,
@@ -1044,7 +1050,7 @@ fn Tools(
                             Color::White,
                             Rc::new(move || {
                                 let mut n = e.clone();
-                                n.crop = None;
+                                n.set_look(|l| l.crop = None);
                                 c(n);
                             }),
                         );
@@ -1070,11 +1076,13 @@ fn Tools(
                                 Color::White,
                                 Rc::new(move || {
                                     let mut n = e2.clone();
-                                    n.filter = f;
-                                    n.filter_strength = 1.0;
+                                    n.set_look(|l| {
+                                        l.filter = f;
+                                        l.filter_strength = 1.0;
+                                    });
                                     c(n);
                                 }),
-                                selected = e.filter == f,
+                                selected = e.look().filter == f,
                             );
                         });
                     }
@@ -1089,7 +1097,7 @@ fn Tools(
                     let (ba, ea) = (b.clone(), e.clone());
                     this.item(content = move || {
                         let b = ba.clone();
-                        let plain = ea.adjust.per_pixel();
+                        let plain = ea.look().adjust.per_pixel();
                         ToolTile(
                             crate::ui::icons::Tune(),
                             string_resource(Res::string::tab_adjust()),
@@ -1106,7 +1114,7 @@ fn Tools(
                             string_resource(Res::string::tab_filters()),
                             Color::White,
                             Rc::new(move || b.set(Bar::Filters)),
-                            marked = ef.filter.is_some(),
+                            marked = ef.look().filter.is_some(),
                         );
                     });
                     let (bm, em) = (b.clone(), e.clone());
@@ -1117,7 +1125,7 @@ fn Tools(
                             string_resource(Res::string::video_music()),
                             Color::White,
                             Rc::new(move || b.set(Bar::Music)),
-                            marked = em.music.is_some(),
+                            marked = em.music().is_some(),
                         );
                     });
                     let (bt, et) = (b.clone(), e.clone());
@@ -1145,7 +1153,7 @@ fn Tools(
                     let (e1, c1, k1) = (e.clone(), c.clone(), kept.clone());
                     this.item(content = move || {
                         let (e, c, k) = (e1.clone(), c1.clone(), k1.clone());
-                        let turned = e.quarter_turns != 0;
+                        let turned = e.look().quarter_turns != 0;
                         ToolTile(
                             crate::ui::icons::Rotate90DegreesCcw(),
                             string_resource(Res::string::rotate()),
@@ -1163,14 +1171,14 @@ fn Tools(
                     let (e2, c2) = (e.clone(), c.clone());
                     this.item(content = move || {
                         let (e, c) = (e2.clone(), c2.clone());
-                        let muted = e.mute;
+                        let muted = e.channels[0].mute;
                         ToolTile(
                             if muted { crate::ui::icons::VolumeOff() } else { crate::ui::icons::VolumeUp() },
                             string_resource(if muted { Res::string::sound_off() } else { Res::string::sound_on() }),
                             Color::White,
                             Rc::new(move || {
                                 let mut n = e.clone();
-                                n.mute = !n.mute;
+                                n.channels[0].mute = !n.channels[0].mute;
                                 c(n);
                             }),
                             selected = muted,
@@ -1212,7 +1220,7 @@ fn Tools(
                     this.item(content = move || {
                         let (e, c, s) = (e.clone(), c.clone(), s.clone());
                         let j = target as isize + by;
-                        let can = e.segments.len() > 1 && j >= 0 && (j as usize) < e.segments.len();
+                        let can = e.channels[0].segments.len() > 1 && j >= 0 && (j as usize) < e.channels[0].segments.len();
                         ToolTile(
                             icon(),
                             string_resource(label.clone()),
@@ -1253,7 +1261,7 @@ fn Tools(
                 let (e3, c3, s3) = (e.clone(), c.clone(), s.clone());
                 this.item(content = move || {
                     let (e, c, s) = (e3.clone(), c3.clone(), s3.clone());
-                    let can = e.segments.len() > 1;
+                    let can = e.channels[0].segments.len() > 1;
                     ToolTile(
                         crate::ui::icons::Delete(),
                         string_resource(Res::string::delete()),
