@@ -1,5 +1,6 @@
 //! The video editor's crop: a frame over the preview (its corners dragged, moved from inside) and the photo editor's
-//! ratios. The crop is kept as fractions of the picture as shown (turned); mpv shows it cropped once the tool is left.
+//! ratios. The crop is kept as fractions of the picture as shown (turned); the preview shows it cropped once the tool
+//! is left.
 
 use crate::ui::editor::crop::{Held, Ratio, RatioChips, draw_frame, fitted, grab};
 use sergi_edit::video::VideoEdit;
@@ -55,7 +56,7 @@ pub fn CropFrame(edit: VideoEdit, kept: MutableState<Kept>, w: f32, h: f32, modi
                 if let Some(r) = l3.get() {
                     let mut n = e2.clone();
                     let kept = Some(r).filter(|r| *r != WHOLE);
-                    n.set_look(|l| l.crop = kept);
+                    n.set_frame(|l| l.crop = kept);
                     l3.set(None);
                     change(n);
                 }
@@ -92,7 +93,7 @@ pub fn CropRatios(edit: VideoEdit, kept: MutableState<Kept>, w: f32, h: f32, cha
                 Ratio::Original => None,
                 _ => k.map(|k| centered_crop(k, w, h)),
             };
-            n.set_look(|l| l.crop = crop);
+            n.set_frame(|l| l.crop = crop);
             change(n);
         }),
     );

@@ -144,7 +144,8 @@ pub fn layout(edit: &VideoEdit, frame: (f32, f32)) -> Option<TrackLayout> {
         .rev()
         .map(|c| {
             let p = c.placement.rect;
-            TrackPlacement::new(Rect::new(p.x, p.y, p.x + p.w, p.y + p.h)).with_alpha(c.placement.alpha)
+            // (a video of another shape fills its place, cut at the sides that stick out)
+            TrackPlacement::new(Rect::new(p.x, p.y, p.x + p.w, p.y + p.h)).with_alpha(c.placement.alpha).with_fit(ContentScale::Crop)
         })
         .collect();
     Some(TrackLayout::new((even(frame.0 * r.w), even(frame.1 * r.h)), tracks))
@@ -160,13 +161,13 @@ pub fn layout(edit: &VideoEdit, frame: (f32, f32)) -> Option<TrackLayout> {
 pub fn composition(edit: &VideoEdit, source: &str, frame: (f32, f32)) -> Result<Composition, String> {
     let layout = layout(edit, frame);
     let mut tables = Vec::new();
-    // (one row: clips of other sizes fitted into the frame of the video edited, as it comes out; with a layout the
-    // engine fits each channel into its place)
+    // (one row: clips of other shapes fill the frame of the video edited, as it comes out, cut at the sides that
+    // stick out; with a layout the engine does the same for each channel in its place)
     let fitted = match (&layout, edit.channels[0].segments.iter().any(|s| s.clip != 0)) {
         (None, true) => {
             let r = edit.shown_crop().unwrap_or(Placement::FULL.rect);
             let even = |v: f32| ((v.round() as i32) & !1).max(2);
-            Some(Presentation::create_for_width_and_height(even(frame.0 * r.w), even(frame.1 * r.h), Presentation::LAYOUT_SCALE_TO_FIT))
+            Some(Presentation::create_for_width_and_height(even(frame.0 * r.w), even(frame.1 * r.h), Presentation::LAYOUT_SCALE_TO_FIT_WITH_CROP))
         }
         _ => None,
     };
@@ -217,9 +218,22 @@ pub fn composition(edit: &VideoEdit, source: &str, frame: (f32, f32)) -> Result<
             Some(_) => EditedMediaItemSequence::from_timeline(items)?,
         });
     }
+    let total = edit.length();
     for channel in &edit.sounds {
         let mut items = Vec::new();
         for part in &channel.parts {
+            // (a sound placed in time ends with the video: what would sound past its end is cut, a part that would
+            // start there left out)
+            let mut part = part.clone();
+            if !channel.looped {
+                let room = total - part.start;
+                if room < 1.0 {
+                    continue;
+                }
+                let out = part.source_in + room;
+                part.source_out = Some(part.source_out.map_or(out, |o| o.min(out)));
+            }
+            let part = &part;
             let mut clip = ClippingConfiguration::Builder().set_start_position_ms(part.source_in.round() as i64);
             if let Some(out) = part.source_out {
                 clip = clip.set_end_position_ms(out.round() as i64);
@@ -442,8 +456,11 @@ mod tests {
         assert_eq!((first(0).as_str(), first(1).as_str()), ("/b.mp4", "a.mp4"));
         let l = layout(&e, (1920.0, 1080.0)).unwrap();
         assert_eq!(l.output_size, (1920, 1080));
-        assert_eq!(l.tracks, vec![TrackPlacement::new(Rect::new(0.5, 0.5, 1.0, 1.0)).with_alpha(0.8), TrackPlacement::full_screen()]);
-        // (the engine fits each channel into its place: no part is fitted by itself)
+        assert_eq!(l.tracks, vec![
+            TrackPlacement::new(Rect::new(0.5, 0.5, 1.0, 1.0)).with_alpha(0.8).with_fit(ContentScale::Crop),
+            TrackPlacement::full_screen().with_fit(ContentScale::Crop),
+        ]);
+        // (the engine fills each channel's place with it, cut where it sticks out: no part is fitted by itself)
         assert!(c.sequences.iter().flat_map(|s| &s.edited_media_items).all(|i| !i.effects.video_effects.iter().any(|x| matches!(x, Effect::Presentation(_)))));
     }
 
@@ -516,6 +533,19 @@ mod tests {
         let clip = &item.media_item.clipping_configuration;
         assert_eq!((clip.start_position_ms, clip.end_position_ms), (1_000, 3_000));
         assert_eq!(item.effects.audio_processors.len(), 1);
+    }
+
+    #[test]
+    fn a_sound_ends_with_the_video() {
+        let mut e = VideoEdit::new(10_000.0);
+        e.add_sound(None, "/long.mp3".into(), 60_000.0, 4_000.0).unwrap();
+        e.add_sound(None, "/late.mp3".into(), 5_000.0, 0.0).unwrap();
+        e.sounds[1].parts[0].start = 12_000.0;
+        let c = composition(&e, "a.mp4", (1920.0, 1080.0)).unwrap();
+        assert_eq!(c.sequences.len(), 2, "the video and one sound: the one past the end left out");
+        let item = c.sequences[1].edited_media_items.iter().find(|i| !i.is_gap()).unwrap();
+        let clip = &item.media_item.clipping_configuration;
+        assert_eq!((clip.start_position_ms, clip.end_position_ms), (0, 6_000));
     }
 
     #[test]

@@ -105,6 +105,28 @@ pub struct Placement {
 impl Placement {
     /// All of the picture, opaque.
     pub const FULL: Placement = Placement { rect: Rect01 { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, alpha: 1.0 };
+    /// A small picture in the upper right corner: what a channel over the others becomes when taken off the whole.
+    pub const CORNER: Placement = Placement { rect: Rect01 { x: 0.56, y: 0.04, w: 0.4, h: 0.4 }, alpha: 1.0 };
+    /// The smallest side a placed picture keeps (a fraction of the whole).
+    pub const SMALLEST: f32 = 0.1;
+
+    /// Moved by (`dx`, `dy`) (fractions of the whole), kept inside it.
+    pub fn moved(self, dx: f32, dy: f32) -> Placement {
+        let r = self.rect;
+        Placement { rect: Rect01 { x: (r.x + dx).clamp(0.0, 1.0 - r.w), y: (r.y + dy).clamp(0.0, 1.0 - r.h), ..r }, ..self }
+    }
+
+    /// Sized from its lower right corner moved by (`dx`, `dy`), its shape kept, no smaller than [`Self::SMALLEST`] and
+    /// inside the whole.
+    pub fn sized(self, dx: f32, dy: f32) -> Placement {
+        let r = self.rect;
+        // (the larger pull decides: the shape is kept)
+        let by = if dx.abs() * r.h >= dy.abs() * r.w { (r.w + dx) / r.w } else { (r.h + dy) / r.h };
+        let least = (Self::SMALLEST / r.w).max(Self::SMALLEST / r.h);
+        let most = ((1.0 - r.x) / r.w).min((1.0 - r.y) / r.h);
+        let by = by.clamp(least.min(most), most);
+        Placement { rect: Rect01 { w: r.w * by, h: r.h * by, ..r }, ..self }
+    }
 }
 
 /// A row of video parts: [`VideoEdit::channels`]' first is the bottom one, each later one over it.
@@ -135,6 +157,18 @@ pub struct SoundPart {
     /// Its fade in and out (ms; 0: none).
     pub fade_in: f32,
     pub fade_out: f32,
+}
+
+impl SoundPart {
+    /// How long it plays (ms), where its end is known.
+    pub fn length(&self) -> Option<f32> {
+        self.source_out.map(|out| (out - self.source_in).max(0.0))
+    }
+
+    /// Where it ends in the edit (ms): `until` where its end isn't known.
+    pub fn end(&self, until: f32) -> f32 {
+        self.length().map_or(until.max(self.start), |l| self.start + l)
+    }
 }
 
 /// A row of sounds under the video.
@@ -367,7 +401,238 @@ impl VideoEdit {
         }
     }
 
-    // ---- the first channel as one row (what the pane edits) ----
+    // ---- any video channel: the first is one row back to back, those over it hold their parts where they are put ----
+
+    /// `channel`'s parts in order and apart: the first channel packed; one over it sorted by their starts, a part that
+    /// would lie over the one before it moved to that one's end.
+    pub fn settle(&mut self, channel: usize) {
+        if channel == 0 {
+            return self.pack(0);
+        }
+        let Some(c) = self.channels.get_mut(channel) else { return };
+        c.segments.sort_by(|a, b| a.start.total_cmp(&b.start));
+        let mut at = 0.0f32;
+        for s in &mut c.segments {
+            s.start = s.start.max(at);
+            at = s.end();
+        }
+    }
+
+    /// `channel`'s part playing at edit time `t`, if one is.
+    pub fn part_at(&self, channel: usize, t: f32) -> Option<usize> {
+        let row = &self.channels.get(channel)?.segments;
+        row.iter().position(|s| t >= s.start && t < s.end()).or_else(|| (channel == 0 && !row.is_empty()).then(|| self.locate(t).0))
+    }
+
+    /// Splits `channel`'s part under edit time `t` in two there (not within SHORTEST of its ends): the second part's
+    /// index.
+    pub fn split_in(&mut self, channel: usize, t: f32) -> Option<usize> {
+        if channel == 0 {
+            return self.split_at(t);
+        }
+        let i = self.part_at(channel, t)?;
+        let s = self.channels[channel].segments[i];
+        let source = s.source_in + (t - s.start) * s.speed;
+        if source - s.source_in < SHORTEST || s.source_out - source < SHORTEST {
+            return None;
+        }
+        let row = &mut self.channels[channel].segments;
+        row[i].source_out = source;
+        row[i].leave = None;
+        row[i].fade_out = 0.0;
+        row.insert(i + 1, Segment { source_in: source, start: t, enter: None, fade_in: 0.0, ..s });
+        Some(i + 1)
+    }
+
+    /// Removes `channel`'s part `i`: not the first channel's last one; a channel over it left empty goes too.
+    pub fn delete_in(&mut self, channel: usize, i: usize) -> bool {
+        if channel == 0 {
+            return self.delete(i);
+        }
+        let Some(c) = self.channels.get_mut(channel) else { return false };
+        if i >= c.segments.len() {
+            return false;
+        }
+        c.segments.remove(i);
+        if c.segments.is_empty() {
+            self.channels.remove(channel);
+        }
+        true
+    }
+
+    /// Moves the start of `channel`'s part `i` (source ms). Over the first channel its end stays where it is in the
+    /// edit, and it doesn't reach back over the part before it.
+    pub fn set_in_of(&mut self, channel: usize, i: usize, source: f32) {
+        if channel == 0 {
+            return self.set_in(i, source);
+        }
+        let Some(row) = self.channels.get_mut(channel).map(|c| &mut c.segments) else { return };
+        let Some(s) = row.get(i).copied() else { return };
+        let floor = i.checked_sub(1).map_or(0.0, |b| row[b].end());
+        let least = (s.source_in - (s.start - floor) * s.speed).max(0.0);
+        let to = source.clamp(least, (s.source_out - SHORTEST).max(least));
+        row[i].start = s.start + (to - s.source_in) / s.speed;
+        row[i].source_in = to;
+    }
+
+    /// Moves the end of `channel`'s part `i` (source ms), within its video; over the first channel not past the part
+    /// after it.
+    pub fn set_out_of(&mut self, channel: usize, i: usize, source: f32) {
+        if channel == 0 {
+            return self.set_out(i, source);
+        }
+        let Some(s) = self.channels.get(channel).and_then(|c| c.segments.get(i)).copied() else { return };
+        let mut most = self.clip_length(s.clip);
+        if let Some(next) = self.channels[channel].segments.get(i + 1) {
+            most = most.min(s.source_in + (next.start - s.start) * s.speed);
+        }
+        self.channels[channel].segments[i].source_out = source.clamp(s.source_in + SHORTEST, most.max(s.source_in + SHORTEST));
+    }
+
+    /// `channel`'s part `i` moved `by` places (−1: before the one before it); whether it could be. Over the first
+    /// channel the two change places in time, the gap between them kept.
+    pub fn move_in(&mut self, channel: usize, i: usize, by: isize) -> bool {
+        if channel == 0 {
+            return self.move_part(i, by);
+        }
+        let Some(row) = self.channels.get_mut(channel).map(|c| &mut c.segments) else { return false };
+        let j = i as isize + by;
+        if i >= row.len() || j < 0 || j as usize >= row.len() || by.abs() != 1 {
+            return false;
+        }
+        let (a, b) = (i.min(j as usize), i.max(j as usize));
+        let (from, gap) = (row[a].start, row[b].start - row[a].end());
+        row.swap(a, b);
+        row[a].start = from;
+        row[b].start = row[a].end() + gap;
+        true
+    }
+
+    /// Puts `channel`'s part `i` (a channel over the first) at edit time `start`, between its neighbours.
+    pub fn move_to(&mut self, channel: usize, i: usize, start: f32) {
+        if channel == 0 {
+            return;
+        }
+        let Some(row) = self.channels.get_mut(channel).map(|c| &mut c.segments) else { return };
+        let Some(s) = row.get(i).copied() else { return };
+        let floor = i.checked_sub(1).map_or(0.0, |b| row[b].end());
+        let ceiling = row.get(i + 1).map_or(f32::MAX, |n| n.start - s.length());
+        row[i].start = start.clamp(floor, ceiling.max(floor));
+    }
+
+    /// Where `channel`'s part `i` would start if put at `start`, caught by what is within `near` ms of its start or
+    /// its end: the edit's start, the other video parts' starts and ends, and `also` (the playhead).
+    pub fn snapped(&self, channel: usize, i: usize, start: f32, near: f32, also: f32) -> f32 {
+        let Some(length) = self.channels.get(channel).and_then(|c| c.segments.get(i)).map(Segment::length) else { return start };
+        let mut marks = vec![0.0, also];
+        for (c, row) in self.channels.iter().enumerate() {
+            for (j, s) in row.segments.iter().enumerate() {
+                if (c, j) != (channel, i) {
+                    marks.extend([s.start, s.end()]);
+                }
+            }
+        }
+        // (its start to a mark, or its end to one: the nearer)
+        marks
+            .iter()
+            .flat_map(|m| [(m - start, *m), (m - (start + length), m - length)])
+            .filter(|(d, to)| d.abs() <= near && *to >= 0.0)
+            .min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
+            .map_or(start, |(_, to)| to)
+    }
+
+    /// Another video (`length` ms) added whole to `channel`: at the first channel's end; in a channel over it at edit
+    /// time `at` where nothing is, else at its end. No channel: a new one over the others, filling the picture as
+    /// they do. The channel and the part's index; none where there are [`MAX_CHANNELS`] already.
+    pub fn add_clip_to(&mut self, channel: Option<usize>, path: String, length: f32, at: f32) -> Option<(usize, usize)> {
+        if channel == Some(0) {
+            return Some((0, self.add_clip(path, length)));
+        }
+        let channel = match channel {
+            Some(c) if c < self.channels.len() => c,
+            Some(_) => return None,
+            None => self.add_channel()?,
+        };
+        self.clips.push(Clip { path, length });
+        let mut s = Segment::of(self.clips.len(), 0.0, length);
+        let row = &mut self.channels[channel].segments;
+        let at = at.max(0.0);
+        let free = row.iter().all(|o| at + s.length() <= o.start || at >= o.end());
+        s.start = if free { at } else { row.iter().map(Segment::end).fold(0.0, f32::max) };
+        row.push(s);
+        self.settle(channel);
+        let i = self.channels[channel].segments.iter().position(|o| o.clip == s.clip)?;
+        Some((channel, i))
+    }
+
+    // ---- the sound channels ----
+
+    /// Sound channel `channel`'s part sounding at edit time `t`, if one is.
+    pub fn sound_at(&self, channel: usize, t: f32) -> Option<usize> {
+        let until = self.length();
+        self.sounds.get(channel)?.parts.iter().position(|p| t >= p.start && t < p.end(until))
+    }
+
+    /// A sound file (`length` ms) added whole to sound channel `channel` at edit time `at` where nothing is, else at
+    /// its end; no channel: a new one. The channel and the part's index; none where there are [`MAX_CHANNELS`].
+    pub fn add_sound(&mut self, channel: Option<usize>, path: String, length: f32, at: f32) -> Option<(usize, usize)> {
+        let channel = match channel {
+            Some(c) if c < self.sounds.len() => c,
+            Some(_) => return None,
+            None => self.add_sound_channel()?,
+        };
+        let until = self.length();
+        let parts = &mut self.sounds[channel].parts;
+        let at = at.max(0.0);
+        let free = parts.iter().all(|o| at + length <= o.start || at >= o.end(until));
+        let start = if free { at } else { parts.iter().map(|o| o.end(until)).fold(0.0, f32::max) };
+        parts.push(SoundPart { path, source_in: 0.0, source_out: Some(length.max(1.0)), start, fade_in: 0.0, fade_out: 0.0 });
+        parts.sort_by(|a, b| a.start.total_cmp(&b.start));
+        let i = parts.iter().position(|p| p.start == start)?;
+        Some((channel, i))
+    }
+
+    /// Removes sound channel `channel`'s part `i`; a channel left empty goes too.
+    pub fn delete_sound(&mut self, channel: usize, i: usize) -> bool {
+        let Some(c) = self.sounds.get_mut(channel) else { return false };
+        if i >= c.parts.len() {
+            return false;
+        }
+        c.parts.remove(i);
+        if c.parts.is_empty() {
+            self.sounds.remove(channel);
+        }
+        true
+    }
+
+    /// Sound channel `channel`'s part `i` and its neighbour `by` places away (±1) change places in time, the gap
+    /// between them kept; whether they could.
+    pub fn move_sound(&mut self, channel: usize, i: usize, by: isize) -> bool {
+        let until = self.length();
+        let Some(parts) = self.sounds.get_mut(channel).map(|c| &mut c.parts) else { return false };
+        let j = i as isize + by;
+        if i >= parts.len() || j < 0 || j as usize >= parts.len() || by.abs() != 1 {
+            return false;
+        }
+        let (a, b) = (i.min(j as usize), i.max(j as usize));
+        let (from, gap) = (parts[a].start, parts[b].start - parts[a].end(until));
+        parts.swap(a, b);
+        parts[a].start = from;
+        parts[b].start = parts[a].end(until) + gap.max(0.0);
+        true
+    }
+
+    /// Puts sound channel `channel`'s part `i` at edit time `start`, between its neighbours.
+    pub fn move_sound_to(&mut self, channel: usize, i: usize, start: f32) {
+        let until = self.length();
+        let Some(parts) = self.sounds.get_mut(channel).map(|c| &mut c.parts) else { return };
+        let Some(p) = parts.get(i).cloned() else { return };
+        let floor = i.checked_sub(1).map_or(0.0, |b| parts[b].end(until));
+        let ceiling = parts.get(i + 1).map_or(f32::MAX, |n| n.start - p.length().unwrap_or(0.0));
+        parts[i].start = start.clamp(floor, ceiling.max(floor));
+    }
+
+    // ---- the first channel as one row ----
 
     fn row(&self) -> &[Segment] {
         &self.channels[0].segments
@@ -494,6 +759,14 @@ impl VideoEdit {
         self.channels.iter().flat_map(|c| c.segments.first()).next().map(|s| s.look).unwrap_or_default()
     }
 
+    /// Changes the look of the first channel's parts alike: the turn and the crop, which are the main picture's (a
+    /// picture put over it keeps its own).
+    pub fn set_frame(&mut self, change: impl Fn(&mut Look)) {
+        for s in self.channels[0].segments.iter_mut() {
+            change(&mut s.look);
+        }
+    }
+
     /// Changes every part's look alike.
     pub fn set_look(&mut self, change: impl Fn(&mut Look)) {
         for s in self.channels.iter_mut().flat_map(|c| c.segments.iter_mut()) {
@@ -519,7 +792,7 @@ impl VideoEdit {
 
     /// A quarter turn clockwise more for every part, each crop turned with its picture.
     pub fn turn(&mut self) {
-        self.set_look(Look::turn);
+        self.set_frame(Look::turn);
     }
 
     pub fn shown_crop(&self) -> Option<Rect01> {
@@ -528,6 +801,30 @@ impl VideoEdit {
 
     pub fn source_crop(&self, file_turns: i32) -> Option<Rect01> {
         self.look().source_crop(file_turns)
+    }
+
+    /// The edit as the editor's preview plays it: without its texts (the editor draws them over the picture, where
+    /// they are moved), and uncropped while the crop's frame is over it (`cropping`).
+    pub fn for_preview(&self, cropping: bool) -> VideoEdit {
+        let mut e = self.clone();
+        e.texts.clear();
+        if cropping {
+            e.set_frame(|l| l.crop = None);
+        }
+        e
+    }
+
+    /// The whole clip of `channel`'s part `part`, alone, looking as the part does, at its own speed and silent: what
+    /// the preview shows while one of the part's ends is dragged (its time is the clip's).
+    pub fn clip_alone(&self, channel: usize, part: usize) -> VideoEdit {
+        let mut e = self.for_preview(false);
+        let from = &e.channels[channel.min(e.channels.len() - 1)].segments;
+        let s = from[part.min(from.len().saturating_sub(1))];
+        let whole = Segment { look: s.look, ..Segment::of(s.clip, 0.0, e.clip_length(s.clip).max(1.0)) };
+        e.channels.truncate(1);
+        e.channels[0] = VideoChannel { segments: vec![whole], placement: Placement::FULL, level: 1.0, mute: true };
+        e.sounds.clear();
+        e
     }
 
     /// Nothing but cutting, turning and muting of one part: written without re-encoding.
@@ -552,6 +849,146 @@ impl VideoEdit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_preview_has_no_texts_and_no_crop_under_the_crops_frame() {
+        let mut e = VideoEdit::new(4000.0);
+        e.split_at(2000.0);
+        e.set_look(|l| l.crop = Some(Rect01 { x: 0.1, y: 0.1, w: 0.5, h: 0.5 }));
+        e.texts.push(VideoText { text: "a".into(), x: 0.5, y: 0.5, size: 0.1, color: 0xFFFFFFFF, plate: None, bold: false, from: 0.0, to: 1000.0 });
+        let p = e.for_preview(false);
+        assert!(p.texts.is_empty());
+        assert_eq!(p.channels, e.channels, "the parts as they are, cropped");
+        let c = e.for_preview(true);
+        assert!(c.channels[0].segments.iter().all(|s| s.look.crop.is_none()));
+        assert_eq!(c.length(), e.length());
+    }
+
+    #[test]
+    fn a_part_dragged_shows_its_whole_clip_alone() {
+        let mut e = VideoEdit::new(4000.0);
+        let i = e.add_clip("b.mp4".into(), 9000.0);
+        e.channels[0].segments[i].speed = 2.0;
+        e.channels[0].segments[i].source_in = 3000.0;
+        e.set_look(|l| l.quarter_turns = 1);
+        e.set_music(Some(Music { path: "m.mp3".into(), volume: 1.0 }));
+        let a = e.clip_alone(0, i);
+        let [c] = a.channels.as_slice() else { panic!("one channel") };
+        let [s] = c.segments.as_slice() else { panic!("one part") };
+        assert_eq!((s.clip, s.source_in, s.source_out, s.speed, s.start), (i, 0.0, 9000.0, 1.0, 0.0));
+        assert_eq!(s.look.quarter_turns, 1);
+        assert!(c.mute && a.sounds.is_empty());
+        assert_eq!(a.length(), 9000.0, "its time is the clip's");
+    }
+
+    #[test]
+    fn a_video_put_over_the_others_fills_the_picture_from_where_the_playhead_is() {
+        let mut e = VideoEdit::new(10_000.0);
+        let (c, i) = e.add_clip_to(None, "b.mp4".into(), 3000.0, 2000.0).unwrap();
+        assert_eq!((c, i), (1, 0));
+        assert_eq!(e.channels[1].placement, Placement::FULL);
+        assert_eq!((e.channels[1].segments[0].start, e.channels[1].segments[0].clip), (2000.0, 1));
+        // (another where one already plays: at the channel's end; where nothing is: there)
+        assert_eq!(e.add_clip_to(Some(1), "c.mp4".into(), 1000.0, 3000.0), Some((1, 1)));
+        assert_eq!(e.channels[1].segments[1].start, 5000.0);
+        assert_eq!(e.add_clip_to(Some(1), "d.mp4".into(), 1000.0, 500.0), Some((1, 0)));
+        assert_eq!(e.channels[1].segments.iter().map(|s| s.start).collect::<Vec<_>>(), [500.0, 2000.0, 5000.0]);
+        // (the first channel: at its end, as before)
+        assert_eq!(e.add_clip_to(Some(0), "e.mp4".into(), 1000.0, 0.0), Some((0, 1)));
+        assert_eq!(e.channels[0].segments[1].start, 10_000.0);
+        // (no more than three channels)
+        assert!(e.add_clip_to(None, "f.mp4".into(), 1000.0, 0.0).is_some());
+        assert!(e.add_clip_to(None, "g.mp4".into(), 1000.0, 0.0).is_none());
+    }
+
+    #[test]
+    fn an_upper_channels_parts_are_cut_moved_and_trimmed_where_they_are() {
+        let mut e = VideoEdit::new(10_000.0);
+        e.add_clip_to(None, "b.mp4".into(), 4000.0, 2000.0).unwrap();
+        assert_eq!(e.part_at(1, 1000.0), None, "nothing plays there");
+        assert_eq!(e.split_in(1, 4000.0), Some(1));
+        let starts = |e: &VideoEdit| e.channels[1].segments.iter().map(|s| (s.start, s.source_in, s.source_out)).collect::<Vec<_>>();
+        assert_eq!(starts(&e), [(2000.0, 0.0, 2000.0), (4000.0, 2000.0, 4000.0)]);
+        // (its start trimmed: the end stays, and it doesn't reach back over the part before it)
+        e.set_in_of(1, 1, 2500.0);
+        assert_eq!(starts(&e)[1], (4500.0, 2500.0, 4000.0));
+        e.set_in_of(1, 1, 0.0);
+        assert_eq!(starts(&e)[1], (4000.0, 2000.0, 4000.0));
+        // (its end: not over the part after it)
+        e.set_out_of(1, 0, 3900.0);
+        assert_eq!(starts(&e)[0], (2000.0, 0.0, 2000.0));
+        e.set_out_of(1, 0, 1000.0);
+        assert_eq!(starts(&e)[0], (2000.0, 0.0, 1000.0));
+        // (put in time between its neighbours)
+        e.move_to(1, 0, 500.0);
+        assert_eq!(starts(&e)[0].0, 500.0);
+        e.move_to(1, 0, 9000.0);
+        assert_eq!(starts(&e)[0].0, 3000.0, "up to the next part");
+        // (two change places, the gap between them kept)
+        e.move_to(1, 0, 1000.0);
+        assert!(e.move_in(1, 0, 1));
+        assert_eq!(starts(&e), [(1000.0, 2000.0, 4000.0), (5000.0, 0.0, 1000.0)]);
+        // (deleted to the last: the channel goes)
+        assert!(e.delete_in(1, 0) && e.delete_in(1, 0));
+        assert_eq!(e.channels.len(), 1);
+        assert!(!e.delete_in(0, 0), "the first channel keeps a part");
+    }
+
+    #[test]
+    fn a_part_moved_is_caught_by_the_ends_near_it() {
+        let mut e = VideoEdit::new(10_000.0);
+        e.add_clip_to(None, "b.mp4".into(), 3000.0, 0.0).unwrap();
+        // (its start to the main video's end; its end to the playhead; left alone far from both)
+        assert_eq!(e.snapped(1, 0, 9_900.0, 200.0, 0.0), 10_000.0);
+        assert_eq!(e.snapped(1, 0, 1_950.0, 200.0, 5_000.0), 2_000.0);
+        assert_eq!(e.snapped(1, 0, 4_000.0, 200.0, 0.0), 4_000.0);
+        assert_eq!(e.snapped(1, 0, 150.0, 200.0, 0.0), 0.0);
+    }
+
+    #[test]
+    fn the_turn_and_the_crop_are_the_main_pictures() {
+        let mut e = VideoEdit::new(10_000.0);
+        e.add_clip_to(None, "b.mp4".into(), 4000.0, 0.0).unwrap();
+        e.turn();
+        e.set_frame(|l| l.crop = Some(Rect01 { x: 0.0, y: 0.0, w: 0.5, h: 0.5 }));
+        assert_eq!(e.channels[0].segments[0].look.quarter_turns, 1);
+        assert_eq!(e.channels[1].segments[0].look, Look::default());
+        assert!(e.for_preview(true).channels[0].segments[0].look.crop.is_none());
+    }
+
+    #[test]
+    fn sounds_are_added_moved_and_removed_in_their_channels() {
+        let mut e = VideoEdit::new(10_000.0);
+        assert_eq!(e.add_sound(None, "a.mp3".into(), 3000.0, 1000.0), Some((0, 0)));
+        assert_eq!(e.add_sound(Some(0), "b.mp3".into(), 2000.0, 2000.0), Some((0, 1)), "where one sounds: at the end");
+        let at = |e: &VideoEdit| e.sounds[0].parts.iter().map(|p| (p.path.clone(), p.start)).collect::<Vec<_>>();
+        assert_eq!(at(&e), [("a.mp3".to_string(), 1000.0), ("b.mp3".to_string(), 4000.0)]);
+        assert_eq!((e.sound_at(0, 500.0), e.sound_at(0, 1500.0), e.sound_at(0, 4500.0)), (None, Some(0), Some(1)));
+        e.move_sound_to(0, 0, 0.0);
+        e.move_sound_to(0, 1, 100.0);
+        assert_eq!(at(&e), [("a.mp3".to_string(), 0.0), ("b.mp3".to_string(), 3000.0)], "not over its neighbour");
+        assert!(e.move_sound(0, 0, 1));
+        assert_eq!(at(&e), [("b.mp3".to_string(), 0.0), ("a.mp3".to_string(), 2000.0)]);
+        assert!(e.delete_sound(0, 0) && e.delete_sound(0, 0));
+        assert!(e.sounds.is_empty(), "a channel left empty goes");
+        for _ in 0..MAX_CHANNELS {
+            assert!(e.add_sound(None, "c.mp3".into(), 1000.0, 0.0).is_some());
+        }
+        assert!(e.add_sound(None, "c.mp3".into(), 1000.0, 0.0).is_none());
+    }
+
+    #[test]
+    fn a_placed_picture_is_moved_and_sized_inside_the_whole() {
+        let p = Placement::CORNER;
+        let m = p.moved(1.0, -1.0);
+        assert!(near(m.rect, Rect01 { x: 0.6, y: 0.0, w: 0.4, h: 0.4 }));
+        let s = Placement { rect: Rect01 { x: 0.0, y: 0.0, w: 0.4, h: 0.2 }, alpha: 1.0 }.sized(0.2, 0.0);
+        assert!(near(s.rect, Rect01 { x: 0.0, y: 0.0, w: 0.6, h: 0.3 }), "its shape kept: {:?}", s.rect);
+        let big = s.sized(5.0, 5.0);
+        assert!(near(big.rect, Rect01 { x: 0.0, y: 0.0, w: 1.0, h: 0.5 }), "{:?}", big.rect);
+        let small = s.sized(-5.0, -5.0);
+        assert!((small.rect.h - Placement::SMALLEST).abs() < 1e-6 && (small.rect.w - 0.2).abs() < 1e-6, "{:?}", small.rect);
+    }
 
     fn near(a: Rect01, b: Rect01) -> bool {
         [(a.x, b.x), (a.y, b.y), (a.w, b.w), (a.h, b.h)].iter().all(|(p, q)| (p - q).abs() < 1e-6)
