@@ -12,8 +12,8 @@ publish = false
 [workspace.dependencies]
 # KompozR from its tagged release; a local KompozR is used instead through a `[patch."https://github.com/kasimtmc/KompozR"]`
 # in your own `~/.cargo/config.toml` (the repository's `.cargo/config.toml` keeps to the tag).
-kompoz = { git = "https://github.com/kasimtmc/KompozR", tag = "v0.6.0" }
-kompoz-platform = { git = "https://github.com/kasimtmc/KompozR", tag = "v0.6.0", default-features = false }
+kompoz = { git = "https://github.com/kasimtmc/KompozR", rev = "4d86c45b" }
+kompoz-platform = { git = "https://github.com/kasimtmc/KompozR", rev = "4d86c45b", default-features = false }
 
 # Android's library (cargo-ndk's build, `android/`): optimized as a release build, its line tables kept for the
 # backtraces a panic logs.
