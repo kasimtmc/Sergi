@@ -1,5 +1,6 @@
 //! Photos another app opened in Sergi that aren't in the library (a file shared from elsewhere, the desktop's "Open
-//! with"): shown on their own, zoomable, with only Share; several paged through (a swipe, the arrow keys).
+//! with"): shown on their own, zoomable, with only Share; several paged through (a swipe, the arrow keys). A tap
+//! hides and shows the bar over the photo, as in the library's viewer.
 
 use crate::Res;
 use crate::platform::bridge;
@@ -47,6 +48,7 @@ pub fn SingleViewer(paths: Arc<[PathBuf]>, failed: bool, on_close: Rc<dyn Fn()>)
             true
         }
     };
+    let bar = remember(|| mutable_state_of(true));
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     // (the viewer's ground by the theme: a file outside the library has no thumbnail to take colours from, so ours)
     let colors = MaterialTheme::color_scheme();
@@ -72,17 +74,24 @@ pub fn SingleViewer(paths: Arc<[PathBuf]>, failed: bool, on_close: Rc<dyn Fn()>)
                 page_spacing = 8.dp(),
                 page_content = move |p: i32| {
                     let path = paths[p as usize].clone();
-                    key(&path.clone(), || {
+                    let bar = bar.clone();
+                    key(&path.clone(), move || {
                         let zoom = remember_zoomable_state(zoom_spec = ZoomSpec(max_zoom_factor = 8.0));
                         AsyncImage(
                             crate::ui::viewer::photo_request(path.to_string_lossy().to_string().into()),
                             None,
-                            modifier = Modifier.fill_max_size().zoomable(zoom),
+                            modifier = Modifier
+                                .fill_max_size()
+                                .zoomable(zoom, on_click = Some(Rc::new(move |_| bar.set(!bar.get())) as Rc<dyn Fn(Offset)>)),
                             content_scale = ContentScale::Inside,
                         );
                     });
                 },
             );
+            // (a tap took the bar off the photo; while none is shown it stays, the way back)
+            if !bar.get() && count > 0 {
+                return;
+            }
             let close = on_close.clone();
             Row(
                 modifier = Modifier
