@@ -1,5 +1,5 @@
-//! Linux: the video editor's screen itself, on KompozR's engine and its exports (GStreamer): its preview on mpv where
-//! libmpv is there, and an edit saved beside its source. An unchanged video too: the phone would cut it without
+//! Linux: the video editor's screen itself, on KompozR's engine and its exports (GStreamer): its preview played by KompozR's
+//! composition player, and an edit saved beside its source. An unchanged video too: the phone would cut it without
 //! re-encoding, Linux exports it. Skipped where the system has no encoder KompozR can start.
 
 use kompoz::media_transformer::Transformer;
@@ -56,6 +56,32 @@ fn the_editor_saves_a_video_beside_it() {
         rule.main_clock().advance_time_by(50);
         std::thread::sleep(Duration::from_millis(50));
     }
+    // the preview plays the edit: the time moves on from its start, and at the end it is back there, paused
+    let shows = |text: &str| !rule.on_all_nodes_with_text(text).fetch_semantics_nodes().is_empty();
+    assert!(shows("0:00  |  0:02"), "the edit's length, at its start");
+    rule.on_node_with_content_description("Play").perform_click();
+    until("the preview plays", 20, &|| shows("0:01  |  0:02"));
+    until("back at the start at its end", 20, &|| shows("0:00  |  0:02"));
+    until("paused there", 5, &|| !rule.on_all_nodes_with_content_description("Play").fetch_semantics_nodes().is_empty());
+    // the main bar has no music and no sound tile any more: they are the editor's sound tools
+    assert!(!shows("Music") && !shows("Sound"), "the main bar");
+    // the editor's menu: back, video, sound
+    rule.on_node_with_text("Editor").perform_click();
+    until("the editor's menu", 5, &|| shows("Video") && shows("Sound") && shows("Back"));
+    // the video tools, and the row that puts another video over this one
+    rule.on_node_with_text("Video").perform_click();
+    // (the row scrolls: its first tools are in this narrow window)
+    until("the video tools", 5, &|| shows("Split") && shows("Speed") && shows("Earlier"));
+    assert!(shows("Add channel") && shows("Video 1"), "the channel and the row that adds one");
+    assert!(!shows("Add video"), "videos are added from the channels");
+    rule.on_node_with_text("Back").perform_click();
+    // the sound tools: the video channel's own sound, its level over them
+    rule.on_node_with_text("Sound").perform_click();
+    until("the sound tools", 5, &|| shows("Fade in") && shows("Back"));
+    assert!(shows("Video 1  100 %"), "the touched channel's level");
+    rule.on_node_with_text("Back").perform_click();
+    rule.on_node_with_text("Back").perform_click();
+    until("the main bar again", 5, &|| shows("Editor"));
     rule.on_node_with_text("Save").perform_click();
     until("saved and closed", 60, &|| closed.get());
 
